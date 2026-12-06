@@ -4,7 +4,7 @@ import { ROOT, startShots } from './run.ts';
 
 const ZONES = ['skate_park', 'street', 'old_amman'];
 const arg = process.argv[2] ?? 'all';
-const zones = arg === 'all' ? ZONES : [arg];
+const zones = arg === 'all' ? [...ZONES, 'world'] : [arg];
 const out = join(ROOT, 'shots');
 mkdirSync(out, { recursive: true });
 

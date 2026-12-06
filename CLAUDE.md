@@ -33,6 +33,7 @@ tests/            unit and integration tests
 
 ## World assets (2026-12-06)
 - `npm run assets` converts itch.io packs in `assets-src/` (git-ignored, ~1 GB) into kit GLBs in `public/assets/kits/` plus `src/world/assets/catalog.gen.ts`. Characters PSX output goes to `public/assets/people/`, git-ignored: its license forbids re-uploading, so never commit or push it.
+- Open world (2026-12-06): `src/world/worldLayout.ts` places every zone at once (`OpenWorld`): downtown (Street Spot) at the origin, Old Amman at (-160, 0, -26) through its east gate, the Skate Park at (150, 0, -7.5) along downtown's south road, joined by `zones/Connectors.ts`. Zone code stays in local coordinates; `OpenWorld` shifts bodies and grind paths. Tab is fast travel. `node tools/shots/route.ts` sweeps the routes for blocking colliders.
 - Zone dressing is data: `src/world/zones/layouts/<zone>.ts` (placements, keepClear, cameras), `<zone>.people.ts`, `<zone>.pickups.ts`. Colliders and grind lines per asset come from `src/world/assets/kinds.ts`.
 - `npm run shots -- <zone|all>` renders 4 views per zone to `shots/` on the GPU; `npm run assets:sheets` renders every kit as a contact sheet; `node tools/assets/usage.ts` reports kit usage; `node tools/assets/signs.ts` repaints the Arabic shop signs.
 

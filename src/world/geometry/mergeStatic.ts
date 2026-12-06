@@ -16,6 +16,8 @@ function signature(mesh: THREE.Mesh): string | null {
  */
 export function mergeStatic(scene: THREE.Scene, roots: THREE.Object3D[]): THREE.Mesh[] {
   scene.updateMatrixWorld(true);
+  // Bake relative to the root the merged meshes are added back to; a zone root may itself be offset in the world
+  const toRoot = scene.matrixWorld.clone().invert();
   const groups = new Map<string, THREE.Mesh[]>();
   for (const root of roots) {
     root.traverse((o) => {
@@ -31,7 +33,7 @@ export function mergeStatic(scene: THREE.Scene, roots: THREE.Object3D[]): THREE.
   const out: THREE.Mesh[] = [];
   for (const list of groups.values()) {
     if (list.length < 2) continue;
-    const geo = mergeGeometries(list.map((m) => m.geometry.clone().applyMatrix4(m.matrixWorld)));
+    const geo = mergeGeometries(list.map((m) => m.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, m.matrixWorld))));
     if (!geo) continue;
     const merged = new THREE.Mesh(geo, list[0].material);
     merged.castShadow = list[0].castShadow;

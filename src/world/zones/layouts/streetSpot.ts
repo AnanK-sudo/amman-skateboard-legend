@@ -125,10 +125,15 @@ function roads(): void {
 function endBuildings(): void {
   const east: Array<[string, number]> = [['elbo-buildings/Building_02', 1], ['elbo-buildings/Building_03', 1], ['elbo-buildings/Building_08', 1.16]];
   const west: Array<[string, number]> = [['elbo-buildings/Building_05', 1], ['elbo-buildings/Building_06', 1], ['elbo-buildings/Building_09', 1.1]];
+  // The open world continues through each street end: east along the z = 28 road, west along z = -28
+  const corridors: Record<number, [number, number]> = { 1: [18.5, 41.2], [-1]: [-41.2, -18.5] };
   for (const [list, dir] of [[east, 1], [west, -1]] as const) {
-    let z = -41;
+    const [c0, c1] = corridors[dir];
+    let z = c0 <= -41 ? c1 : -41;
     for (const [id, s] of list) {
       const [w, , d] = size(id);
+      if (z < c1 && z + w * s > c0) continue;
+      if (z + w * s > 41.2) continue;
       add({ id, x: dir * (-ROW_X0 + (d * s) / 2), z: z + (w * s) / 2, rotY: dir > 0 ? -HALF_PI : HALF_PI, scale: s });
       z += w * s;
     }

@@ -11,6 +11,8 @@ import { Pedestrians } from '@/world/people/Pedestrians';
 import { Collectibles } from '@/progression/Collectibles';
 import { CATALOG, KITS } from '@/world/assets/catalog.gen';
 import type { ShotCamera } from '@/world/zones/layouts/types';
+import { buildOpenWorld } from '@/world/worldLayout';
+import { CONNECTORS_LAYOUT } from '@/world/zones/layouts/connectors';
 
 const q = new URLSearchParams(location.search);
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -114,6 +116,72 @@ async function sheet(kit: string, page: number): Promise<void> {
   done({ kit, page, pages: Math.ceil(ids.length / per), count: items.length });
 }
 
+// The whole open world from the connector layout's overview cameras
+async function worldShot(camIndex: number): Promise<void> {
+  const W = 1600, H = 900;
+  renderer.setSize(W, H);
+  const scene = new THREE.Scene();
+  createSky(scene).scale.setScalar(2);
+  const sun = createLights(scene);
+  sun.shadow.camera.left = sun.shadow.camera.bottom = -260;
+  sun.shadow.camera.right = sun.shadow.camera.top = 260;
+  sun.shadow.camera.far = 800;
+  sun.position.set(120, 260, 60);
+  sun.shadow.camera.updateProjectionMatrix();
+  const ow = buildOpenWorld(scene, new CANNON.World());
+  await ow.load();
+  let people = 0;
+  for (const r of ow.regions) {
+    if (r.zone.people) people += new Pedestrians().spawn(r.root, r.zone.people);
+    if (r.zone.pickups) new Collectibles(library, new Set()).spawn(r.root, r.zone.pickups);
+  }
+  const shot = CONNECTORS_LAYOUT.cameras[camIndex % 4];
+  const cam = new THREE.PerspectiveCamera(55, W / H, 1, 3000);
+  cam.position.fromArray(shot.pos);
+  cam.lookAt(new THREE.Vector3().fromArray(shot.target));
+  await wait(2000);
+  renderer.render(scene, cam);
+  const { calls, triangles } = renderer.info.render;
+  for (let i = 0; i < 3; i++) renderer.render(scene, cam);
+  done({ zone: 'world', drawCalls: calls, triangles, people, regions: ow.regions.length });
+}
+
+// Sweeps the routes between areas with rays at knee and chest height and lists anything solid in the way
+async function routeCheck(): Promise<void> {
+  const world = new CANNON.World();
+  const ow = buildOpenWorld(new THREE.Scene(), world);
+  await ow.load();
+  const routes: Array<[string, THREE.Vector3Tuple[]]> = [
+    ['downtown south road east to the Skate Park', [[-60, 0, 28], [188, 0, 28]]],
+    ['into the Skate Park gate', [[150, 0, 30], [150, 0, 8]]],
+    ['downtown north road west into Old Amman', [[60, 0, -28], [-136, 0, -28]]],
+    ['across downtown between the roads', [[-30, 0, -26], [-30, 0, 26]]],
+  ];
+  const blocked: string[] = [];
+  const result = new CANNON.RaycastResult();
+  for (const [name, pts] of routes) {
+    const a = new THREE.Vector3(...pts[0]), b = new THREE.Vector3(...pts[1]);
+    const dir = b.clone().sub(a).normalize();
+    const len = a.distanceTo(b);
+    let lastHit = -10;
+    for (let t = 0; t < len; t += 0.5) {
+      const p = a.clone().addScaledVector(dir, t);
+      for (const h of [0.5, 1.2]) {
+        result.reset();
+        world.raycastClosest(new CANNON.Vec3(p.x, h, p.z), new CANNON.Vec3(p.x + dir.x * 0.6, h, p.z + dir.z * 0.6), { skipBackfaces: true }, result);
+        if (result.hasHit && t - lastHit > 3) {
+          lastHit = t;
+          const bp = result.body!.position;
+          blocked.push(`${name}: blocked at (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) h${h} by body at (${bp.x.toFixed(1)}, ${bp.y.toFixed(1)}, ${bp.z.toFixed(1)})`);
+        }
+      }
+    }
+  }
+  done({ zone: 'route', blocked });
+}
+
 const kit = q.get('kit');
 if (kit) await sheet(kit, Number(q.get('page') ?? 0));
+else if (q.get('zone') === 'route') await routeCheck();
+else if (q.get('zone') === 'world') await worldShot(Number(q.get('cam') ?? 0));
 else await zoneShot(q.get('zone') ?? 'skate_park', Number(q.get('cam') ?? 0));

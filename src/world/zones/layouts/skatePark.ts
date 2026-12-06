@@ -109,7 +109,7 @@ const SCALES = [0.9, 1.1, 0.85, 1, 1.15, 0.95, 1.05, 0.8];
 const city: Placement[] = [
   ...[-45, -15, 15, 45].map((x, i) => P(BLOCKS[i], x, -48, 0, SCALES[i])),
   ...[-45, -15, 15, 45].map((x, i) => P(BLOCKS[i + 4], x, 58, Math.PI, SCALES[i + 4])),
-  ...[-12, 20].map((z, i) => P(BLOCKS[i + 2], -52, z, Math.PI / 2, SCALES[i + 2])),
+  ...[-20, 6].map((z, i) => P(BLOCKS[i + 2], -52, z, Math.PI / 2, SCALES[i + 2])),
   ...[-20, 12].map((z, i) => P(BLOCKS[i + 5], 52, z, -Math.PI / 2, SCALES[i + 5])),
 ];
 

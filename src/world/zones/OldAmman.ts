@@ -375,7 +375,7 @@ export class OldAmman implements Zone {
     // GROUND — grass + concrete park surface
     // =========================================================
     const grassMat = createTexturedToon('concrete_bare', 6, 0xcdbb94);
-    const grass = new THREE.Mesh(planeWithWorldUVs(300, 300), grassMat);
+    const grass = new THREE.Mesh(planeWithWorldUVs(140, 140), grassMat);
     grass.rotation.x = -Math.PI / 2;
     grass.receiveShadow = true;
     this.addMesh(scene, grass);
@@ -576,7 +576,9 @@ export class OldAmman implements Zone {
     this.addBox(scene, world, 0, 0, 52, 100, 18, 12, hillMatLight);
     this.addBox(scene, world, -42, 0, 0, 16, 14, 70, hillMatAlt);
     this.addBox(scene, world, -54, 0, 0, 12, 20, 80, hillMatLight);
-    this.addBox(scene, world, 42, 0, 0, 14, 6, 70, hillMat);
+    // Split for the boulevard from downtown (local z -10 to 6)
+    this.addBox(scene, world, 42, 0, -22.5, 14, 6, 25, hillMat);
+    this.addBox(scene, world, 42, 0, 20.5, 14, 6, 29, hillMat);
 
     // =========================================================
     // LIMESTONE BUILDINGS — proper 3D architecture

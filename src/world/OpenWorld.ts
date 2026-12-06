@@ -1,0 +1,71 @@
+import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
+import type { Zone } from './ZoneBase';
+import { zoneKits } from './ZoneManager';
+import { library, type AssetLibrary } from './assets/AssetLibrary';
+import type { GrindPath } from '@/player/grindMerge';
+
+export interface Bounds { x0: number; x1: number; z0: number; z1: number }
+export interface Region { zone: Zone; offset: THREE.Vector3; root: THREE.Scene; bounds: Bounds | null }
+
+/**
+ * Every zone loads at once, each under its own translated root, so zone code keeps its local coordinates.
+ * Physics bodies a zone adds are shifted by its offset after load; grind paths are converted on read.
+ */
+export class OpenWorld {
+  readonly regions: Region[] = [];
+  private readonly scene: THREE.Scene;
+  private readonly world: CANNON.World;
+  private readonly lib: Pick<AssetLibrary, 'preload'>;
+
+  constructor(scene: THREE.Scene, world: CANNON.World, lib: Pick<AssetLibrary, 'preload'> = library) {
+    this.scene = scene;
+    this.world = world;
+    this.lib = lib;
+  }
+
+  add(zone: Zone, offset: THREE.Vector3Tuple, bounds: Bounds | null): Region {
+    const root = new THREE.Scene();
+    root.name = `zone:${zone.config.id}`;
+    root.position.fromArray(offset);
+    const region = { zone, offset: new THREE.Vector3(...offset), root, bounds };
+    this.regions.push(region);
+    return region;
+  }
+
+  async load(onProgress?: (done: number, total: number) => void): Promise<void> {
+    const kits = [...new Set(this.regions.flatMap((r) => zoneKits(r.zone)))];
+    await this.lib.preload(kits, onProgress);
+    for (const r of this.regions) {
+      this.scene.add(r.root);
+      const before = new Set(this.world.bodies);
+      r.zone.load(r.root, this.world);
+      const shift = new CANNON.Vec3(r.offset.x, r.offset.y, r.offset.z);
+      for (const b of this.world.bodies) {
+        if (before.has(b)) continue;
+        b.position.vadd(shift, b.position);
+        b.aabbNeedsUpdate = true;
+      }
+      r.root.updateMatrixWorld(true);
+    }
+  }
+
+  regionAt(x: number, z: number): Region | null {
+    return this.regions.find((r) => r.bounds && x >= r.bounds.x0 && x <= r.bounds.x1 && z >= r.bounds.z0 && z <= r.bounds.z1) ?? null;
+  }
+
+  spawnOf(r: Region): THREE.Vector3 {
+    return r.zone.config.spawnPoint.clone().add(r.offset);
+  }
+
+  grindPaths(): GrindPath[] {
+    const out: GrindPath[] = [];
+    for (const r of this.regions) {
+      r.root.traverse((o) => {
+        const g = o.userData.grindPath as GrindPath | undefined;
+        if (g) out.push({ start: g.start.clone().add(r.offset), end: g.end.clone().add(r.offset) });
+      });
+    }
+    return out;
+  }
+}

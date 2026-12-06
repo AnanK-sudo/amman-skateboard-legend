@@ -27,6 +27,23 @@ describe('mergeStatic', () => {
     expect(bb.max.x).toBeCloseTo(3.5);
   });
 
+  it('bakes relative to an offset zone root, so re-adding the merge does not double the offset', () => {
+    const world = new THREE.Scene();
+    const root = new THREE.Scene();
+    root.position.set(-160, 0, -26);
+    world.add(root);
+    const mat = new THREE.MeshToonMaterial();
+    const a = box(mat, 0), b = box(mat, 4);
+    root.add(a, b);
+    const merged = mergeStatic(root, [a, b]);
+    root.add(...merged);
+    world.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(merged[0]);
+    expect(bb.min.x).toBeCloseTo(-160.5);
+    expect(bb.max.x).toBeCloseTo(-155.5);
+    expect(bb.getCenter(new THREE.Vector3()).z).toBeCloseTo(-26);
+  });
+
   it('keeps different materials and transparent meshes separate', () => {
     const scene = new THREE.Scene();
     const a = new THREE.MeshToonMaterial();

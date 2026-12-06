@@ -125,17 +125,16 @@ line('urban-walls/drystone_wall_capped', 27.5, 6, 27.5, 22, 2, (i) => i === 3 ||
 line('urban-walls/drystone_wall_capped', -26.5, 8, -26.5, 22, 2, (i) => i === 3);
 for (const [x, z] of [[-22, -20.5], [22, -20.5], [-22, 22.5], [22, 22.5], [27.5, -22], [27.5, 22]] as const) put('urban-walls/drystone_column_capped', x, z);
 
-line('urban-walls/plaster_wall', 33, -22, 33, 22, 2, (i) => i === 9 || i === 10);
+line('urban-walls/plaster_wall', 33, -22, 33, 22, 2, (i) => i >= 6 && i <= 13);
 put('urban-walls/plaster_wall_column_fancy', 33, -22);
 put('urban-walls/plaster_wall_column_fancy', 33, 22);
-put('urban-walls/plaster_wall_column', 33, -3);
-put('urban-walls/plaster_wall_column', 33, -1);
-put('urban-walls/gate', 33, -2, Math.PI / 2);
+put('urban-walls/plaster_wall_column', 33, -10);
+put('urban-walls/plaster_wall_column', 33, 6);
 line('urban-walls/plaster_wall_fenced', -24, 26, -4, 26, 2, (i) => i === 4 || i === 5);
 line('urban-walls/plaster_wall_fenced', 8, 26, 24, 26, 2, (i) => i === 3 || i === 4);
 
 line('hedges/bush_long_summer', -20, 24.4, 20, 24.4, 2, (i) => (i >= 4 && i <= 5) || (i >= 15 && i <= 16) || i % 5 === 2);
-line('hedges/bush_tall_summer', 30.2, -20, 30.2, 20, 2, (i) => i === 9 || i === 10 || i % 4 === 1);
+line('hedges/bush_tall_summer', 30.2, -20, 30.2, 20, 2, (i) => (i >= 5 && i <= 12) || i % 4 === 1);
 line('hedges/bush_long_summer', -28.2, -20, -28.2, 20, 2, (i) => i % 3 === 1);
 line('hedges/bush_long_half_summer', -16, -22.4, 16, -22.4, 1, (i) => i % 3 !== 0);
 

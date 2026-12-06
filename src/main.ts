@@ -13,10 +13,8 @@ import { newlyUnlocked } from '@/progression/DeckUnlocks';
 import { DECKS, deckById } from '@/world/decks';
 import { FollowCamera } from '@/player/Camera';
 import { TrickSystem } from '@/player/TrickSystem';
-import { ZoneManager } from '@/world/ZoneManager';
-import { SkatePark } from '@/world/zones/SkatePark';
-import { StreetSpot } from '@/world/zones/StreetSpot';
-import { OldAmman } from '@/world/zones/OldAmman';
+import type { Region } from '@/world/OpenWorld';
+import { buildOpenWorld, WORLD_LIMITS } from '@/world/worldLayout';
 import { HUD } from '@/ui/HUD';
 import { PauseMenu } from '@/ui/PauseMenu';
 import { MainMenu } from '@/ui/MainMenu';
@@ -24,7 +22,7 @@ import { SaveManager } from '@/progression/SaveManager';
 import { ChallengeManager, Challenge } from '@/progression/ChallengeManager';
 import { UnlockManager } from '@/progression/UnlockManager';
 import { GrindDetector } from '@/player/GrindDetector';
-import { mergeGrindPaths, type GrindPath } from '@/player/grindMerge';
+import { mergeGrindPaths } from '@/player/grindMerge';
 import { AudioManager } from '@/core/AudioManager';
 import { SparkSystem } from '@/effects/SparkSystem';
 import { CameraShake } from '@/effects/CameraShake';
@@ -41,7 +39,6 @@ import { Minimap } from '@/ui/Minimap';
 import { ZoneTransition } from '@/effects/ZoneTransition';
 import { Pedestrians } from '@/world/people/Pedestrians';
 import { Collectibles } from '@/progression/Collectibles';
-import type { Zone } from '@/world/ZoneBase';
 
 // --- Renderer ---
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -55,25 +52,25 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 // --- Scene ---
 const scene = new THREE.Scene();
 
-createSky(scene);
-createLights(scene);
+const sky = createSky(scene);
+const sun = createLights(scene);
+const SUN_OFFSET = new THREE.Vector3(60, 80, 30);
+const _local = new THREE.Vector3();
 
 // --- Physics ---
 const physics = new PhysicsWorld();
 // Ground plane provided by each zone (with proper physics bodies for raycasting)
 
-// --- Zone System ---
-const zoneManager = new ZoneManager(scene, physics.world);
-zoneManager.register(new SkatePark());
-zoneManager.register(new StreetSpot());
-zoneManager.register(new OldAmman());
-const bootZone = zoneManager.switchTo('skate_park', (done, total) => mainMenu.setLoading(done, total));
+// --- Open world: every zone loads at once, joined by the connector boulevards ---
+const openWorld = buildOpenWorld(scene, physics.world);
+const bootZone = openWorld.load((done, total) => mainMenu.setLoading(done, total));
 
 const zoneIds = ['skate_park', 'street', 'old_amman'] as const;
 let currentZoneIndex = 0;
+const regionOf = (id: string) => openWorld.regions.find((r) => r.zone.config.id === id)!;
 
-// --- Skater --- (must be after zone load so grindables can be registered after)
-const skater = new Skater(physics.world, zoneManager.getZone(zoneIds[0])!.config.spawnPoint);
+// --- Skater ---
+const skater = new Skater(physics.world, openWorld.spawnOf(regionOf('skate_park')));
 const board = new Board();
 const walker = new Walker();
 const riderMode = new RiderMode(skater, board, walker);
@@ -118,11 +115,9 @@ const stats = new StatsTracker();
 
 // Scan scene for objects with grindPath and register them
 function registerGrindables() {
-  const paths: GrindPath[] = [];
-  scene.traverse((obj: THREE.Object3D) => { if (obj.userData?.grindPath) paths.push(obj.userData.grindPath); });
-  for (const grindPath of mergeGrindPaths(paths)) grindDetector.register({ grindPath });
+  for (const grindPath of mergeGrindPaths(openWorld.grindPaths())) grindDetector.register({ grindPath });
 }
-bootZone.then(() => { registerGrindables(); enterZone(zoneManager.getZone('skate_park')!); mainMenu.setLoading(1, 1); });
+bootZone.then(() => { registerGrindables(); populate(); mainMenu.setLoading(1, 1); });
 
 
 // --- Blob shadow under skater ---
@@ -216,14 +211,21 @@ const CHALLENGES: Challenge[] = [
 
 const save = SaveManager.load();
 
-const pedestrians = new Pedestrians();
-const collectibles = new Collectibles(undefined, new Set(save.collected));
-function enterZone(zone: Zone): void {
-  pedestrians.clear();
-  collectibles.clear();
-  if (zone.people) pedestrians.spawn(scene, zone.people);
-  if (zone.pickups) collectibles.spawn(scene, zone.pickups);
-  const c = collectibles.counts();
+// People and pickups live in each region's local space, so they get the skater's position relative to it
+const collected = new Set(save.collected);
+const population = openWorld.regions.map((region) => ({ region, people: new Pedestrians(), pickups: new Collectibles(undefined, collected) }));
+// People further than this from the skater stand still, which keeps the per-frame IK cost to nearby regions
+const PEOPLE_ACTIVE_RANGE = 90;
+function populate(): void {
+  for (const p of population) {
+    if (p.region.zone.people) p.people.spawn(p.region.root, p.region.zone.people);
+    if (p.region.zone.pickups) p.pickups.spawn(p.region.root, p.region.zone.pickups);
+  }
+}
+let currentRegion: Region | null = null;
+function showPickups(): void {
+  const p = population.find((q) => q.region === currentRegion);
+  const c = p ? p.pickups.counts() : { found: 0, total: 0 };
   hud.setPickups(c.found, c.total);
 }
 skaterModel.setStance(save.stance);
@@ -401,17 +403,10 @@ engine = new Engine({
 
     // --- Zone switching (Tab) — all zones open ---
     if (input.justPressed('Tab')) {
-      currentZoneIndex = (currentZoneIndex + 1) % zoneIds.length;
-      const nextZoneId = zoneIds[currentZoneIndex];
-      const zone = zoneManager.getZone(nextZoneId)!;
+      const next = regionOf(zoneIds[(currentZoneIndex + 1) % zoneIds.length]);
       engine.pause();
-      zoneTransition.play(zone.config.name, async () => {
-        await zoneManager.switchTo(nextZoneId);
-        grindDetector.clear();
-        registerGrindables();
-        enterZone(zone);
-        hud.updateZone(zone.config.name);
-        const spawn = zone.config.spawnPoint;
+      zoneTransition.play(next.zone.config.name, async () => {
+        const spawn = openWorld.spawnOf(next);
         riderMode.resetToSpawn({ x: spawn.x, y: spawn.y - 0.9, z: spawn.z }, Math.PI);
         skater.setGrinding(null);
       }).then(() => engine.resume());
@@ -561,15 +556,31 @@ engine = new Engine({
     }
 
     // --- People and pickups ---
-    pedestrians.update(delta, focus);
-    const picked = collectibles.update(delta, focus);
-    if (picked) {
-      save.collected = [...save.collected, picked];
-      SaveManager.save(save);
-      hud.flashTag(`FOUND ${collectibles.nameOf(picked).toUpperCase()}`);
-      const c = collectibles.counts();
-      hud.setPickups(c.found, c.total);
+    const region = openWorld.regionAt(focus.x, focus.z);
+    if (region && region !== currentRegion) {
+      currentRegion = region;
+      currentZoneIndex = Math.max(0, zoneIds.indexOf(region.zone.config.id as typeof zoneIds[number]));
+      hud.updateZone(region.zone.config.name);
+      showPickups();
     }
+    for (const p of population) {
+      _local.copy(focus).sub(p.region.offset);
+      const b = p.region.bounds;
+      const near = !b || (focus.x > b.x0 - PEOPLE_ACTIVE_RANGE && focus.x < b.x1 + PEOPLE_ACTIVE_RANGE && focus.z > b.z0 - PEOPLE_ACTIVE_RANGE && focus.z < b.z1 + PEOPLE_ACTIVE_RANGE);
+      if (near) p.people.update(delta, _local);
+      const picked = p.pickups.update(delta, _local);
+      if (picked) {
+        save.collected = [...collected];
+        SaveManager.save(save);
+        hud.flashTag(`FOUND ${p.pickups.nameOf(picked).toUpperCase()}`);
+        showPickups();
+      }
+    }
+
+    // --- Sun shadows and sky follow the skater across the open world ---
+    sun.position.copy(focus).add(SUN_OFFSET);
+    sun.target.position.copy(focus);
+    sky.position.copy(followCam.camera.position);
 
     // --- Blob shadow follows skater ---
     blobShadow.position.set(focus.x, 0.02, focus.z);
@@ -596,11 +607,10 @@ engine = new Engine({
     }
     dustGeo.attributes.position.needsUpdate = true;
 
-    // --- World boundary (keep skater in play area) ---
-    const boundary = 38;
+    // --- World boundary: the edge of the ground under the open world ---
     for (const pos of [skater.body.position, walker.position]) {
-      pos.x = Math.max(-boundary, Math.min(boundary, pos.x));
-      pos.z = Math.max(-boundary, Math.min(boundary, pos.z));
+      pos.x = Math.max(WORLD_LIMITS.x0, Math.min(WORLD_LIMITS.x1, pos.x));
+      pos.z = Math.max(WORLD_LIMITS.z0, Math.min(WORLD_LIMITS.z1, pos.z));
     }
 
     input.update();

@@ -6,7 +6,7 @@ import {
 } from 'postprocessing';
 
 // Fog color matches sky horizon -- warm golden Amman dust haze
-export function createSky(scene: THREE.Scene): void {
+export function createSky(scene: THREE.Scene): THREE.Mesh {
   scene.fog = new THREE.FogExp2(0xd4a060, 0.003);
   const skyGeo = new THREE.SphereGeometry(450, 32, 16);
   const skyPos = skyGeo.attributes.position;
@@ -21,14 +21,16 @@ export function createSky(scene: THREE.Scene): void {
   }
   skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(skyColors, 3));
   // No fog on the dome so the horizon line stays clean
-  scene.add(new THREE.Mesh(
+  const sky = new THREE.Mesh(
     skyGeo,
     new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }),
-  ));
+  );
+  scene.add(sky);
+  return sky;
 }
 
 // Toon shading reads only from scene lights, so hemisphere and ambient are bumped to stand in for an HDRI
-export function createLights(scene: THREE.Scene): void {
+export function createLights(scene: THREE.Scene): THREE.DirectionalLight {
   const dirLight = new THREE.DirectionalLight(0xfff5d0, 1.8);
   dirLight.position.set(60, 80, 30);
   dirLight.castShadow = true;
@@ -49,6 +51,8 @@ export function createLights(scene: THREE.Scene): void {
 
   scene.add(new THREE.HemisphereLight(0x5a9bcc, 0xc4a870, 0.55));
   scene.add(new THREE.AmbientLight(0xfff0d0, 0.3));
+  scene.add(dirLight.target);
+  return dirLight;
 }
 
 export function createComposer(

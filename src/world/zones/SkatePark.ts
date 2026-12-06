@@ -320,7 +320,7 @@ export class SkatePark implements Zone {
       this.addMesh(scene, patch);
     }
 
-    const outskirts = new THREE.Mesh(planeWithWorldUVs(300, 300), createTexturedToon('asphalt', 6));
+    const outskirts = new THREE.Mesh(planeWithWorldUVs(150, 150), createTexturedToon('asphalt', 6));
     outskirts.rotation.x = -Math.PI / 2;
     outskirts.position.y = -0.03;
     outskirts.receiveShadow = true;
