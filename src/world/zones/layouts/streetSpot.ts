@@ -36,11 +36,13 @@ const rand = rng(20261206);
 const pick = <T,>(list: readonly T[]): T => list[Math.floor(rand() * list.length)];
 const size = (id: string) => CATALOG[id].size;
 
-const SHOPS = [
-  'facades/shop_front5', 'facades/shop_front7', 'facades/shop_front8', 'facades/shop_front9', 'facades/shop_front11',
-  'facades/shop_front13', 'facades/shop_front14', 'facades/shop_front15', 'facades/shop_front16', 'facades/shutters_1',
-  'facades/wall_shutter2', 'facades/wall_shutter3', 'facades/warehouse_shutters1', 'facades/building_garage',
+export const SIGNED_SHOPS = [
+  'facades/shop_front5', 'facades/shop_front6', 'facades/shop_front8', 'facades/shop_front9', 'facades/shop_front10',
+  'facades/shop_front11', 'facades/shop_front13', 'facades/shop_front14', 'facades/shop_front15', 'facades/shop_front16',
+  'facades/building_5c', 'facades/shutters_1', 'facades/warehouse_shutters1',
 ];
+const FILLERS = ['facades/wall_shutter2', 'facades/wall_shutter3', 'facades/building_garage', 'facades/wall_steel_corrugated_door'];
+export const SHOP_POOL = [...SIGNED_SHOPS, ...FILLERS];
 const UPPERS = [
   'facades/apartment_block7', 'facades/apartment_block8', 'facades/apartments9', 'facades/building_dock_apartments',
   'facades/building_empty', 'facades/building_front2', 'facades/building_l2', 'facades/building_office5',
@@ -53,8 +55,8 @@ const placements: Placement[] = [];
 const volumes: StreetVolume[] = [];
 const add = (p: Placement) => { placements.push(p); };
 
-const frontOf = (id: string, x: number, y: number, side: number, extra = 0): Placement => ({
-  id, x, y, z: side * FRONT + side * (size(id)[2] / 2 + extra), rotY: side < 0 ? 0 : Math.PI,
+const frontOf = (id: string, x: number, y: number, side: number, scale = 1): Placement => ({
+  id, x, y, z: side * FRONT + side * ((size(id)[2] * scale) / 2), rotY: side < 0 ? 0 : Math.PI, ...(scale !== 1 ? { scale } : {}),
 });
 
 function shopRows(): void {
@@ -62,9 +64,11 @@ function shopRows(): void {
     const tops: number[] = [];
     for (let c = 0; c < CELLS; c++) {
       const x = ROW_X0 + CELL / 2 + c * CELL;
-      const shop = pick(SHOPS);
-      add(frontOf(shop, x, SW, side));
-      let top = size(shop)[1];
+      const shop = c % 2 === 0 ? SIGNED_SHOPS[(c / 2 + (side < 0 ? 0 : 6)) % SIGNED_SHOPS.length] : FILLERS[(c + (side < 0 ? 0 : 1)) % FILLERS.length];
+      const sc = size(shop)[0] > CELL ? CELL / size(shop)[0] : 1;
+      add(frontOf(shop, x, SW, side, sc));
+      const shopH = size(shop)[1] * sc;
+      let top = shopH;
       const target = 6.2 + rand() * 3.2;
       let guard = 0;
       while (top < target && guard++ < 4) {
@@ -74,18 +78,18 @@ function shopRows(): void {
       }
       tops.push(SW + top);
 
-      if (rand() < 0.55 && size(shop)[1] <= 3.3) {
-        add({ id: 'cityprops/AC_Unit_OutDoor', x: x + (rand() - 0.5) * 2.4, y: SW + size(shop)[1] + 0.4, z: side * (FRONT + 0.3), rotY: HALF_PI });
+      if (rand() < 0.55 && shopH <= 3.3) {
+        add({ id: 'cityprops/AC_Unit_OutDoor', x: x + (rand() - 0.5) * 2.4, y: SW + shopH + 0.4, z: side * (FRONT - 0.3), rotY: HALF_PI });
       }
       if (rand() < 0.4) {
         const px = x + (rand() < 0.5 ? -2.3 : 2.3);
-        const pz = side * (FRONT + 0.3);
+        const pz = side * (FRONT - 0.3);
         for (let i = 0; i < 4; i++) add({ id: 'urban-street/pipe', x: px, y: SW + i, z: pz });
       }
-      if (rand() < 0.3) add({ id: 'urban-street/vent_cover', x: x + (rand() - 0.5) * 2, y: SW + size(shop)[1] + 1.4, z: side * (FRONT + 0.06), rotY: HALF_PI });
+      if (rand() < 0.3) add({ id: 'urban-street/vent_cover', x: x + (rand() - 0.5) * 2, y: SW + shopH + 1.4, z: side * (FRONT - 0.06), rotY: HALF_PI });
       if (rand() < 0.25) {
-        add({ id: 'industrial/Gas_Cylinder', x: x - 1.8, y: SW, z: side * (FRONT + 0.4) });
-        add({ id: 'industrial/Gas_Cylinder', x: x - 1.35, y: SW, z: side * (FRONT + 0.4) });
+        add({ id: 'industrial/Gas_Cylinder', x: x - 1.8, y: SW, z: side * (FRONT - 0.4) });
+        add({ id: 'industrial/Gas_Cylinder', x: x - 1.35, y: SW, z: side * (FRONT - 0.4) });
       }
     }
     for (let b = 0; b < CELLS - 1; b += 2) {
@@ -154,11 +158,11 @@ function sidewalkProps(): void {
   add({ id: 'cityprops/Parking_Meter', x: 44, y: SW, z: -36.7, rotY: 0 });
   add({ id: 'cityprops/Parking_Meter', x: 48, y: SW, z: -36.7, rotY: 0 });
   add({ id: 'cityprops/Realistic_Electrical_Box', x: 8, y: SW, z: 40.6, rotY: Math.PI });
-  add({ id: 'cityprops/Outdoor_Table', x: -34, y: SW, z: 39.4 });
+  add({ id: 'cityprops/Outdoor_Table', x: -34, y: SW, z: 40 });
   add({ id: 'cityprops/Outdoor_Chair', x: -35.2, y: SW, z: 39.2, rotY: 1.2 });
   add({ id: 'cityprops/Outdoor_Chair', x: -32.8, y: SW, z: 39.6, rotY: -1.4 });
-  add({ id: 'urban-street/dumpster_lid_closed_red', x: -15, y: SW, z: 39.2, rotY: HALF_PI });
-  add({ id: 'urban-street/dumpster_lid_closed_blue', x: 55, y: SW, z: 39.2, rotY: HALF_PI });
+  add({ id: 'urban-street/dumpster_lid_closed_red', x: -15, y: SW, z: 40, rotY: HALF_PI });
+  add({ id: 'urban-street/dumpster_lid_closed_blue', x: 55, y: SW, z: 40, rotY: HALF_PI });
   add({ id: 'cityprops/SecurityCamera', x: 30, y: SW + 3.4, z: -40.7, rotY: 0 });
   for (let x = -60; x <= 60; x += 4) {
     if (Math.abs(x) < 26) continue;

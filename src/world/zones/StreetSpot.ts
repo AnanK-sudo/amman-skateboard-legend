@@ -9,6 +9,8 @@ import { createTexturedToon } from '@/shaders/GraffitiMaterial';
 import { boxWithWorldUVs, planeWithWorldUVs } from '@/world/geometry/worldUV';
 import { ZoneContext } from '@/world/assets/ZoneContext';
 import { placeAll, kitsFor } from '@/world/assets/place';
+import { STREET_SPOT_PEOPLE } from './layouts/streetSpot.people';
+import { STREET_SPOT_PICKUPS } from './layouts/streetSpot.pickups';
 import { STREET_SPOT_LAYOUT, STREET_SPOT_VOLUMES } from './layouts/streetSpot';
 
 const SIDEWALK = createTexturedToon('sidewalk', 2, 0xe8dcc4);
@@ -19,6 +21,8 @@ const BARRIER = createTexturedToon('concrete_bare', 2, 0xc9c9c4);
 export class StreetSpot implements Zone {
   readonly kits: string[] = kitsFor(STREET_SPOT_LAYOUT.placements);
   readonly layout = STREET_SPOT_LAYOUT;
+  readonly people = STREET_SPOT_PEOPLE;
+  readonly pickups = STREET_SPOT_PICKUPS;
   readonly config: ZoneConfig = {
     id: 'street',
     name: 'Street Spot',

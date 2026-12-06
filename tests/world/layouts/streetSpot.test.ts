@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CATALOG } from '@/world/assets/catalog.gen';
 import { overlapsKeepClear } from '@/world/assets/place';
-import { STREET_SPOT_LAYOUT } from '@/world/zones/layouts/streetSpot';
+import { STREET_SPOT_LAYOUT, SHOP_POOL } from '@/world/zones/layouts/streetSpot';
+import { STREET_SPOT_PEOPLE } from '@/world/zones/layouts/streetSpot.people';
+import { STREET_SPOT_PICKUPS } from '@/world/zones/layouts/streetSpot.pickups';
 
 const { placements, keepClear } = STREET_SPOT_LAYOUT;
 
@@ -22,5 +24,26 @@ describe('street spot layout', () => {
 
   it('defines four cameras', () => {
     expect(STREET_SPOT_LAYOUT.cameras).toHaveLength(4);
+  });
+
+  it('has at most 12 people, all in the catalog', () => {
+    const all = [...STREET_SPOT_PEOPLE.walkers.map((w) => w.character), ...STREET_SPOT_PEOPLE.idlers.map((i) => i.character)];
+    expect(all.length).toBeLessThanOrEqual(12);
+    expect(all.filter((n) => !CATALOG[`people/${n}`])).toEqual([]);
+  });
+
+  it('has 10 unique street pickups from the catalog', () => {
+    expect(STREET_SPOT_PICKUPS).toHaveLength(10);
+    expect(new Set(STREET_SPOT_PICKUPS.map((p) => p.key)).size).toBe(10);
+    expect(STREET_SPOT_PICKUPS.every((p) => p.key.startsWith('street-') && CATALOG[p.id])).toBe(true);
+  });
+
+  it('never repeats a shopfront within 3 cells on a row', () => {
+    for (const side of [-1, 1]) {
+      const row = placements.filter((p) => p.y === 0.4 && SHOP_POOL.includes(p.id) && Math.sign(p.z) === side).sort((a, b) => a.x - b.x);
+      row.forEach((p, i) => {
+        for (const q of row.slice(i + 1, i + 4)) expect(q.id).not.toBe(p.id);
+      });
+    }
   });
 });
