@@ -7,6 +7,8 @@ import { SkatePark } from '@/world/zones/SkatePark';
 import { StreetSpot } from '@/world/zones/StreetSpot';
 import { OldAmman } from '@/world/zones/OldAmman';
 import { library } from '@/world/assets/AssetLibrary';
+import { Pedestrians } from '@/world/people/Pedestrians';
+import { Collectibles } from '@/progression/Collectibles';
 import { CATALOG, KITS } from '@/world/assets/catalog.gen';
 import type { ShotCamera } from '@/world/zones/layouts/types';
 
@@ -42,6 +44,13 @@ async function zoneShot(zoneId: string, camIndex: number): Promise<void> {
   for (const z of [new SkatePark(), new StreetSpot(), new OldAmman()]) zm.register(z);
   await zm.switchTo(zoneId);
   const zone = zm.getZone(zoneId)!;
+  const far = new THREE.Vector3(1e4, 0, 1e4);
+  const peds = new Pedestrians();
+  const people = zone.people ? peds.spawn(scene, zone.people) : 0;
+  peds.update(0.4, far);
+  const pickups = new Collectibles(library, new Set());
+  if (zone.pickups) pickups.spawn(scene, zone.pickups);
+  pickups.update(0.1, far);
   const cams = zone.layout?.cameras ?? defaultCameras(zone.config.spawnPoint);
   const shot = cams[camIndex % cams.length];
   const cam = new THREE.PerspectiveCamera(60, W / H, 0.1, 1000);
@@ -55,7 +64,7 @@ async function zoneShot(zoneId: string, camIndex: number): Promise<void> {
   for (let i = 0; i < 4; i++) composer.render(1 / 60);
   let placed = 0;
   scene.traverse((o) => { if (o.name.includes('/') && o.parent === scene) placed++; });
-  done({ zone: zoneId, drawCalls: calls, triangles, placed, kitsBytes: zone.kits.reduce((s, k) => s + (KITS[k]?.bytes ?? 0), 0) });
+  done({ zone: zoneId, drawCalls: calls, triangles, placed, people, pickups: pickups.counts().total, kitsBytes: zone.kits.reduce((s, k) => s + (KITS[k]?.bytes ?? 0), 0) });
 }
 
 async function sheet(kit: string, page: number): Promise<void> {
