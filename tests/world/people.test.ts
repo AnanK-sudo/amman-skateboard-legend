@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { SKIN_CHARACTERS } from '@/player/skins';
 import * as THREE from 'three';
 import { stepAlongRoute, routeLength, avoidState, pickCharacters, type Route } from '@/world/people/walk';
 import { Pedestrians } from '@/world/people/Pedestrians';
@@ -62,5 +63,19 @@ describe('Pedestrians', () => {
     expect(() => peds.update(0.016, new THREE.Vector3())).not.toThrow();
     peds.clear();
     expect(scene.children).toHaveLength(0);
+  });
+
+  it('never dresses a pedestrian as a rider skin, even as a spare', () => {
+    const asked: string[] = [];
+    const peds = new Pedestrians({
+      instance: (id) => { asked.push(id); return null; },
+      peopleIds: () => ['people/Character_51_Female', 'people/Character_06', 'people/Character_Monster'],
+    });
+    peds.spawn(new THREE.Scene(), {
+      walkers: [{ character: 'Character_51_Female', route: square, offset: 0 }, { character: 'Character_06', route: square, offset: 1 }],
+      idlers: [{ character: 'Character_06', x: 1, z: 1, rotY: 0 }],
+    });
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.filter((id) => SKIN_CHARACTERS.has(id))).toEqual([]);
   });
 });

@@ -54,10 +54,12 @@ export const KITS: KitConfig[] = [
     }],
   },
   { kit: 'hedges', maxTex: 256, sources: [{ pack: 'hedges', include: /bushes_(summer|dead)\/.*\.glb$/i }] },
+  // Characters PSX 1.2 ships Character_Monster to _05 without skeletons; the rigged copies in the older
+  // Characters_psx.rar (Models/Killers) replace them in assets-src before building
   {
     kit: 'people', maxTex: 512, people: true, sources: [{
-      pack: 'characters', include: /\/Rig\/(Male|Female)\/.*\.fbx$/i,
-      exclude: /Killer|Monster|_HM|Exotic/i,
+      pack: 'characters', include: /\/Rig\/(Male|Female|Killer_M)\/.*\.fbx$/i,
+      exclude: /_HM|Exotic/i,
     }],
   },
 ];

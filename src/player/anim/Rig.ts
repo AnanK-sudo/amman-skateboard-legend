@@ -14,9 +14,12 @@ interface DrivenBone {
 }
 
 const DEG = Math.PI / 180;
+// Poses are authored on a T-pose; arms further than this off level get straightened first
+const ARM_TOLERANCE = 5 * DEG;
 const REST_POLE = new THREE.Vector3(0, 0, 1);
 const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
+const _q3 = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _m1 = new THREE.Matrix4();
 const _m2 = new THREE.Matrix4();
@@ -34,6 +37,9 @@ export class Rig {
   private readonly root: THREE.Object3D;
   private readonly bones = new Map<string, DrivenBone>();
   private readonly hips: DrivenBone;
+  /** Per upper arm: the rotation that levels it; its forearm sees poses through the same correction */
+  private readonly armFix = new Map<THREE.Object3D, THREE.Quaternion>();
+  private readonly foreFix = new Map<THREE.Object3D, THREE.Quaternion>();
   private stance: Stance = 'regular';
 
   constructor(fbxRoot: THREE.Object3D) {
@@ -53,6 +59,15 @@ export class Rig {
       this.bones.set(name, { bone, restLocal: bone.quaternion.clone(), restLocalPos: bone.position.clone(), rest, restPos });
     }
     this.hips = this.bones.get('mixamorigHips')!;
+    for (const side of ['Left', 'Right']) {
+      const arm = this.bones.get(`mixamorig${side}Arm`)!, fore = this.bones.get(`mixamorig${side}ForeArm`)!;
+      const dir = fore.restPos.clone().sub(arm.restPos).normalize();
+      const level = new THREE.Vector3(Math.sign(dir.x), 0, 0);
+      if (dir.angleTo(level) <= ARM_TOLERANCE) continue;
+      const fix = new THREE.Quaternion().setFromUnitVectors(dir, level);
+      this.armFix.set(arm.bone, fix);
+      this.foreFix.set(fore.bone, fix);
+    }
   }
 
   setStance(stance: Stance): void {
@@ -66,8 +81,14 @@ export class Rig {
     for (const j of JOINTS) {
       const b = this.bones.get(boneName(j, this.stance))!;
       const v = joints[j as Joint];
-      if (!v) { b.bone.quaternion.copy(b.restLocal); continue; }
-      _q.setFromEuler(_e.set(v[0] * DEG, v[1] * DEG, v[2] * DEG));
+      const armFix = this.armFix.get(b.bone), foreFix = this.foreFix.get(b.bone);
+      if (!v && !armFix) { b.bone.quaternion.copy(b.restLocal); continue; }
+      if (v) _q.setFromEuler(_e.set(v[0] * DEG, v[1] * DEG, v[2] * DEG));
+      else _q.identity();
+      // Upper arm: level it, then pose. Forearm: the pose conjugated by the parent's correction,
+      // which is what the same pose does to a forearm whose rest was levelled with its arm
+      if (armFix) _q.multiply(armFix);
+      if (foreFix) _q.premultiply(_q3.copy(foreFix).invert()).multiply(foreFix);
       // restLocal * rest^-1 * R * rest: R expressed in character space, applied at this joint
       b.bone.quaternion.copy(b.restLocal).multiply(_q2.copy(b.rest).invert()).multiply(_q).multiply(b.rest);
     }

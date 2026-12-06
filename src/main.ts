@@ -33,7 +33,10 @@ import { Customization } from '@/player/Customization';
 import { CustomizeMenu } from '@/ui/CustomizeMenu';
 import { StatsTracker } from '@/progression/StatsTracker';
 import { BoardTrail } from '@/effects/BoardTrail';
-import { SkaterModel } from '@/player/SkaterModel';
+import { SkaterModel, loadOriginalSkater } from '@/player/SkaterModel';
+import { availableSkins, skinById, SkinLoader, SkinSwitcher } from '@/player/skins';
+import { renderPortraits } from '@/player/skinPortraits';
+import { library } from '@/world/assets/AssetLibrary';
 import { TrickListOverlay } from '@/ui/TrickListOverlay';
 import { Minimap } from '@/ui/Minimap';
 import { ZoneTransition } from '@/effects/ZoneTransition';
@@ -75,7 +78,7 @@ const board = new Board();
 const walker = new Walker();
 const riderMode = new RiderMode(skater, board, walker);
 
-// --- Animated skater model (FBX, loads async) ---
+// --- Animated skater model; the rider (skin) loads async ---
 const skaterModel = new SkaterModel(scene);
 
 // --- Grind Detector ---
@@ -117,7 +120,9 @@ const stats = new StatsTracker();
 function registerGrindables() {
   for (const grindPath of mergeGrindPaths(openWorld.grindPaths())) grindDetector.register({ grindPath });
 }
-bootZone.then(() => { registerGrindables(); populate(); mainMenu.setLoading(1, 1); });
+// skinReady is assigned once the save is read, before any of this resolves
+Promise.all([bootZone.then(() => { registerGrindables(); populate(); }), bootZone.then(() => skinReady)])
+  .then(() => mainMenu.setLoading(1, 1));
 
 
 // --- Blob shadow under skater ---
@@ -266,6 +271,7 @@ const pauseMenu = new PauseMenu({
   onCustomize: () => {
     pauseMenu.hide();
     customizeMenu.show();
+    void makePortraits();
   },
 });
 
@@ -280,6 +286,24 @@ mainMenu.setLoading(0, 1);
 const customizeMenu = new CustomizeMenu(customization, () => {
   skaterModel.setBodyColor(customization.getStyle().shirtColor);
 });
+const skins = availableSkins(import.meta.env.VITE_PEOPLE !== 'off');
+const skinLoader = new SkinLoader(library, loadOriginalSkater);
+const skinSwitcher = new SkinSwitcher(skinLoader, (s) => skaterModel.setCharacter(s.root, s.tintable));
+const skinReady = skinSwitcher.pick(skinById(save.skin, skins)).catch((e) => console.error('[skins] rider failed to load', e));
+if (skins.length > 1) {
+  customizeMenu.addSkinRow(skins, skinById(save.skin, skins).id, (id) => {
+    save.skin = id;
+    SaveManager.save(save);
+    skinSwitcher.pick(skinById(id, skins)).catch((e) => console.error('[skins] rider failed to load', e));
+  });
+}
+let portraitsMade = false;
+async function makePortraits(): Promise<void> {
+  if (portraitsMade || skins.length < 2) return;
+  portraitsMade = true;
+  const items = await Promise.all(skins.map(async (s) => ({ id: s.id, root: await skinLoader.fresh(s) })));
+  for (const [id, url] of renderPortraits(items)) customizeMenu.setSkinPortrait(id, url);
+}
 customizeMenu.addDeckRow(DECKS, () => save.unlockedBoards, save.equippedBoard, (id) => {
   save.equippedBoard = id;
   SaveManager.save(save);

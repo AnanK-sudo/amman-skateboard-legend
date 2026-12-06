@@ -1,6 +1,7 @@
 import { Customization, PRESET_STYLES } from '@/player/Customization';
 import type { Stance } from '@/player/anim/mirror';
 import type { DeckDef } from '@/world/decks';
+import type { SkinDef } from '@/player/skins';
 
 export class CustomizeMenu {
   private overlay: HTMLDivElement;
@@ -20,7 +21,7 @@ export class CustomizeMenu {
     this.overlay.style.cssText = `
       position: absolute; top: 0; left: 0; width: 100%; height: 100%;
       background: rgba(13,13,13,0.92); display: none; flex-direction: column;
-      align-items: center; justify-content: center; z-index: 150; gap: 12px;
+      align-items: center; justify-content: safe center; overflow-y: auto; z-index: 150; gap: 12px;
       font-family: Impact, 'Arial Black', sans-serif;
     `;
 
@@ -31,6 +32,8 @@ export class CustomizeMenu {
 
     // Preset buttons
     const presetGrid = document.createElement('div');
+    presetGrid.dataset.presets = '';
+    this.presetGrid = presetGrid;
     presetGrid.style.cssText = `display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 500px;`;
 
     for (const name of Object.keys(PRESET_STYLES)) {
@@ -85,6 +88,68 @@ export class CustomizeMenu {
     this.overlay.appendChild(closeBtn);
 
     document.body.appendChild(this.overlay);
+  }
+
+  private presetGrid: HTMLDivElement;
+  private skinRow: HTMLDivElement | null = null;
+  private skinState: { skins: SkinDef[]; equipped: string; onPick: (id: string) => void; portraits: Map<string, string> } | null = null;
+
+  /** Rider picker, placed under the title; colour presets only tint the original skater, so they grey out otherwise */
+  addSkinRow(skins: SkinDef[], equipped: string, onPick: (id: string) => void): void {
+    this.skinState = { skins, equipped, onPick, portraits: new Map() };
+    const wrap = document.createElement('div');
+    wrap.style.cssText = `display: flex; flex-direction: column; align-items: center; gap: 8px;`;
+    const label = document.createElement('div');
+    label.textContent = 'RIDER';
+    label.style.cssText = `font-size: 14px; color: #888; letter-spacing: 3px;`;
+    this.skinRow = document.createElement('div');
+    this.skinRow.style.cssText = `display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 640px;`;
+    wrap.append(label, this.skinRow);
+    this.overlay.insertBefore(wrap, this.presetGrid);
+    this.refreshSkins();
+  }
+
+  setSkinPortrait(id: string, url: string): void {
+    this.skinState?.portraits.set(id, url);
+    const img = this.skinRow?.querySelector<HTMLImageElement>(`button[data-skin="${id}"] img`);
+    if (img) { img.src = url; img.style.visibility = 'visible'; }
+  }
+
+  private refreshSkins(): void {
+    if (!this.skinRow || !this.skinState) return;
+    const st = this.skinState;
+    this.skinRow.replaceChildren();
+    for (const skin of st.skins) {
+      const active = skin.id === st.equipped;
+      const btn = document.createElement('button');
+      btn.dataset.skin = skin.id;
+      btn.setAttribute('aria-pressed', String(active));
+      btn.style.cssText = `
+        width: 76px; padding: 4px 2px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+        font-family: Impact, sans-serif; font-size: 12px; letter-spacing: 1px; cursor: pointer; border-radius: 4px;
+        border: 2px solid ${active ? '#3fb950' : '#ff6b35'};
+        background: ${active ? '#3fb950' : 'transparent'}; color: ${active ? '#0d0d0d' : '#ff6b35'};
+      `;
+      const img = document.createElement('img');
+      img.alt = skin.name;
+      img.width = 64;
+      img.height = 84;
+      const url = st.portraits.get(skin.id);
+      if (url) img.src = url;
+      img.style.cssText = `width: 64px; height: 84px; border-radius: 3px; background: #e9e2d4; visibility: ${url ? 'visible' : 'hidden'};`;
+      const name = document.createElement('span');
+      name.textContent = skin.name.toUpperCase();
+      btn.append(img, name);
+      btn.addEventListener('click', () => {
+        st.equipped = skin.id;
+        st.onPick(skin.id);
+        this.refreshSkins();
+      });
+      this.skinRow.appendChild(btn);
+    }
+    const tintable = st.skins.find((s) => s.id === st.equipped)?.character === null;
+    this.presetGrid.style.opacity = tintable ? '1' : '0.35';
+    this.presetGrid.style.pointerEvents = tintable ? 'auto' : 'none';
   }
 
   private deckRow: HTMLDivElement | null = null;

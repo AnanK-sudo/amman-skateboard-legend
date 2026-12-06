@@ -13,6 +13,9 @@ import { CATALOG, KITS } from '@/world/assets/catalog.gen';
 import type { ShotCamera } from '@/world/zones/layouts/types';
 import { buildOpenWorld } from '@/world/worldLayout';
 import { CONNECTORS_LAYOUT } from '@/world/zones/layouts/connectors';
+import { SkaterModel, loadOriginalSkater, type SkaterAnimState } from '@/player/SkaterModel';
+import { SKINS, SkinLoader } from '@/player/skins';
+import { renderPortraits } from '@/player/skinPortraits';
 
 const q = new URLSearchParams(location.search);
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -182,6 +185,76 @@ async function routeCheck(): Promise<void> {
 
 const kit = q.get('kit');
 if (kit) await sheet(kit, Number(q.get('page') ?? 0));
+else if (q.get('zone') === 'skins') await skinsSheet(q.get('pose') ?? 'cruise');
 else if (q.get('zone') === 'route') await routeCheck();
 else if (q.get('zone') === 'world') await worldShot(Number(q.get('cam') ?? 0));
 else await zoneShot(q.get('zone') ?? 'skate_park', Number(q.get('cam') ?? 0));
+
+/** Every rider skin on the board in one pose, or their menu portraits */
+async function skinsSheet(pose: string): Promise<void> {
+  const RIDE: SkaterAnimState = {
+    mode: 'riding', feet: new THREE.Vector3(), yaw: 0, speed: 5, maxSpeed: 15, isGrounded: true, shock: 0,
+    trick: 'none', trickProgress: 0, pushState: { phase: 'none', phaseT: 0, contactTravel: 0, stride: 0.6 },
+    turn: 0, braking: false, grinding: false, grindType: null, crouch: 0, manualBalance: null, spinAngle: 0, fakie: false,
+    bailReason: null, bailProgress: 0, mountProgress: 0, walkSpeed: 0, stridePhase: 0,
+    board: { position: new THREE.Vector3(), yaw: 0, wheelsUp: false, speed: 0 },
+  };
+  const POSE_STATES: Record<string, Partial<SkaterAnimState>> = {
+    cruise: {},
+    push: { speed: 2, pushState: { phase: 'contact', phaseT: 0.5, contactTravel: 0.25, stride: 0.6 } },
+    kickflip: { isGrounded: false, trick: 'kickflip', trickProgress: 0.45, crouch: 0.2 },
+    walk: { mode: 'walking', walkSpeed: 1.4, stridePhase: 1 },
+  };
+  const cols = 7, cell = 250;
+  const loader = new SkinLoader(library, loadOriginalSkater);
+  const W = cols * cell, H = Math.ceil(SKINS.length / cols) * cell;
+  const grid = document.getElementById('grid')!;
+  grid.style.gridTemplateColumns = `repeat(${cols}, ${cell}px)`;
+  grid.style.gridAutoRows = `${cell}px`;
+  const label = (text: string) => {
+    const div = document.createElement('div');
+    div.className = 'cell';
+    const lbl = document.createElement('div');
+    lbl.className = 'lbl';
+    lbl.textContent = text;
+    div.appendChild(lbl);
+    grid.appendChild(div);
+    return div;
+  };
+  if (pose === 'portraits') {
+    renderer.setSize(W, H);
+    const items = await Promise.all(SKINS.map(async (s) => ({ id: s.id, root: await loader.fresh(s) })));
+    const urls = renderPortraits(items);
+    for (const s of SKINS) {
+      const img = document.createElement('img');
+      img.src = urls.get(s.id)!;
+      img.style.cssText = 'width:128px;height:168px;display:block;margin:30px auto 0;background:#1a1a1a';
+      label(s.name).prepend(img);
+    }
+    await wait(300);
+    done({ pose, count: SKINS.length });
+    return;
+  }
+  renderer.setSize(W, H);
+  renderer.setScissorTest(true);
+  await wait(300);
+  for (const [i, s] of SKINS.entries()) {
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf4f1ea);
+    createLights(scene);
+    const model = new SkaterModel(scene);
+    const skin = await loader.load(s);
+    model.setCharacter(skin.root, skin.tintable);
+    const st = { ...RIDE, ...POSE_STATES[pose] };
+    for (let f = 0; f < 40; f++) model.update(1 / 60, st);
+    const cam = new THREE.PerspectiveCamera(32, 1, 0.05, 50);
+    cam.position.set(2.6, 1.5, 2.2);
+    cam.lookAt(0, 0.85, 0);
+    const x = (i % cols) * cell, y = H - (Math.floor(i / cols) + 1) * cell;
+    renderer.setViewport(x, y, cell, cell);
+    renderer.setScissor(x, y, cell, cell);
+    renderer.render(scene, cam);
+    label(`${s.name}  ${s.character ?? 'skater.fbx'}`);
+  }
+  done({ pose, count: SKINS.length });
+}

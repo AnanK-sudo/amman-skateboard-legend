@@ -1,11 +1,20 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-
-vi.mock('three/addons/loaders/FBXLoader.js', () => ({
-  FBXLoader: class { load() {} },
-}));
-
+import { readFileSync } from 'fs';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { SkaterModel, SkaterAnimState } from '@/player/SkaterModel';
+
+const fbxBytes = readFileSync('public/models/skater.fbx');
+function rider(): THREE.Group {
+  const root = new FBXLoader().parse(fbxBytes.buffer.slice(fbxBytes.byteOffset, fbxBytes.byteOffset + fbxBytes.byteLength) as ArrayBuffer, '');
+  root.scale.setScalar(0.01);
+  return root;
+}
+const colorOf = (root: THREE.Object3D): number => {
+  let hex = -1;
+  root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (hex < 0 && m?.color) hex = m.color.getHex(); });
+  return hex;
+};
 
 const state: SkaterAnimState = {
   mode: 'riding', feet: new THREE.Vector3(0, 0, 0), yaw: 0, speed: 5, maxSpeed: 15, isGrounded: false, shock: 0,
@@ -87,3 +96,53 @@ describe('SkaterModel stance', () => {
   });
 });
 
+describe('SkaterModel riders', () => {
+  it('wears the character it is given and swaps it out cleanly', () => {
+    const model = make();
+    expect(model.loaded).toBe(false);
+    const a = rider(), b = rider();
+    model.setCharacter(a, true);
+    expect(model.loaded).toBe(true);
+    expect(model.group.getObjectById(a.id)).toBe(a);
+    model.setCharacter(b, false);
+    expect(a.parent).toBeNull();
+    expect(model.group.getObjectById(b.id)).toBe(b);
+  });
+
+  it('tints only a tintable rider, and re-tints the original when it comes back', () => {
+    const model = make();
+    const original = rider(), textured = rider();
+    const texturedColor = colorOf(textured);
+    model.setCharacter(textured, false);
+    model.setBodyColor(0xff0000);
+    expect(colorOf(textured)).toBe(texturedColor);
+    model.setCharacter(original, true);
+    expect(colorOf(original)).toBe(0xff0000);
+  });
+
+  it('keeps a returning rider on its own rest pose', () => {
+    const model = make(), control = make();
+    const a = rider(), b = rider(), fresh = rider();
+    model.setCharacter(a, true);
+    control.setCharacter(fresh, true);
+    model.update(1 / 60, { ...state, trick: 'kickflip', trickProgress: 0.5 });
+    control.update(1 / 60, { ...state, trick: 'kickflip', trickProgress: 0.5 });
+    model.setCharacter(b, true);
+    model.setCharacter(a, true);
+    for (let i = 0; i < 3; i++) {
+      model.update(1 / 60, { ...state, isGrounded: true });
+      control.update(1 / 60, { ...state, isGrounded: true });
+    }
+    const arm = (r: THREE.Object3D) => r.getObjectByName('mixamorigLeftArm')!.quaternion;
+    expect(arm(a).angleTo(arm(fresh))).toBeLessThan(1e-4);
+  });
+
+  it('keeps the current rider when a new one has no usable skeleton', () => {
+    const model = make();
+    const a = rider();
+    model.setCharacter(a, true);
+    expect(() => model.setCharacter(new THREE.Group(), false)).toThrow(/bone/);
+    expect(model.group.getObjectById(a.id)).toBe(a);
+    model.update(1 / 60, { ...state, isGrounded: true });
+  });
+});

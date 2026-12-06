@@ -4,6 +4,7 @@ import { POSES } from '@/player/anim/poses';
 import { solveTwoBone } from '@/player/anim/FootIK';
 import type { JointPose } from '@/player/anim/mirror';
 import { library, type AssetLibrary } from '@/world/assets/AssetLibrary';
+import { SKIN_CHARACTERS } from '@/player/skins';
 import { MAX_PEOPLE, avoidState, pickCharacters, stepAlongRoute, type PeopleLayout, type Route } from './walk';
 
 const ANKLE_H = 0.085;
@@ -12,11 +13,11 @@ const HIP_WIDTH = 0.1;
 // Planted foot travels 2 * stride per half cycle, so this rate keeps feet from sliding at walking speeds
 const STRIDE_RATE = Math.PI / 0.4;
 const TURN_RATE = 6;
+const ARM_DROP = 76;
 
 interface Person {
   root: THREE.Object3D;
   rig: Rig;
-  armZ: number;
   route: Route | null;
   distance: number;
   phase: number;
@@ -28,17 +29,6 @@ interface Person {
 const _v = new THREE.Vector3();
 const _hip = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
-
-// PSX characters rest in A-pose at varying angles; the skater poses assume a T-pose, so measure the droop
-function restArmDropDeg(root: THREE.Object3D): number {
-  const arm = root.getObjectByName('mixamorigLeftArm');
-  const fore = root.getObjectByName('mixamorigLeftForeArm');
-  if (!arm || !fore) return 0;
-  const a = root.worldToLocal(arm.getWorldPosition(new THREE.Vector3()));
-  const b = root.worldToLocal(fore.getWorldPosition(new THREE.Vector3()));
-  const d = b.sub(a).normalize();
-  return THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(-d.y, -1, 1)));
-}
 
 function lerpAngle(a: number, b: number, t: number): number {
   const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -61,7 +51,7 @@ export class Pedestrians {
       ...layout.walkers.map((w) => ({ character: w.character, walker: w, idler: null })),
       ...layout.idlers.map((i) => ({ character: i.character, walker: null, idler: i })),
     ].slice(0, MAX_PEOPLE);
-    const ids = pickCharacters(slots.map((s) => s.character), this.lib.peopleIds());
+    const ids = pickCharacters(slots.map((s) => s.character), this.lib.peopleIds().filter((id) => !SKIN_CHARACTERS.has(id)));
     slots.forEach((slot, i) => {
       const id = ids[i];
       const root = id ? this.lib.instance(id) : null;
@@ -70,7 +60,7 @@ export class Pedestrians {
       root.updateMatrixWorld(true);
       const rig = new Rig(root);
       const person: Person = {
-        root, rig, armZ: Math.max(0, 76 - restArmDropDeg(root)),
+        root, rig,
         route: slot.walker?.route ?? null, distance: slot.walker?.offset ?? 0,
         phase: i * 1.7, state: 'walk', yaw: slot.idler?.rotY ?? 0, time: i,
       };
@@ -114,8 +104,8 @@ export class Pedestrians {
     const base = speed > 0 ? POSES.walk.joints : { spine: [2, 0, 0], head: [Math.sin(p.time * 0.5) * 4, Math.sin(p.time * 0.3) * 12, 0] };
     const joints: JointPose = {
       ...base,
-      frontArm: [0, swing, -p.armZ], frontForeArm: [0, -12, 0],
-      backArm: [0, swing, p.armZ], backForeArm: [0, 12, 0],
+      frontArm: [0, swing, -ARM_DROP], frontForeArm: [0, -12, 0],
+      backArm: [0, swing, ARM_DROP], backForeArm: [0, 12, 0],
       spine: [base.spine?.[0] ?? 0, swing * 0.15, 0],
     } as JointPose;
     p.rig.applyPose(joints);

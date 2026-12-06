@@ -4,7 +4,7 @@ const pace = (x1: number, x2: number, z: number): Array<[number, number, number]
 
 export const OLD_AMMAN_PEOPLE: PeopleLayout = {
   walkers: [
-    { character: 'Character_51_Female', route: { points: pace(-22, 22, -16.4), speed: 1.1 }, offset: 0 },
+    { character: 'Character_31_Female', route: { points: pace(-22, 22, -16.4), speed: 1.1 }, offset: 0 },
     { character: 'Character_Male_41', route: { points: pace(-18, 18, -16.4), speed: 1.3 }, offset: 30 },
     { character: 'Character_30_Female', route: { points: pace(-22, 22, 19), speed: 1.2 }, offset: 10 },
     { character: 'Character_12', route: { points: pace(-20, 20, 19), speed: 1.0 }, offset: 55 },

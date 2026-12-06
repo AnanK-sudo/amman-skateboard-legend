@@ -55,6 +55,16 @@ const _v2 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 
+/** The original skater: FBX in centimetres, scaled to meters and stood on its soles */
+export async function loadOriginalSkater(): Promise<THREE.Object3D> {
+  const fbx = await new FBXLoader().loadAsync(`${import.meta.env.BASE_URL}models/skater.fbx`);
+  fbx.scale.setScalar(0.01);
+  fbx.animations = [];
+  fbx.updateMatrixWorld(true);
+  fbx.position.y -= new THREE.Box3().setFromObject(fbx).min.y;
+  return fbx;
+}
+
 export class SkaterModel {
   readonly group: THREE.Group;
   /** Spins and grind turns: body only; the board follows it while riding */
@@ -76,7 +86,10 @@ export class SkaterModel {
 
   private machine = new AnimStateMachine();
   private rig: Rig | null = null;
-  private fbxMaterials: THREE.MeshStandardMaterial[] = [];
+  private readonly rigs = new WeakMap<THREE.Object3D, Rig>();
+  private character: THREE.Object3D | null = null;
+  private tintMaterials: THREE.MeshStandardMaterial[] = [];
+  private tint: number | null = null;
   private baseStance: Stance = 'regular';
   private stance: Stance = 'regular';
   private frame: PoseFrame | null = null;
@@ -117,30 +130,31 @@ export class SkaterModel {
     this.boardFlip.add(this.board.root);
     this.boardPitch.add(this.frontMarker, this.backMarker);
     this.setStance('regular');
+  }
 
-    new FBXLoader().load(
-      `${import.meta.env.BASE_URL}models/skater.fbx`,
-      (fbx) => {
-        fbx.scale.setScalar(0.01);
-        fbx.animations = [];
-        fbx.traverse((child) => {
-          const mesh = child as THREE.Mesh;
-          if (!mesh.isMesh) return;
-          mesh.castShadow = true;
-          for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-            if ((m as THREE.MeshStandardMaterial).color) this.fbxMaterials.push(m as THREE.MeshStandardMaterial);
-          }
-        });
-        this.bodyTilt.add(fbx);
-        fbx.updateWorldMatrix(true, true);
-        fbx.position.y -= new THREE.Box3().setFromObject(fbx).min.y - this.bodyTilt.getWorldPosition(_v1).y;
-        this.rig = new Rig(fbx);
-        this.rig.setStance(this.stance);
-        this._loaded = true;
-      },
-      undefined,
-      (err) => console.error('[SkaterModel] load error', err),
-    );
+  /** Puts a rider on the board; a character seen before keeps its rig, whose rest pose its bones no longer hold */
+  setCharacter(root: THREE.Object3D, tintable: boolean): void {
+    // Rig first: it throws on a skeleton without the driven bones, and the current rider must survive that
+    const rig = this.rigs.get(root) ?? new Rig(root);
+    this.rigs.set(root, rig);
+    if (this.character) this.bodyTilt.remove(this.character);
+    this.character = root;
+    this.tintMaterials = [];
+    root.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      if (!tintable) return;
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        if ((m as THREE.MeshStandardMaterial).color) this.tintMaterials.push(m as THREE.MeshStandardMaterial);
+      }
+    });
+    if (this.tint !== null) this.setBodyColor(this.tint);
+    this.bodyTilt.add(root);
+    root.updateMatrixWorld(true);
+    this.rig = rig;
+    rig.setStance(this.stance);
+    this._loaded = true;
   }
 
   setStance(stance: Stance): void {
@@ -150,8 +164,11 @@ export class SkaterModel {
 
   setDeck(id: string): void { this.board.setDeck(deckById(id)); }
 
-  /** Tints the character (Customize presets) */
-  setBodyColor(hex: number): void { for (const m of this.fbxMaterials) m.color.setHex(hex); }
+  /** Tints the original skater (Customize presets); textured riders keep their own colours */
+  setBodyColor(hex: number): void {
+    this.tint = hex;
+    for (const m of this.tintMaterials) m.color.setHex(hex);
+  }
 
   private applyStance(stance: Stance): void {
     this.stance = stance;
