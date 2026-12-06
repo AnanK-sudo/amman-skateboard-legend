@@ -4,7 +4,7 @@ import { Zone } from './ZoneBase';
 import { library, type AssetLibrary } from './assets/AssetLibrary';
 
 export function zoneKits(zone: Zone): string[] {
-  const people = [...(zone.people?.walkers ?? []), ...(zone.people?.idlers ?? [])].map((p) => `people/${p.character}`);
+  const people = import.meta.env.VITE_PEOPLE === 'off' ? [] : [...(zone.people?.walkers ?? []), ...(zone.people?.idlers ?? [])].map((p) => `people/${p.character}`);
   const pickups = zone.pickups?.length ? ['pickups'] : [];
   return [...new Set([...zone.kits, ...people, ...pickups])];
 }

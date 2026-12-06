@@ -13,7 +13,7 @@ try {
   for (const zone of zones) {
     for (let cam = 0; cam < 4; cam++) {
       const { page, stats } = await session.open(`zone=${zone}&cam=${cam}`, 1600, 900);
-      await page.screenshot({ path: join(out, `${zone}-${cam}.png`) });
+      await page.screenshot({ path: join(out, `${zone}-${cam}.png`), timeout: 120000 });
       if (cam === 0) {
         writeFileSync(join(out, `${zone}.json`), JSON.stringify(stats, null, 1));
         console.log(zone, JSON.stringify(stats));

@@ -28,7 +28,13 @@ tests/            unit and integration tests
 
 ## Deploy
 - GitHub Pages: every push to `main` runs `.github/workflows/pages.yml`, which builds with `GITHUB_PAGES=true` so the site lives under `/amman-skateboard-legend/`.
-- Vercel project `anan-skate` deploys only from the CLI (`npx vercel --prod --yes`), at base `/`.
+- Vercel project `anan-skate` deploys only from the CLI, prebuilt from this Mac so the git-ignored people kit ships: `npx vercel build --prod && npx vercel deploy --prebuilt --prod --yes`, at base `/`. `.vercelignore` keeps `assets-src/` (licensed sources) out of any upload.
+- GitHub Pages builds have no `public/assets/people/` (not in git) and compile the people requests out (`VITE_PEOPLE=off` via vite `define`).
+
+## World assets (2026-12-06)
+- `npm run assets` converts itch.io packs in `assets-src/` (git-ignored, ~1 GB) into kit GLBs in `public/assets/kits/` plus `src/world/assets/catalog.gen.ts`. Characters PSX output goes to `public/assets/people/`, git-ignored: its license forbids re-uploading, so never commit or push it.
+- Zone dressing is data: `src/world/zones/layouts/<zone>.ts` (placements, keepClear, cameras), `<zone>.people.ts`, `<zone>.pickups.ts`. Colliders and grind lines per asset come from `src/world/assets/kinds.ts`.
+- `npm run shots -- <zone|all>` renders 4 views per zone to `shots/` on the GPU; `npm run assets:sheets` renders every kit as a contact sheet; `node tools/assets/usage.ts` reports kit usage; `node tools/assets/signs.ts` repaints the Arabic shop signs.
 
 ## Notes
 - cannon-es is a maintained fork of cannon.js. Use its API, not the original cannon.js docs.

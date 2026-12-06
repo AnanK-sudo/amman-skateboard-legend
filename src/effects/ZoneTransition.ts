@@ -24,23 +24,17 @@ export class ZoneTransition {
     document.body.appendChild(this.overlay);
   }
 
-  play(zoneName: string): Promise<void> {
-    return new Promise((resolve) => {
-      this.nameEl.textContent = zoneName;
-      this.overlay.style.display = 'flex';
-      this.overlay.style.opacity = '1';
-      this.active = true;
-
-      // Hold for 1 second, then fade out
-      setTimeout(() => {
-        this.overlay.style.opacity = '0';
-        setTimeout(() => {
-          this.overlay.style.display = 'none';
-          this.active = false;
-          resolve();
-        }, 400);
-      }, 800);
-    });
+  /** Covers the screen, runs work (the zone swap) under the cover, then fades out once both the hold and the work are done */
+  async play(zoneName: string, work: () => Promise<void> = async () => {}): Promise<void> {
+    this.nameEl.textContent = zoneName;
+    this.overlay.style.display = 'flex';
+    this.overlay.style.opacity = '1';
+    this.active = true;
+    await Promise.all([new Promise((r) => setTimeout(r, 800)), work()]);
+    this.overlay.style.opacity = '0';
+    await new Promise((r) => setTimeout(r, 400));
+    this.overlay.style.display = 'none';
+    this.active = false;
   }
 
   get isActive(): boolean { return this.active; }

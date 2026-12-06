@@ -21,7 +21,10 @@ const alongZ = (e: CatalogEntry, y = e.size[1], x = 0): Segment => [[x, y, -e.si
 
 const RULES: Array<[RegExp, (e: CatalogEntry) => Kind]> = [
   [/^(pickups|people|plants)\//, () => NONE],
-  [/^urban-roads\/road_side/, (e) => ({ collider: 'box', grind: [alongZ(e, e.size[1], -e.size[0] / 2 + INSET), alongZ(e, e.size[1], e.size[0] / 2 - INSET)] })],
+  // Which long edge faces the road depends on each placement, and the far edge sits inside shopfront colliders
+  [/^urban-roads\/road_side/, () => ({ collider: 'box' })],
+  // The arm hangs over the road; a bounding-box collider would be an invisible wall
+  [/^urban-street\/traffic_light/, () => NONE],
   [/^urban-roads\//, () => NONE],
   [/^urban-street\/(trash|metaltrashcan_lid|pipe_endpie)/i, () => NONE],
   [/^hedges\/.*root/i, () => NONE],

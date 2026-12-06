@@ -72,7 +72,7 @@ export class AssetLibrary {
       const url = import.meta.env.BASE_URL + (KITS[kit]?.url ?? `assets/kits/${kit}.glb`);
       p = this.loader.load(url).then(
         (root) => { prepare(root, kit); this.roots.set(kit, root); },
-        (err) => { console.warn(`[AssetLibrary] kit ${kit} unavailable:`, String(err)); },
+        (err) => { this.pending.delete(kit); console.warn(`[AssetLibrary] kit ${kit} unavailable:`, String(err)); },
       );
       this.pending.set(kit, p);
     }

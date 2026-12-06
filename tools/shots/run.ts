@@ -17,7 +17,7 @@ export async function startShots(): Promise<ShotSession> {
   const browser: Browser = await chromium.launch({
     executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     headless: true,
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+    args: ['--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist'],
   });
   return {
     async open(query, width, height) {

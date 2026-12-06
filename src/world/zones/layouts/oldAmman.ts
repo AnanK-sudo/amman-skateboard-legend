@@ -128,9 +128,9 @@ for (const [x, z] of [[-22, -20.5], [22, -20.5], [-22, 22.5], [22, 22.5], [27.5,
 line('urban-walls/plaster_wall', 33, -22, 33, 22, 2, (i) => i === 9 || i === 10);
 put('urban-walls/plaster_wall_column_fancy', 33, -22);
 put('urban-walls/plaster_wall_column_fancy', 33, 22);
-put('urban-walls/plaster_wall_column', 33, -0.5);
-put('urban-walls/plaster_wall_column', 33, 1.5);
-put('urban-walls/gate', 33, 0.5, Math.PI / 2);
+put('urban-walls/plaster_wall_column', 33, -3);
+put('urban-walls/plaster_wall_column', 33, -1);
+put('urban-walls/gate', 33, -2, Math.PI / 2);
 line('urban-walls/plaster_wall_fenced', -24, 26, -4, 26, 2, (i) => i === 4 || i === 5);
 line('urban-walls/plaster_wall_fenced', 8, 26, 24, 26, 2, (i) => i === 3 || i === 4);
 

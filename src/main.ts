@@ -24,6 +24,7 @@ import { SaveManager } from '@/progression/SaveManager';
 import { ChallengeManager, Challenge } from '@/progression/ChallengeManager';
 import { UnlockManager } from '@/progression/UnlockManager';
 import { GrindDetector } from '@/player/GrindDetector';
+import { mergeGrindPaths, type GrindPath } from '@/player/grindMerge';
 import { AudioManager } from '@/core/AudioManager';
 import { SparkSystem } from '@/effects/SparkSystem';
 import { CameraShake } from '@/effects/CameraShake';
@@ -117,11 +118,9 @@ const stats = new StatsTracker();
 
 // Scan scene for objects with grindPath and register them
 function registerGrindables() {
-  scene.traverse((obj: any) => {
-    if (obj.userData?.grindPath) {
-      grindDetector.register({ grindPath: obj.userData.grindPath });
-    }
-  });
+  const paths: GrindPath[] = [];
+  scene.traverse((obj: THREE.Object3D) => { if (obj.userData?.grindPath) paths.push(obj.userData.grindPath); });
+  for (const grindPath of mergeGrindPaths(paths)) grindDetector.register({ grindPath });
 }
 bootZone.then(() => { registerGrindables(); enterZone(zoneManager.getZone('skate_park')!); mainMenu.setLoading(1, 1); });
 
@@ -406,7 +405,7 @@ engine = new Engine({
       const nextZoneId = zoneIds[currentZoneIndex];
       const zone = zoneManager.getZone(nextZoneId)!;
       engine.pause();
-      zoneTransition.play(zone.config.name).then(async () => {
+      zoneTransition.play(zone.config.name, async () => {
         await zoneManager.switchTo(nextZoneId);
         grindDetector.clear();
         registerGrindables();
@@ -415,8 +414,7 @@ engine = new Engine({
         const spawn = zone.config.spawnPoint;
         riderMode.resetToSpawn({ x: spawn.x, y: spawn.y - 0.9, z: spawn.z }, Math.PI);
         skater.setGrinding(null);
-        engine.resume();
-      });
+      }).then(() => engine.resume());
     }
 
     // --- Rider, board and walker ---

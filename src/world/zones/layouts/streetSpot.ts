@@ -166,8 +166,8 @@ function sidewalkProps(): void {
   add({ id: 'cityprops/SecurityCamera', x: 30, y: SW + 3.4, z: -40.7, rotY: 0 });
   for (let x = -60; x <= 60; x += 4) {
     if (Math.abs(x) < 26) continue;
-    add({ id: 'urban-street/simple_bollard', x, y: SW, z: -35.8 });
-    add({ id: 'urban-street/simple_bollard', x, y: SW, z: 35.8 });
+    add({ id: 'urban-street/simple_bollard', x, z: -35.8 });
+    add({ id: 'urban-street/simple_bollard', x, z: 35.8 });
   }
 }
 

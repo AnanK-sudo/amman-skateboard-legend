@@ -8,6 +8,7 @@ import { Platform } from '../objects/Platform';
 import { createConcreteMaterial, createTexturedToon } from '@/shaders/GraffitiMaterial';
 import { boxWithWorldUVs, planeWithWorldUVs } from '@/world/geometry/worldUV';
 import { ZoneContext } from '@/world/assets/ZoneContext';
+import { mergeStatic } from '@/world/geometry/mergeStatic';
 import { placeAll, kitsFor } from '@/world/assets/place';
 import { OLD_AMMAN_PEOPLE } from './layouts/oldAmman.people';
 import { OLD_AMMAN_PICKUPS } from './layouts/oldAmman.pickups';
@@ -620,6 +621,10 @@ export class OldAmman implements Zone {
       scene.add(pt);
       this.objects.push(pt);
     }
+
+    // About 1200 code-built window, balcony and crenellation meshes collapse into one draw per material
+    const merged = mergeStatic(scene, this.objects);
+    for (const m of merged) { scene.add(m); this.objects.push(m); }
 
     this.ctx = new ZoneContext(scene, world);
     placeAll(this.ctx, OLD_AMMAN_LAYOUT.placements);

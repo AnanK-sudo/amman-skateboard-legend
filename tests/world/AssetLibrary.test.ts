@@ -74,3 +74,18 @@ describe('AssetLibrary', () => {
     expect(lib.peopleIds()).toEqual(['people/Character_06']);
   });
 });
+
+describe('AssetLibrary retry', () => {
+  it('retries a kit that failed to load on the next preload', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let fail = true;
+    const loader = { load: () => (fail ? Promise.reject(new Error('net')) : Promise.resolve(fakeKit('Car_01'))) };
+    const lib = new AssetLibrary(loader);
+    await lib.preload(['cars']);
+    expect(lib.has('cars/Car_01')).toBe(false);
+    fail = false;
+    await lib.preload(['cars']);
+    expect(lib.has('cars/Car_01')).toBe(true);
+    warn.mockRestore();
+  });
+});
