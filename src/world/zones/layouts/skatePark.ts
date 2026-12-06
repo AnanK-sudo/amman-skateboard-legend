@@ -104,8 +104,17 @@ const nature: Placement[] = [
   P('trees/Grass_P002', -30, -20, 3, 1), P('trees/Grass_P003', 29, -24, 0, 1), P('trees/Grass_P004', -29, 24, 1, 1),
 ];
 
+const BLOCKS = ['elbo-buildings/Building_03', 'elbo-buildings/Building_08', 'urban-buildings/flat_square_brick', 'elbo-buildings/Building_04', 'elbo-buildings/Building_09', 'urban-buildings/flat_square_concrete', 'elbo-buildings/Building_07', 'elbo-buildings/Building_05'];
+const SCALES = [0.9, 1.1, 0.85, 1, 1.15, 0.95, 1.05, 0.8];
+const city: Placement[] = [
+  ...[-45, -15, 15, 45].map((x, i) => P(BLOCKS[i], x, -48, 0, SCALES[i])),
+  ...[-45, -15, 15, 45].map((x, i) => P(BLOCKS[i + 4], x, 58, Math.PI, SCALES[i + 4])),
+  ...[-12, 20].map((z, i) => P(BLOCKS[i + 2], -52, z, Math.PI / 2, SCALES[i + 2])),
+  ...[-20, 12].map((z, i) => P(BLOCKS[i + 5], 52, z, -Math.PI / 2, SCALES[i + 5])),
+];
+
 export const SKATE_PARK_LAYOUT: ZoneLayout = {
-  placements: [...fence, ...hedges, ...trees, ...furniture, ...entrance, ...cars, ...nature],
+  placements: [...fence, ...hedges, ...trees, ...furniture, ...entrance, ...cars, ...nature, ...city],
   keepClear: [
     { x: 0, z: -17.5, w: 23, d: 14 },
     { x: 6, z: -12, w: 8, d: 8 },
@@ -126,7 +135,7 @@ export const SKATE_PARK_LAYOUT: ZoneLayout = {
     { x: 0, z: 8, w: 8, d: 8 },
   ],
   cameras: [
-    { pos: [-3, 1.7, 14], target: [2, 1.2, -8] },
+    { pos: [-3, 2.2, 15], target: [2, 0.8, -8] },
     { pos: [-5, 2.6, 38.5], target: [3, 1.5, 12] },
     { pos: [0, 50, 62], target: [0, 0, 8] },
     { pos: [-24, 1.0, 24], target: [-24, 1.2, -10] },

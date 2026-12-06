@@ -10,10 +10,14 @@ import { boxWithWorldUVs, planeWithWorldUVs } from '@/world/geometry/worldUV';
 import { ZoneContext } from '@/world/assets/ZoneContext';
 import { placeAll, kitsFor } from '@/world/assets/place';
 import { SKATE_PARK_LAYOUT } from './layouts/skatePark';
+import { SKATE_PARK_PEOPLE } from './layouts/skatePark.people';
+import { SKATE_PARK_PICKUPS } from './layouts/skatePark.pickups';
 
 export class SkatePark implements Zone {
   readonly kits = kitsFor(SKATE_PARK_LAYOUT.placements);
   readonly layout = SKATE_PARK_LAYOUT;
+  readonly people = SKATE_PARK_PEOPLE;
+  readonly pickups = SKATE_PARK_PICKUPS;
   private ctx: ZoneContext | null = null;
   readonly config: ZoneConfig = {
     id: 'skate_park',
@@ -108,7 +112,7 @@ export class SkatePark implements Zone {
     // === GROUND ===
     const ground = new THREE.Mesh(
       planeWithWorldUVs(80, 80),
-      createTexturedToon('concrete_bare', 4),
+      createTexturedToon('sidewalk', 3, 0xf2e8d5),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -315,6 +319,12 @@ export class SkatePark implements Zone {
       patch.position.set(((i * 29) % 50) - 25, 0.01, ((i * 17) % 50) - 25);
       this.addMesh(scene, patch);
     }
+
+    const outskirts = new THREE.Mesh(planeWithWorldUVs(300, 300), createTexturedToon('asphalt', 6));
+    outskirts.rotation.x = -Math.PI / 2;
+    outskirts.position.y = -0.03;
+    outskirts.receiveShadow = true;
+    this.addMesh(scene, outskirts);
 
     const sidewalk = new THREE.Mesh(planeWithWorldUVs(80, 4), createTexturedToon('sidewalk', 2));
     sidewalk.rotation.x = -Math.PI / 2;
