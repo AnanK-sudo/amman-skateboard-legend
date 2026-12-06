@@ -12,7 +12,8 @@ export interface StreetVolume {
   tint: number;
 }
 
-const SW = 0.4;
+// Sidewalk top: sunk so the curb stays under the skater's 0.3 m step-up instead of acting as a wall
+const SW = 0.25;
 const HALF_PI = Math.PI / 2;
 const ROW_X0 = -62.5;
 const CELL = 5;
@@ -116,7 +117,7 @@ function roads(): void {
   }
   for (const side of [-1, 1]) {
     for (let x = -56; x <= 56; x += 16) {
-      add({ id: 'urban-roads/road_side_full_25', x, z: side * 38.6, rotY: HALF_PI });
+      add({ id: 'urban-roads/road_side_full_25', x, y: SW - 0.4, z: side * 38.6, rotY: HALF_PI });
     }
   }
 }

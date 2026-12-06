@@ -1,6 +1,6 @@
 import type { PeopleLayout } from '@/world/people/walk';
 
-const SW = 0.4;
+const SW = 0.25;
 const lane = (x1: number, x2: number, z: number): [number, number, number][] => [[x1, SW, z], [x2, SW, z]];
 
 export const STREET_SPOT_PEOPLE: PeopleLayout = {

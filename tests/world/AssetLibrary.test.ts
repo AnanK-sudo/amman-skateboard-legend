@@ -89,3 +89,34 @@ describe('AssetLibrary retry', () => {
     warn.mockRestore();
   });
 });
+
+describe('AssetLibrary colliders', () => {
+  function tree(): THREE.Group {
+    const root = new THREE.Group();
+    const node = new THREE.Group();
+    node.name = 'Car_01';
+    const trunk = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3, 0.4), new THREE.MeshStandardMaterial());
+    trunk.position.set(2, 1.5, 0);
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(6, 2, 6), new THREE.MeshStandardMaterial());
+    canopy.position.set(0, 4, 0);
+    node.add(trunk, canopy);
+    root.add(node);
+    return root;
+  }
+
+  it('builds the collider from geometry at body height, so a canopy casts no invisible wall', async () => {
+    const lib = new AssetLibrary(fakeLoader({ 'kits/cars.glb': tree }));
+    await lib.preload(['cars']);
+    const col = lib.colliderOf('cars/Car_01')!;
+    expect(col.center[0]).toBeCloseTo(2, 1);
+    expect(col.center[2]).toBeCloseTo(0, 1);
+    expect(col.size[0]).toBeCloseTo(0.4, 1);
+    expect(col.size[2]).toBeCloseTo(0.4, 1);
+    expect(col.size[1]).toBeGreaterThan(2.9);
+  });
+
+  it('returns null for unknown or unloaded assets', () => {
+    const lib = new AssetLibrary(fakeLoader({}));
+    expect(lib.colliderOf('cars/Car_01')).toBeNull();
+  });
+});

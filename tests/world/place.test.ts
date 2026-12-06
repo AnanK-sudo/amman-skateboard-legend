@@ -83,6 +83,28 @@ describe('placeAsset', () => {
   });
 });
 
+describe('geometry colliders', () => {
+  it('places an off-center trunk collider where the trunk is, after rotation', () => {
+    const scene = new THREE.Scene();
+    const world = new CANNON.World();
+    const lib = {
+      instance: fakeLib.instance,
+      colliderOf: () => ({ center: [2, 1.5, 0] as THREE.Vector3Tuple, size: [0.4, 3, 0.4] as THREE.Vector3Tuple }),
+    };
+    placeAsset(new ZoneContext(scene, world, lib), { id: 'cars/Car_01', x: 10, z: 0, rotY: Math.PI / 2 });
+    const body = world.bodies[0];
+    expect(body.position.x).toBeCloseTo(10, 3);
+    expect(body.position.z).toBeCloseTo(-2, 3);
+    expect(body.position.y).toBeCloseTo(1.5, 3);
+  });
+
+  it('adds no body when nothing is at body height', () => {
+    const world = new CANNON.World();
+    placeAsset(new ZoneContext(new THREE.Scene(), world, { instance: fakeLib.instance, colliderOf: () => null }), { id: 'cars/Car_01', x: 0, z: 0 });
+    expect(world.bodies).toHaveLength(0);
+  });
+});
+
 describe('ZoneContext', () => {
   it('dispose removes meshes and bodies', () => {
     const { scene, world, ctx } = setup();

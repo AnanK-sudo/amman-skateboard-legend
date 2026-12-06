@@ -8,6 +8,8 @@ export interface Kind {
   collider: Collider;
   /** Collider size when it should differ from the visual bounds: trunks, bench seats */
   box?: THREE.Vector3Tuple;
+  /** Footprint for keep-clear checks when the real collider comes from geometry at runtime */
+  footprint?: THREE.Vector3Tuple;
   /** Grind lines in the asset's local space, origin at its bottom center */
   grind?: Segment[];
 }
@@ -29,7 +31,7 @@ const RULES: Array<[RegExp, (e: CatalogEntry) => Kind]> = [
   [/^urban-street\/(trash|metaltrashcan_lid|pipe_endpie)/i, () => NONE],
   [/^hedges\/.*root/i, () => NONE],
   [/^trees\/Grass/, () => NONE],
-  [/^trees\/(Tree|Trunk)/, () => ({ collider: 'box', box: [0.6, 4, 0.6] })],
+  [/^trees\/(Tree|Trunk)/, () => ({ collider: 'box', footprint: [0.6, 4, 0.6] })],
   [/^cityprops\/StreetBench$/, (e) => ({ collider: 'box', box: [e.size[0], 0.45, e.size[2]], grind: [alongZ(e, 0.45)] })],
   [/^urban-street\/busstop_bench/, (e) => ({ collider: 'box', grind: [alongZ(e)] })],
   [/^cityprops\/(ConcreteRoadblock|Roadblock02)$/, (e) => ({ collider: 'box', grind: [alongX(e)] })],

@@ -9,7 +9,7 @@ export class ZoneContext {
   constructor(
     readonly scene: THREE.Scene,
     readonly world: CANNON.World,
-    readonly lib: Pick<AssetLibrary, 'instance'> = library,
+    readonly lib: Pick<AssetLibrary, 'instance'> & Partial<Pick<AssetLibrary, 'colliderOf'>> = library,
   ) {}
 
   add(obj: THREE.Object3D): void {

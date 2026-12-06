@@ -3,14 +3,27 @@ import * as CANNON from 'cannon-es';
 import { CATALOG } from './catalog.gen';
 import { kindOf } from './kinds';
 import type { ZoneContext } from './ZoneContext';
+import type { Collider } from './AssetLibrary';
 
 export interface Placement { id: string; x: number; z: number; y?: number; rotY?: number; scale?: number }
 export interface Rect { x: number; z: number; w: number; d: number }
 
 const Y_AXIS = new CANNON.Vec3(0, 1, 0);
+const UP = new THREE.Vector3(0, 1, 0);
+
+// Kind overrides win; otherwise the library measures the geometry at body height. Libraries without
+// geometry (tests) fall back to the catalog bounds.
+function bodyBox(ctx: ZoneContext, id: string): Collider | null {
+  const box = kindOf(id).box;
+  if (box) return { center: [0, box[1] / 2, 0], size: box };
+  if (ctx.lib.colliderOf) return ctx.lib.colliderOf(id);
+  const size = CATALOG[id].size;
+  return { center: [0, size[1] / 2, 0], size };
+}
 
 function colliderSize(id: string): THREE.Vector3Tuple {
-  return kindOf(id).box ?? CATALOG[id].size;
+  const k = kindOf(id);
+  return k.box ?? k.footprint ?? CATALOG[id].size;
 }
 
 export function placeAsset(ctx: ZoneContext, p: Placement): THREE.Object3D | null {
@@ -30,11 +43,13 @@ export function placeAsset(ctx: ZoneContext, p: Placement): THREE.Object3D | nul
   holder.updateMatrixWorld(true);
   ctx.add(holder);
 
-  if (kind.collider === 'box') {
-    const [w, h, d] = colliderSize(p.id);
+  const col = kind.collider === 'box' ? bodyBox(ctx, p.id) : null;
+  if (col) {
+    const [w, h, d] = col.size;
+    const off = new THREE.Vector3(...col.center).multiplyScalar(s).applyAxisAngle(UP, rot);
     const body = new CANNON.Body({ type: CANNON.Body.STATIC, mass: 0 });
     body.addShape(new CANNON.Box(new CANNON.Vec3((w * s) / 2, (h * s) / 2, (d * s) / 2)));
-    body.position.set(p.x, y + (h * s) / 2, p.z);
+    body.position.set(p.x + off.x, y + off.y, p.z + off.z);
     body.quaternion.setFromAxisAngle(Y_AXIS, rot);
     ctx.addBody(body);
   }
