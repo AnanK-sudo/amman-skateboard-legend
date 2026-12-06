@@ -2,3 +2,7 @@ node_modules/
 dist/
 .DS_Store
 .vercel
+
+assets-src/
+public/assets/people/
+shots/
