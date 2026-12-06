@@ -1,0 +1,69 @@
+import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
+import { CATALOG } from './catalog.gen';
+import { kindOf } from './kinds';
+import type { ZoneContext } from './ZoneContext';
+
+export interface Placement { id: string; x: number; z: number; y?: number; rotY?: number; scale?: number }
+export interface Rect { x: number; z: number; w: number; d: number }
+
+const Y_AXIS = new CANNON.Vec3(0, 1, 0);
+
+function colliderSize(id: string): THREE.Vector3Tuple {
+  return kindOf(id).box ?? CATALOG[id].size;
+}
+
+export function placeAsset(ctx: ZoneContext, p: Placement): THREE.Object3D | null {
+  const inst = ctx.lib.instance(p.id);
+  if (!inst) return null;
+  const kind = kindOf(p.id);
+  const s = p.scale ?? 1;
+  const y = p.y ?? 0;
+  const rot = p.rotY ?? 0;
+
+  const holder = new THREE.Group();
+  holder.name = p.id;
+  holder.add(inst);
+  holder.position.set(p.x, y, p.z);
+  holder.rotation.y = rot;
+  holder.scale.setScalar(s);
+  holder.updateMatrixWorld(true);
+  ctx.add(holder);
+
+  if (kind.collider === 'box') {
+    const [w, h, d] = colliderSize(p.id);
+    const body = new CANNON.Body({ type: CANNON.Body.STATIC, mass: 0 });
+    body.addShape(new CANNON.Box(new CANNON.Vec3((w * s) / 2, (h * s) / 2, (d * s) / 2)));
+    body.position.set(p.x, y + (h * s) / 2, p.z);
+    body.quaternion.setFromAxisAngle(Y_AXIS, rot);
+    ctx.addBody(body);
+  }
+
+  for (const [a, b] of kind.grind ?? []) {
+    const marker = new THREE.Object3D();
+    marker.userData.grindPath = {
+      start: new THREE.Vector3(...a).applyMatrix4(holder.matrixWorld),
+      end: new THREE.Vector3(...b).applyMatrix4(holder.matrixWorld),
+    };
+    holder.add(marker);
+  }
+  return holder;
+}
+
+export function placeAll(ctx: ZoneContext, list: Placement[]): number {
+  return list.reduce((n, p) => n + (placeAsset(ctx, p) ? 1 : 0), 0);
+}
+
+export function footprint(p: Placement): Rect {
+  const [w, , d] = colliderSize(p.id);
+  const s = p.scale ?? 1;
+  const c = Math.abs(Math.cos(p.rotY ?? 0));
+  const sn = Math.abs(Math.sin(p.rotY ?? 0));
+  return { x: p.x, z: p.z, w: (w * c + d * sn) * s, d: (w * sn + d * c) * s };
+}
+
+export function overlapsKeepClear(p: Placement, keepClear: Rect[]): boolean {
+  if (kindOf(p.id).collider === 'none') return false;
+  const f = footprint(p);
+  return keepClear.some((r) => Math.abs(f.x - r.x) < (f.w + r.w) / 2 && Math.abs(f.z - r.z) < (f.d + r.d) / 2);
+}
