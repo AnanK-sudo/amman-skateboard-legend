@@ -52,5 +52,5 @@ export function pickCharacters(wanted: string[], available: string[]): Array<str
     return null;
   });
   const spare = available.filter((id) => !used.has(id));
-  return direct.map((id) => id ?? spare.shift() ?? null);
+  return direct.map((id, i) => id ?? spare.shift() ?? (available.includes(`people/${wanted[i]}`) ? `people/${wanted[i]}` : null));
 }

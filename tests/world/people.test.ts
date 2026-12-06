@@ -41,6 +41,10 @@ describe('pickCharacters', () => {
     expect(got).toEqual(['people/A', 'people/C', 'people/B']);
   });
 
+  it('reuses a model when the layout names it twice and nothing spare is loaded', () => {
+    expect(pickCharacters(['A', 'A'], ['people/A'])).toEqual(['people/A', 'people/A']);
+  });
+
   it('returns nulls when no people are loaded', () => {
     expect(pickCharacters(['A', 'B'], [])).toEqual([null, null]);
   });

@@ -8,7 +8,7 @@ const spots: Array<[string, number, number, number]> = [
   ['pickups/FrozenPizza', -13, 1.43, -20.5],
   ['pickups/HotDog', 14, 0.9, 9],
   ['pickups/Microphone', 20, 1.8, 8.5],
-  ['pickups/Router', 26, 6.7, -32],
+  ['pickups/Router', 25, 2.6, -14],
   ['pickups/USB_Stick', 0, 2.6, -24],
   ['pickups/SecurityCamera', 27.5, 1.43, -13],
 ];
