@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TILING } from '@/world/assets/catalog.gen';
 
 function makeRamp(steps: number[]): THREE.DataTexture {
   const data = new Uint8Array(steps);
@@ -13,6 +14,52 @@ function makeRamp(steps: number[]): THREE.DataTexture {
 const ramp2 = makeRamp([80, 240]);          // concrete: shadow + highlight
 const ramp3 = makeRamp([70, 160, 240]);     // stone: shadow + mid + highlight
 const ramp3warm = makeRamp([75, 165, 242]); // paving/graffiti: same 3-tone, warmer feel
+
+export const RAMPS = { r2: ramp2, r3: ramp3, r3warm: ramp3warm };
+
+const toonCache = new WeakMap<THREE.Material, THREE.MeshToonMaterial>();
+
+interface MaterialLike extends THREE.Material {
+  map?: THREE.Texture | null;
+  color?: THREE.Color;
+}
+
+export function toonify(src: THREE.Material, ramp: THREE.DataTexture = ramp3): THREE.MeshToonMaterial {
+  const hit = toonCache.get(src);
+  if (hit) return hit;
+  const m = src as MaterialLike;
+  const cutout = src.transparent && !!m.map;
+  const out = new THREE.MeshToonMaterial({
+    name: src.name,
+    color: m.color ? m.color.clone() : new THREE.Color(0xffffff),
+    map: m.map ?? null,
+    gradientMap: ramp,
+    alphaTest: src.alphaTest || (cutout ? 0.5 : 0),
+    transparent: src.transparent && !cutout,
+    opacity: src.opacity,
+    side: src.side,
+    vertexColors: src.vertexColors,
+  });
+  toonCache.set(src, out);
+  return out;
+}
+
+const tilingCache = new Map<string, THREE.MeshToonMaterial>();
+const texLoader = new THREE.TextureLoader();
+
+// Expects geometry from worldUV.ts, whose UVs are in meters
+export function createTexturedToon(name: keyof typeof TILING, tileMeters: number, tint = 0xffffff, ramp: THREE.DataTexture = ramp3): THREE.MeshToonMaterial {
+  const key = `${name}|${tileMeters}|${tint}|${ramp.uuid}`;
+  const hit = tilingCache.get(key);
+  if (hit) return hit;
+  const map = texLoader.load(import.meta.env.BASE_URL + TILING[name]);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.repeat.set(1 / tileMeters, 1 / tileMeters);
+  const mat = new THREE.MeshToonMaterial({ color: tint, map, gradientMap: ramp });
+  tilingCache.set(key, mat);
+  return mat;
+}
 
 export function createGraffitiMaterial(baseColor: number): THREE.MeshToonMaterial {
   return new THREE.MeshToonMaterial({ color: baseColor, gradientMap: ramp3 });

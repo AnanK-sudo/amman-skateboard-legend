@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { createStoneMaterial } from '@/shaders/GraffitiMaterial';
+import { createTexturedToon } from '@/shaders/GraffitiMaterial';
+import { boxWithWorldUVs } from '@/world/geometry/worldUV';
 
 export interface StairsConfig {
   position: THREE.Vector3;
@@ -22,7 +23,7 @@ export class Stairs {
     this.group = new THREE.Group();
     this.bodies = [];
 
-    const mat = createStoneMaterial(0xb8a888);
+    const mat = createTexturedToon('sidewalk', 1.5, 0xf2e8d5);
 
     for (let i = 0; i < steps; i++) {
       // Each step is a box that accumulates in depth and height
@@ -30,7 +31,7 @@ export class Stairs {
       const stepH = STEP_HEIGHT * (i + 1); // cumulative height slab
       const stepD = STEP_DEPTH;
 
-      const geo = new THREE.BoxGeometry(stepW, stepH, stepD);
+      const geo = boxWithWorldUVs(stepW, stepH, stepD);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;

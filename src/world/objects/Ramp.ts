@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { createConcreteMaterial } from '@/shaders/GraffitiMaterial';
+import { createTexturedToon } from '@/shaders/GraffitiMaterial';
 
 export interface RampConfig {
   position: THREE.Vector3;
@@ -35,7 +35,7 @@ export class Ramp {
     // Center the geometry so pivot is at bottom-center
     geo.translate(-depth / 2, 0, -width / 2);
 
-    const mat = createConcreteMaterial(0xb8aa88);
+    const mat = createTexturedToon('concrete_bare', 2, 0xf2e8d5);
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.position.copy(position);
     this.mesh.rotation.y = rotation;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { createStoneMaterial, createNeonMaterial } from '@/shaders/GraffitiMaterial';
+import { createTexturedToon, createNeonMaterial } from '@/shaders/GraffitiMaterial';
+import { boxWithWorldUVs } from '@/world/geometry/worldUV';
 
 export interface LedgeConfig {
   position: THREE.Vector3;
@@ -22,8 +23,8 @@ export class Ledge {
     // --- Three.js group (ledge body + neon strip) ---
     this.mesh = new THREE.Group();
 
-    const geo = new THREE.BoxGeometry(length, height, width);
-    const mat = createStoneMaterial(0xc8b89a);
+    const geo = boxWithWorldUVs(length, height, width);
+    const mat = createTexturedToon('concrete_bare', 2, 0xf2e8d5);
     const ledgeMesh = new THREE.Mesh(geo, mat);
     ledgeMesh.castShadow = true;
     ledgeMesh.receiveShadow = true;

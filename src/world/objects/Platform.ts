@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { createConcreteMaterial } from '@/shaders/GraffitiMaterial';
+import { createTexturedToon } from '@/shaders/GraffitiMaterial';
+import { boxWithWorldUVs } from '@/world/geometry/worldUV';
 
 export interface PlatformConfig {
   position: THREE.Vector3;
@@ -17,8 +18,8 @@ export class Platform {
     const { position, width, height, depth } = config;
 
     // --- Three.js box mesh ---
-    const geo = new THREE.BoxGeometry(width, height, depth);
-    const mat = createConcreteMaterial(0xb0a898);
+    const geo = boxWithWorldUVs(width, height, depth);
+    const mat = createTexturedToon('concrete_bare', 2, 0xf2e8d5);
     this.mesh = new THREE.Mesh(geo, mat);
     // Center mesh vertically so bottom is at position.y
     this.mesh.position.set(position.x, position.y + height / 2, position.z);
