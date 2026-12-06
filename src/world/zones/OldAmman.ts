@@ -9,12 +9,16 @@ import { createConcreteMaterial, createTexturedToon } from '@/shaders/GraffitiMa
 import { boxWithWorldUVs, planeWithWorldUVs } from '@/world/geometry/worldUV';
 import { ZoneContext } from '@/world/assets/ZoneContext';
 import { placeAll, kitsFor } from '@/world/assets/place';
+import { OLD_AMMAN_PEOPLE } from './layouts/oldAmman.people';
+import { OLD_AMMAN_PICKUPS } from './layouts/oldAmman.pickups';
 import { OLD_AMMAN_LAYOUT, OLD_AMMAN_BUILDINGS, OLD_AMMAN_MINARETS, type BuildingSpec, type MinaretSpec } from './layouts/oldAmman';
 
 // 7 Hills Skate Park, Amman, Jordan — daytime, limestone architecture
 export class OldAmman implements Zone {
   readonly kits = kitsFor(OLD_AMMAN_LAYOUT.placements);
   readonly layout = OLD_AMMAN_LAYOUT;
+  readonly people = OLD_AMMAN_PEOPLE;
+  readonly pickups = OLD_AMMAN_PICKUPS;
   readonly config: ZoneConfig = {
     id: 'old_amman',
     name: 'Old Amman',
