@@ -37,7 +37,7 @@ const pick = <T,>(list: readonly T[]): T => list[Math.floor(rand() * list.length
 const size = (id: string) => CATALOG[id].size;
 
 export const SIGNED_SHOPS = [
-  'facades/shop_front5', 'facades/shop_front6', 'facades/shop_front8', 'facades/shop_front9', 'facades/shop_front10',
+  'facades/shop_front5', 'facades/shop_front6', 'facades/shop_front8', 'facades/shop_front9', 'facades/shop_front7',
   'facades/shop_front11', 'facades/shop_front13', 'facades/shop_front14', 'facades/shop_front15', 'facades/shop_front16',
   'facades/building_5c', 'facades/shutters_1', 'facades/warehouse_shutters1',
 ];
