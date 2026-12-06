@@ -5,10 +5,16 @@ import { Rail } from '../objects/Rail';
 import { Ramp } from '../objects/Ramp';
 import { Ledge } from '../objects/Ledge';
 import { Platform } from '../objects/Platform';
-import { createConcreteMaterial, createStoneMaterial, createPBRConcreteMaterial } from '@/shaders/GraffitiMaterial';
+import { createTexturedToon } from '@/shaders/GraffitiMaterial';
+import { boxWithWorldUVs, planeWithWorldUVs } from '@/world/geometry/worldUV';
+import { ZoneContext } from '@/world/assets/ZoneContext';
+import { placeAll, kitsFor } from '@/world/assets/place';
+import { SKATE_PARK_LAYOUT } from './layouts/skatePark';
 
 export class SkatePark implements Zone {
-  readonly kits: string[] = [];
+  readonly kits = kitsFor(SKATE_PARK_LAYOUT.placements);
+  readonly layout = SKATE_PARK_LAYOUT;
+  private ctx: ZoneContext | null = null;
   readonly config: ZoneConfig = {
     id: 'skate_park',
     name: 'Skate Park',
@@ -35,7 +41,7 @@ export class SkatePark implements Zone {
     color = 0xb0a898
   ) {
     // Visual — smooth hill using a box with tapered top
-    const geo = new THREE.BoxGeometry(width, height, depth);
+    const geo = boxWithWorldUVs(width, height, depth);
     // Taper the top vertices inward for a rounded feel
     const positions = geo.attributes.position;
     for (let i = 0; i < positions.count; i++) {
@@ -49,7 +55,7 @@ export class SkatePark implements Zone {
     positions.needsUpdate = true;
     geo.computeVertexNormals();
 
-    const mesh = new THREE.Mesh(geo, createConcreteMaterial(color));
+    const mesh = new THREE.Mesh(geo, createTexturedToon('concrete_bare', 4, color));
     mesh.position.set(x, height / 2, z);
     this.addMesh(scene, mesh);
 
@@ -80,7 +86,7 @@ export class SkatePark implements Zone {
     const geo = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false });
     geo.translate(-depth / 2, 0, -width / 2);
 
-    const mesh = new THREE.Mesh(geo, createConcreteMaterial(color));
+    const mesh = new THREE.Mesh(geo, createTexturedToon('concrete_bare', 4, color));
     mesh.position.set(x, 0, z);
     mesh.rotation.y = yaw;
     this.addMesh(scene, mesh);
@@ -101,8 +107,8 @@ export class SkatePark implements Zone {
   load(scene: THREE.Scene, world: CANNON.World): void {
     // === GROUND ===
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(80, 80),
-      createPBRConcreteMaterial(12),
+      planeWithWorldUVs(80, 80),
+      createTexturedToon('concrete_bare', 4),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -153,10 +159,10 @@ export class SkatePark implements Zone {
     const bowlSegments = 16;
 
     // Bowl floor (lowered)
-    const bowlFloor = new THREE.Mesh(
-      new THREE.CircleGeometry(bowlRadius - 0.5, bowlSegments),
-      createConcreteMaterial(0x9a9080)
-    );
+    const floorGeo = new THREE.CircleGeometry(bowlRadius - 0.5, bowlSegments);
+    const floorUV = floorGeo.attributes.uv;
+    for (let i = 0; i < floorUV.count; i++) floorUV.setXY(i, floorGeo.attributes.position.getX(i), floorGeo.attributes.position.getY(i));
+    const bowlFloor = new THREE.Mesh(floorGeo, createTexturedToon('concrete_bare', 4, 0x9a9080));
     bowlFloor.rotation.x = -Math.PI / 2;
     bowlFloor.position.set(bowlCenter.x, -bowlDepth + 0.01, bowlCenter.z);
     this.addMesh(scene, bowlFloor);
@@ -180,8 +186,8 @@ export class SkatePark implements Zone {
       const wallZ = bowlCenter.z + Math.sin(midAngle) * (bowlRadius - 0.2);
 
       const wallMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(wallWidth, bowlDepth + 0.5, 0.4),
-        createConcreteMaterial(0xa09888)
+        boxWithWorldUVs(wallWidth, bowlDepth + 0.5, 0.4),
+        createTexturedToon('concrete_bare', 4, 0xa09888)
       );
       wallMesh.position.set(wallX, -bowlDepth / 2 + 0.25, wallZ);
       wallMesh.rotation.y = -midAngle + Math.PI / 2;
@@ -298,23 +304,32 @@ export class SkatePark implements Zone {
     this.createBank(scene, world, -7.5, -8, 4, 1.0, 2, Math.PI / 2);
     this.createBank(scene, world, -12.5, -8, 4, 1.0, 2, -Math.PI / 2);
 
-    // === AMBIENT — ground markings / color variation ===
-    // Faded paint markings for visual interest
+    // === AMBIENT, ground wear and the street outside the gate ===
     const patchColors = [0x9a9080, 0xa8988a, 0x908878, 0x9c9282];
     for (let i = 0; i < 8; i++) {
-      const px = (Math.random() - 0.5) * 50;
-      const pz = (Math.random() - 0.5) * 50;
       const patch = new THREE.Mesh(
-        new THREE.PlaneGeometry(3 + Math.random() * 4, 3 + Math.random() * 4),
-        new THREE.MeshStandardMaterial({
-          color: patchColors[i % patchColors.length],
-          roughness: 0.95,
-        })
+        planeWithWorldUVs(3 + ((i * 7) % 4), 3 + ((i * 5) % 4)),
+        createTexturedToon('sidewalk', 3, patchColors[i % patchColors.length]),
       );
       patch.rotation.x = -Math.PI / 2;
-      patch.position.set(px, 0.01, pz);
+      patch.position.set(((i * 29) % 50) - 25, 0.01, ((i * 17) % 50) - 25);
       this.addMesh(scene, patch);
     }
+
+    const sidewalk = new THREE.Mesh(planeWithWorldUVs(80, 4), createTexturedToon('sidewalk', 2));
+    sidewalk.rotation.x = -Math.PI / 2;
+    sidewalk.position.set(0, 0.02, 29);
+    sidewalk.receiveShadow = true;
+    this.addMesh(scene, sidewalk);
+
+    const road = new THREE.Mesh(planeWithWorldUVs(80, 9), createTexturedToon('road2', 6));
+    road.rotation.x = -Math.PI / 2;
+    road.position.set(0, 0.02, 35.5);
+    road.receiveShadow = true;
+    this.addMesh(scene, road);
+
+    this.ctx = new ZoneContext(scene, world);
+    placeAll(this.ctx, SKATE_PARK_LAYOUT.placements);
   }
 
   unload(scene: THREE.Scene, world: CANNON.World): void {
@@ -322,5 +337,7 @@ export class SkatePark implements Zone {
     for (const body of this.bodies) world.removeBody(body);
     this.objects = [];
     this.bodies = [];
+    this.ctx?.dispose();
+    this.ctx = null;
   }
 }
