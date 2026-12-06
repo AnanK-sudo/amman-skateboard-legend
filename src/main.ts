@@ -38,6 +38,9 @@ import { SkaterModel } from '@/player/SkaterModel';
 import { TrickListOverlay } from '@/ui/TrickListOverlay';
 import { Minimap } from '@/ui/Minimap';
 import { ZoneTransition } from '@/effects/ZoneTransition';
+import { Pedestrians } from '@/world/people/Pedestrians';
+import { Collectibles } from '@/progression/Collectibles';
+import type { Zone } from '@/world/ZoneBase';
 
 // --- Renderer ---
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -120,7 +123,7 @@ function registerGrindables() {
     }
   });
 }
-bootZone.then(() => { registerGrindables(); mainMenu.setLoading(1, 1); });
+bootZone.then(() => { registerGrindables(); enterZone(zoneManager.getZone('skate_park')!); mainMenu.setLoading(1, 1); });
 
 
 // --- Blob shadow under skater ---
@@ -213,6 +216,17 @@ const CHALLENGES: Challenge[] = [
 ];
 
 const save = SaveManager.load();
+
+const pedestrians = new Pedestrians();
+const collectibles = new Collectibles(undefined, new Set(save.collected));
+function enterZone(zone: Zone): void {
+  pedestrians.clear();
+  collectibles.clear();
+  if (zone.people) pedestrians.spawn(scene, zone.people);
+  if (zone.pickups) collectibles.spawn(scene, zone.pickups);
+  const c = collectibles.counts();
+  hud.setPickups(c.found, c.total);
+}
 skaterModel.setStance(save.stance);
 let totalScore = save.highScore;
 const challengeManager = new ChallengeManager(CHALLENGES);
@@ -396,6 +410,7 @@ engine = new Engine({
         await zoneManager.switchTo(nextZoneId);
         grindDetector.clear();
         registerGrindables();
+        enterZone(zone);
         hud.updateZone(zone.config.name);
         const spawn = zone.config.spawnPoint;
         riderMode.resetToSpawn({ x: spawn.x, y: spawn.y - 0.9, z: spawn.z }, Math.PI);
@@ -545,6 +560,17 @@ engine = new Engine({
       rollSound?.update(skater.speed);
     } else {
       if (rollSound) { rollSound.stop(); rollSound = null; }
+    }
+
+    // --- People and pickups ---
+    pedestrians.update(delta, focus);
+    const picked = collectibles.update(delta, focus);
+    if (picked) {
+      save.collected = [...save.collected, picked];
+      SaveManager.save(save);
+      hud.flashTag(`FOUND ${collectibles.nameOf(picked).toUpperCase()}`);
+      const c = collectibles.counts();
+      hud.setPickups(c.found, c.total);
     }
 
     // --- Blob shadow follows skater ---

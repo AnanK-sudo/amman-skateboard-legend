@@ -12,6 +12,7 @@ export interface GameSave {
   equippedOutfit: string;
   stance: Stance;
   bestCombo: number;
+  collected: string[];
 }
 
 const DEFAULT_SAVE: GameSave = {
@@ -24,6 +25,7 @@ const DEFAULT_SAVE: GameSave = {
   equippedOutfit: 'default',
   stance: 'regular',
   bestCombo: 0,
+  collected: [],
 };
 
 export class SaveManager {

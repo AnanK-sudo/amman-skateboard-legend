@@ -57,6 +57,8 @@ export class HUD {
   private challengeName: HTMLElement;
   private challengeProgress: HTMLElement;
 
+  private pickupsValue!: HTMLDivElement;
+
   constructor() {
     const hud = document.getElementById('hud');
     if (!hud) throw new Error('HUD container #hud not found in DOM');
@@ -86,6 +88,10 @@ export class HUD {
 
     scoreBlock.appendChild(this.scoreLabel);
     scoreBlock.appendChild(this.scoreValue);
+
+    this.pickupsValue = document.createElement('div');
+    Object.assign(this.pickupsValue.style, labelStyle(), { marginTop: '8px', display: 'none' });
+    scoreBlock.appendChild(this.pickupsValue);
     this.root.appendChild(scoreBlock);
 
     // ---- Zone (top-right) ----
@@ -296,6 +302,11 @@ export class HUD {
 
   updateScore(score: number): void {
     this.scoreValue.textContent = score.toLocaleString();
+  }
+
+  setPickups(found: number, total: number): void {
+    this.pickupsValue.style.display = total > 0 ? 'block' : 'none';
+    this.pickupsValue.textContent = `PICKUPS ${found}/${total}`;
   }
 
   updateZone(name: string): void {

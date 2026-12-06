@@ -836,7 +836,7 @@ export const KITS: Record<string, { url: string; bytes: number; people: boolean 
   "cars": {"url":"assets/kits/cars.glb","bytes":221704,"people":false},
   "cityprops": {"url":"assets/kits/cityprops.glb","bytes":1130624,"people":false},
   "elbo-buildings": {"url":"assets/kits/elbo-buildings.glb","bytes":1180268,"people":false},
-  "facades": {"url":"assets/kits/facades.glb","bytes":2045008,"people":false},
+  "facades": {"url":"assets/kits/facades.glb","bytes":2012736,"people":false},
   "hedges": {"url":"assets/kits/hedges.glb","bytes":212732,"people":false},
   "industrial": {"url":"assets/kits/industrial.glb","bytes":1085160,"people":false},
   "pickups": {"url":"assets/kits/pickups.glb","bytes":477508,"people":false},
