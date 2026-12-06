@@ -5,10 +5,24 @@ import { Rail } from '../objects/Rail';
 import { Stairs } from '../objects/Stairs';
 import { Ledge } from '../objects/Ledge';
 import { Platform } from '../objects/Platform';
-import { createConcreteMaterial } from '@/shaders/GraffitiMaterial';
+import { createTexturedToon } from '@/shaders/GraffitiMaterial';
+import { boxWithWorldUVs, planeWithWorldUVs } from '@/world/geometry/worldUV';
+import { ZoneContext } from '@/world/assets/ZoneContext';
+import { placeAll, kitsFor } from '@/world/assets/place';
+import { STREET_SPOT_PEOPLE } from './layouts/streetSpot.people';
+import { STREET_SPOT_PICKUPS } from './layouts/streetSpot.pickups';
+import { STREET_SPOT_LAYOUT, STREET_SPOT_VOLUMES } from './layouts/streetSpot';
+
+const SIDEWALK = createTexturedToon('sidewalk', 2, 0xe8dcc4);
+const DUMPSTER_GREEN = createTexturedToon('metal', 2, 0x4f7a58);
+const DUMPSTER_BLUE = createTexturedToon('metal', 2, 0x3f6b94);
+const BARRIER = createTexturedToon('concrete_bare', 2, 0xc9c9c4);
 
 export class StreetSpot implements Zone {
-  readonly kits: string[] = [];
+  readonly kits: string[] = kitsFor(STREET_SPOT_LAYOUT.placements);
+  readonly layout = STREET_SPOT_LAYOUT;
+  readonly people = STREET_SPOT_PEOPLE;
+  readonly pickups = STREET_SPOT_PICKUPS;
   readonly config: ZoneConfig = {
     id: 'street',
     name: 'Street Spot',
@@ -17,11 +31,12 @@ export class StreetSpot implements Zone {
 
   private objects: THREE.Object3D[] = [];
   private bodies: CANNON.Body[] = [];
+  private ctx: ZoneContext | null = null;
 
   load(scene: THREE.Scene, world: CANNON.World): void {
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(80, 80),
-      createConcreteMaterial(0x808080)
+      planeWithWorldUVs(140, 84),
+      createTexturedToon('sidewalk', 2.5, 0xd8d0c0)
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -83,6 +98,7 @@ export class StreetSpot implements Zone {
         { position: new THREE.Vector3(cx, cy, cz), width: 2, height: 0.18, depth: 12 },
         world,
       );
+      curb.mesh.material = SIDEWALK;
       scene.add(curb.mesh);
       this.objects.push(curb.mesh);
       this.bodies.push(curb.body);
@@ -100,6 +116,7 @@ export class StreetSpot implements Zone {
         { position: new THREE.Vector3(cx, cy, cz), width: 14, height: 0.15, depth: 2 },
         world,
       );
+      curb.mesh.material = SIDEWALK;
       scene.add(curb.mesh);
       this.objects.push(curb.mesh);
       this.bodies.push(curb.body);
@@ -110,6 +127,7 @@ export class StreetSpot implements Zone {
       { position: new THREE.Vector3(-20, 0, 5), width: 1.2, height: 1.4, depth: 2.4 },
       world,
     );
+    dumpster1.mesh.material = DUMPSTER_GREEN;
     scene.add(dumpster1.mesh);
     this.objects.push(dumpster1.mesh);
     this.bodies.push(dumpster1.body);
@@ -118,6 +136,7 @@ export class StreetSpot implements Zone {
       { position: new THREE.Vector3(-22, 0, 5), width: 1.2, height: 1.4, depth: 2.4 },
       world,
     );
+    dumpster2.mesh.material = DUMPSTER_BLUE;
     scene.add(dumpster2.mesh);
     this.objects.push(dumpster2.mesh);
     this.bodies.push(dumpster2.body);
@@ -126,6 +145,7 @@ export class StreetSpot implements Zone {
       { position: new THREE.Vector3(20, 0, -18), width: 0.4, height: 0.8, depth: 3 },
       world,
     );
+    barrier1.mesh.material = BARRIER;
     scene.add(barrier1.mesh);
     this.objects.push(barrier1.mesh);
     this.bodies.push(barrier1.body);
@@ -134,6 +154,7 @@ export class StreetSpot implements Zone {
       { position: new THREE.Vector3(24, 0, -18), width: 0.4, height: 0.8, depth: 3 },
       world,
     );
+    barrier2.mesh.material = BARRIER;
     scene.add(barrier2.mesh);
     this.objects.push(barrier2.mesh);
     this.bodies.push(barrier2.body);
@@ -142,12 +163,29 @@ export class StreetSpot implements Zone {
       { position: new THREE.Vector3(28, 0, -18), width: 0.4, height: 0.8, depth: 3 },
       world,
     );
+    barrier3.mesh.material = BARRIER;
     scene.add(barrier3.mesh);
     this.objects.push(barrier3.mesh);
     this.bodies.push(barrier3.body);
+
+    this.ctx = new ZoneContext(scene, world);
+    for (const v of STREET_SPOT_VOLUMES) {
+      const mesh = new THREE.Mesh(boxWithWorldUVs(v.w, v.h, v.d), createTexturedToon(v.tex, 3, v.tint));
+      mesh.position.set(v.x, v.h / 2, v.z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.ctx.add(mesh);
+      const body = new CANNON.Body({ type: CANNON.Body.STATIC, mass: 0 });
+      body.addShape(new CANNON.Box(new CANNON.Vec3(v.w / 2, v.h / 2, v.d / 2)));
+      body.position.set(v.x, v.h / 2, v.z);
+      this.ctx.addBody(body);
+    }
+    placeAll(this.ctx, STREET_SPOT_LAYOUT.placements);
   }
 
   unload(scene: THREE.Scene, world: CANNON.World): void {
+    this.ctx?.dispose();
+    this.ctx = null;
     for (const obj of this.objects) scene.remove(obj);
     for (const body of this.bodies) world.removeBody(body);
     this.objects = [];
