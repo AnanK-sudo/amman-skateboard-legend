@@ -67,3 +67,7 @@ export function overlapsKeepClear(p: Placement, keepClear: Rect[]): boolean {
   const f = footprint(p);
   return keepClear.some((r) => Math.abs(f.x - r.x) < (f.w + r.w) / 2 && Math.abs(f.z - r.z) < (f.d + r.d) / 2);
 }
+
+export function kitsFor(list: Placement[]): string[] {
+  return [...new Set(list.map((p) => CATALOG[p.id]?.kit).filter((k): k is string => !!k))];
+}

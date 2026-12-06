@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import type { ZoneLayout } from './zones/layouts/types';
 
 export interface ZoneConfig {
   id: string;
@@ -11,6 +12,7 @@ export interface Zone {
   readonly config: ZoneConfig;
   /** Asset kits to preload before load() */
   readonly kits: string[];
+  readonly layout?: ZoneLayout;
   load(scene: THREE.Scene, world: CANNON.World): void;
   unload(scene: THREE.Scene, world: CANNON.World): void;
 }

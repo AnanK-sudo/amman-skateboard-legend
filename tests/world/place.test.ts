@@ -113,3 +113,15 @@ describe('keep clear', () => {
     expect(overlapsKeepClear({ id: 'pickups/CoffeeCup', x: 0, z: 0 }, [{ x: 0, z: 0, w: 5, d: 5 }])).toBe(false);
   });
 });
+
+describe('kitsFor', () => {
+  it('lists each kit once, skipping unknown ids', async () => {
+    const { kitsFor } = await import('@/world/assets/place');
+    expect(kitsFor([
+      { id: 'cars/Car_01', x: 0, z: 0 },
+      { id: 'cars/Car_02', x: 0, z: 0 },
+      { id: 'plants/pot', x: 0, z: 0 },
+      { id: 'nope/Nothing', x: 0, z: 0 },
+    ])).toEqual(['cars', 'plants']);
+  });
+});
