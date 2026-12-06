@@ -4,6 +4,7 @@ export interface MainMenuCallbacks {
 
 export class MainMenu {
   private overlay: HTMLDivElement;
+  private playBtn!: HTMLButtonElement;
 
   constructor(callbacks: MainMenuCallbacks) {
     this.overlay = document.createElement('div');
@@ -46,6 +47,7 @@ export class MainMenu {
     `;
 
     const playBtn = document.createElement('button');
+    this.playBtn = playBtn;
     playBtn.textContent = 'PLAY';
     playBtn.style.cssText = `
       font-family: Impact, 'Arial Narrow', sans-serif;
@@ -71,6 +73,7 @@ export class MainMenu {
     });
 
     playBtn.addEventListener('click', () => {
+      if (playBtn.disabled) return;
       this.hide();
       callbacks.onPlay();
     });
@@ -92,6 +95,14 @@ export class MainMenu {
     this.overlay.appendChild(hint);
 
     document.body.appendChild(this.overlay);
+  }
+
+  setLoading(done: number, total: number): void {
+    const ready = done >= total;
+    this.playBtn.disabled = !ready;
+    this.playBtn.textContent = ready ? 'PLAY' : `LOADING ${done}/${total}`;
+    this.playBtn.style.opacity = ready ? '1' : '0.55';
+    this.playBtn.style.cursor = ready ? 'pointer' : 'wait';
   }
 
   show(): void {

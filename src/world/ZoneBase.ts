@@ -9,6 +9,8 @@ export interface ZoneConfig {
 
 export interface Zone {
   readonly config: ZoneConfig;
+  /** Asset kits to preload before load() */
+  readonly kits: string[];
   load(scene: THREE.Scene, world: CANNON.World): void;
   unload(scene: THREE.Scene, world: CANNON.World): void;
 }

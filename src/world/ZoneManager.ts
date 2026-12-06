@@ -1,16 +1,20 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { Zone } from './ZoneBase';
+import { library, type AssetLibrary } from './assets/AssetLibrary';
 
 export class ZoneManager {
   private zones = new Map<string, Zone>();
   private _activeZoneId: string | null = null;
   private scene: THREE.Scene;
   private world: CANNON.World;
+  private lib: Pick<AssetLibrary, 'preload'>;
+  private queue: Promise<void> = Promise.resolve();
 
-  constructor(scene: THREE.Scene, world: CANNON.World) {
+  constructor(scene: THREE.Scene, world: CANNON.World, lib: Pick<AssetLibrary, 'preload'> = library) {
     this.scene = scene;
     this.world = world;
+    this.lib = lib;
   }
 
   get activeZoneId(): string | null { return this._activeZoneId; }
@@ -19,14 +23,18 @@ export class ZoneManager {
 
   getZone(id: string): Zone | null { return this.zones.get(id) ?? null; }
 
-  switchTo(id: string): void {
-    const zone = this.zones.get(id);
-    if (!zone) throw new Error(`Zone "${id}" not registered`);
-    if (this._activeZoneId) {
-      const current = this.zones.get(this._activeZoneId)!;
-      current.unload(this.scene, this.world);
-    }
-    zone.load(this.scene, this.world);
-    this._activeZoneId = id;
+  // Switches run one at a time, so a second Tab during a transition waits instead of loading over the first
+  switchTo(id: string, onProgress?: (done: number, total: number) => void): Promise<void> {
+    const run = async () => {
+      const zone = this.zones.get(id);
+      if (!zone) throw new Error(`Zone "${id}" not registered`);
+      await this.lib.preload(zone.kits, onProgress);
+      if (this._activeZoneId) this.zones.get(this._activeZoneId)!.unload(this.scene, this.world);
+      zone.load(this.scene, this.world);
+      this._activeZoneId = id;
+    };
+    const next = this.queue.then(run);
+    this.queue = next.catch(() => {});
+    return next;
   }
 }

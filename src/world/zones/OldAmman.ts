@@ -10,6 +10,7 @@ import { loadBuilding } from '../BuildingLoader';
 
 // 7 Hills Skate Park, Amman, Jordan — daytime, limestone architecture
 export class OldAmman implements Zone {
+  readonly kits: string[] = [];
   readonly config: ZoneConfig = {
     id: 'old_amman',
     name: 'Old Amman',

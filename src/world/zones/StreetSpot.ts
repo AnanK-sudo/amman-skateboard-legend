@@ -8,6 +8,7 @@ import { Platform } from '../objects/Platform';
 import { createConcreteMaterial } from '@/shaders/GraffitiMaterial';
 
 export class StreetSpot implements Zone {
+  readonly kits: string[] = [];
   readonly config: ZoneConfig = {
     id: 'street',
     name: 'Street Spot',

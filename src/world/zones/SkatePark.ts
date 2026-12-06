@@ -8,6 +8,7 @@ import { Platform } from '../objects/Platform';
 import { createConcreteMaterial, createStoneMaterial, createPBRConcreteMaterial } from '@/shaders/GraffitiMaterial';
 
 export class SkatePark implements Zone {
+  readonly kits: string[] = [];
   readonly config: ZoneConfig = {
     id: 'skate_park',
     name: 'Skate Park',

@@ -1,10 +1,5 @@
 import * as THREE from 'three';
-import {
-  EffectComposer, RenderPass, EffectPass,
-  BloomEffect, DepthOfFieldEffect, VignetteEffect, ChromaticAberrationEffect,
-  SMAAEffect, ToneMappingEffect, ToneMappingMode,
-} from 'postprocessing';
-import { HalfFloatType } from 'three';
+import { createSky, createLights, createComposer } from '@/core/environment';
 import { Engine } from '@/core/Engine';
 import { InputManager } from '@/core/InputManager';
 import { PhysicsWorld } from '@/core/PhysicsWorld';
@@ -56,57 +51,8 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 // --- Scene ---
 const scene = new THREE.Scene();
 
-// Fog color matches sky horizon -- warm golden Amman dust haze
-scene.fog = new THREE.FogExp2(0xd4a060, 0.003);
-
-// Vertex-colored sky dome -- gradient from deep Jordan blue (zenith) to warm amber (horizon)
-// MeshBasicMaterial, BackSide, no fog so the horizon line stays clean
-{
-  const skyGeo = new THREE.SphereGeometry(450, 32, 16);
-  const skyPos = skyGeo.attributes.position;
-  const skyColors: number[] = [];
-  const zenith  = new THREE.Color(0x1a5fa8); // deep clear Jordanian blue
-  const horizon = new THREE.Color(0xe8a850); // warm golden Amman amber
-  const ground  = new THREE.Color(0x8a7060); // warm earth below horizon
-  for (let i = 0; i < skyPos.count; i++) {
-    const t = skyPos.getY(i) / 450; // -1 (nadir) to +1 (zenith)
-    const col = t >= 0
-      ? zenith.clone().lerp(horizon, 1 - t)
-      : horizon.clone().lerp(ground, -t);
-    skyColors.push(col.r, col.g, col.b);
-  }
-  skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(skyColors, 3));
-  scene.add(new THREE.Mesh(
-    skyGeo,
-    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }),
-  ));
-}
-
-// --- Lighting ---
-// Toon shading reads only from scene lights -- no env map contribution.
-// Hemisphere + ambient are bumped to compensate for removed HDRI.
-const dirLight = new THREE.DirectionalLight(0xfff5d0, 1.8);
-dirLight.position.set(60, 80, 30);
-dirLight.castShadow = true;
-dirLight.shadow.mapSize.width = 2048;
-dirLight.shadow.mapSize.height = 2048;
-dirLight.shadow.camera.near = 1;
-dirLight.shadow.camera.far = 300;
-dirLight.shadow.camera.left  = -60;
-dirLight.shadow.camera.right  = 60;
-dirLight.shadow.camera.top    = 60;
-dirLight.shadow.camera.bottom = -60;
-dirLight.shadow.bias = -0.0003;
-scene.add(dirLight);
-
-// Fill: cool sky bounce from opposite side
-const fillLight = new THREE.DirectionalLight(0xc0d8ff, 0.3);
-fillLight.position.set(-30, 20, -20);
-scene.add(fillLight);
-
-// Sky/ground hemisphere: sky color = zenith blue, ground = warm sandy earth
-scene.add(new THREE.HemisphereLight(0x5a9bcc, 0xc4a870, 0.55));
-scene.add(new THREE.AmbientLight(0xfff0d0, 0.3));
+createSky(scene);
+createLights(scene);
 
 // --- Physics ---
 const physics = new PhysicsWorld();
@@ -117,7 +63,7 @@ const zoneManager = new ZoneManager(scene, physics.world);
 zoneManager.register(new SkatePark());
 zoneManager.register(new StreetSpot());
 zoneManager.register(new OldAmman());
-zoneManager.switchTo('skate_park');
+const bootZone = zoneManager.switchTo('skate_park', (done, total) => mainMenu.setLoading(done, total));
 
 const zoneIds = ['skate_park', 'street', 'old_amman'] as const;
 let currentZoneIndex = 0;
@@ -174,7 +120,7 @@ function registerGrindables() {
     }
   });
 }
-registerGrindables(); // register initial zone grindables
+bootZone.then(() => { registerGrindables(); mainMenu.setLoading(1, 1); });
 
 
 // --- Blob shadow under skater ---
@@ -224,41 +170,8 @@ const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
 // --- Post-processing (pmndrs/postprocessing) ---
 // HalfFloatType buffers required for HDR bloom to work correctly.
 // renderer.toneMapping = NoToneMapping -- ToneMappingEffect handles it here.
-const composer = new EffectComposer(renderer, { frameBufferType: HalfFloatType, multisampling: 0 });
-composer.addPass(new RenderPass(scene, followCam.camera));
-
-const bloomEffect = new BloomEffect({
-  luminanceThreshold: 0.82,   // only truly bright emissive (rails, sparks) bloom
-  luminanceSmoothing: 0.05,
-  intensity: 1.4,
-  mipmapBlur: true,
-  radius: 0.8,
-  levels: 8,
-});
-
-const dofEffect = new DepthOfFieldEffect(followCam.camera, {
-  worldFocusDistance: 8,
-  worldFocusRange: 12,
-  bokehScale: 2.0,
-  focalLength: 0.025,
-  height: 480,
-});
-
-const chromaticAberrationEffect = new ChromaticAberrationEffect();
-
-const vignetteEffect = new VignetteEffect({ darkness: 0.55, offset: 0.3 });
-
-const smaaEffect = new SMAAEffect();
-
-const toneMappingEffect = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
-
-composer.addPass(new EffectPass(followCam.camera,
-  bloomEffect, dofEffect, toneMappingEffect, chromaticAberrationEffect, vignetteEffect,
-));
-composer.addPass(new EffectPass(followCam.camera, smaaEffect));
-
 // DOF auto-tracks the skater -- reads this Vector3 reference each frame
-dofEffect.target = skaterModel.group.position;
+const { composer, chromaticAberrationEffect } = createComposer(renderer, scene, followCam.camera, skaterModel.group.position);
 
 // --- Input ---
 const input = new InputManager();
@@ -346,6 +259,7 @@ const mainMenu = new MainMenu({
     engine.resume();
   },
 });
+mainMenu.setLoading(0, 1);
 
 // Customize menu — DONE returns to pause menu
 const customizeMenu = new CustomizeMenu(customization, () => {
@@ -478,8 +392,8 @@ engine = new Engine({
       const nextZoneId = zoneIds[currentZoneIndex];
       const zone = zoneManager.getZone(nextZoneId)!;
       engine.pause();
-      zoneTransition.play(zone.config.name).then(() => {
-        zoneManager.switchTo(nextZoneId);
+      zoneTransition.play(zone.config.name).then(async () => {
+        await zoneManager.switchTo(nextZoneId);
         grindDetector.clear();
         registerGrindables();
         hud.updateZone(zone.config.name);
