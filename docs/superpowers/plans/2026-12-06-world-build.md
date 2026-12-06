@@ -189,11 +189,18 @@
 
 Each agent starts from `feat/world-build` after Wave 0. Setup in the worktree: `ln -s <main checkout>/node_modules node_modules`, `ln -s <main checkout>/assets-src assets-src`, `mkdir -p public/assets && ln -s <main checkout>/public/assets/people public/assets/people`. First look at `shots/kits/*.png` (run `npm run assets:sheets` if missing) and the atlas notes in the spec.
 
+**Asset notes measured in Wave 0:**
+- Road pieces (`urban-roads/road_*`) are 0.16 m (no sides) or 0.32 m (small sides) thick with no collider; place them at `y: -0.15` so the surface sits flush with the zone ground. `urban-roads/road_side_*` sidewalks are 0.32 m curbs with box colliders and grindable edges.
+- `trees/Tree*` are 18 to 24 m tall; scale them 0.3 to 0.5. Rocks run 2 to 14 m.
+- `facades/*` are flat 5 m panels facing +Z; put them in front of textured box volumes you build in the zone class (`boxWithWorldUVs` + `createTexturedToon`, with a static CANNON box), tracked for unload.
+- Catalog sizes for `people/*` are bind-pose and wrong (they read 2 m tall); the real height is 1.5 to 1.8 m. People are not placed in Wave 1.
+- `kitsFor(placements)` in `place.ts` gives a zone its `kits` list.
+
 **Rules for all zone agents:**
 - Files you may change: your zone class, your layout file, and new tests for your zone. Do not edit `kinds.ts`, `AssetLibrary.ts`, `place.ts`, `catalog.gen.ts`, the pipeline, `main.ts` or another zone. Put needed kind additions in your final report.
 - Layout ids must exist in `CATALOG`. Every placement with a collider must pass `overlapsKeepClear` against your `keepClear` list, which must cover every existing skate object and a 4 m radius (as a square) around the spawn point.
 - Replace flat-color code geometry with `createTexturedToon` + world-UV geometry. Keep sizes, positions and physics the same.
-- Iterate with `npm run shots -- <zone>` until all 4 camera views read as the place described; check `shots/<zone>.json`: draw calls 900 or fewer.
+- Iterate with `npm run shots -- <zone>` until all 4 camera views read as the place described; check `shots/<zone>.json`: draw calls 2000 or fewer (Old Amman starts at 1194 from its code-built windows and balconies, measured 2026-12-06; the 900 figure in the first draft could not hold).
 - Finish with `npm run test:run && npm run build` green, then commit in the worktree.
 
 ### Task 7a: Skate Park
