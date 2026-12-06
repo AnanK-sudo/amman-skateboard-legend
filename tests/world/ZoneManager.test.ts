@@ -84,6 +84,17 @@ describe('ZoneManager', () => {
     expect(zone.load).toHaveBeenCalledTimes(1);
   });
 
+  it('preloads the people and pickups a zone declares', async () => {
+    const zone = {
+      ...makeMockZone('street', ['cars']),
+      people: { walkers: [{ character: 'Character_06', route: { points: [[0, 0, 0], [1, 0, 0]] as [number, number, number][], speed: 1 }, offset: 0 }], idlers: [{ character: 'Character_09', x: 0, z: 0, rotY: 0 }] },
+      pickups: [{ key: 'street-01', id: 'pickups/CoffeeCup', x: 0, y: 0, z: 0 }],
+    };
+    manager.register(zone);
+    await manager.switchTo('street');
+    expect(lib.preload).toHaveBeenCalledWith(['cars', 'people/Character_06', 'people/Character_09', 'pickups'], undefined);
+  });
+
   it('runs concurrent switches in order without leftovers', async () => {
     const gate = deferred();
     lib.preload.mockImplementationOnce(() => gate.promise);
