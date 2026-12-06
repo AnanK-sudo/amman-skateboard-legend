@@ -24,6 +24,7 @@ describe('SaveManager', () => {
       equippedOutfit: 'hoodie',
       stance: 'goofy',
       bestCombo: 0,
+      collected: [],
     };
     SaveManager.save(save);
     const loaded = SaveManager.load();
@@ -37,6 +38,14 @@ describe('SaveManager', () => {
     expect(SaveManager.load().stance).toBe('regular');
     localStorage.setItem('anan_skate_save', JSON.stringify({ highScore: 10 }));
     expect(SaveManager.load().stance).toBe('regular');
+  });
+
+  it('loads a save written before collectibles with an empty collection', () => {
+    localStorage.setItem('anan_skate_save', JSON.stringify({ highScore: 4200, stance: 'goofy' }));
+    const loaded = SaveManager.load();
+    expect(loaded.collected).toEqual([]);
+    expect(loaded.highScore).toBe(4200);
+    expect(loaded.stance).toBe('goofy');
   });
 
   it('exports save as JSON string', () => {

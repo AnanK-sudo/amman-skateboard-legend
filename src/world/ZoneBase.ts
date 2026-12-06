@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import type { ZoneLayout } from './zones/layouts/types';
+import type { PeopleLayout } from './people/walk';
+import type { PickupSpot } from '@/progression/Collectibles';
 
 export interface ZoneConfig {
   id: string;
@@ -13,6 +15,8 @@ export interface Zone {
   /** Asset kits to preload before load() */
   readonly kits: string[];
   readonly layout?: ZoneLayout;
+  readonly people?: PeopleLayout;
+  readonly pickups?: PickupSpot[];
   load(scene: THREE.Scene, world: CANNON.World): void;
   unload(scene: THREE.Scene, world: CANNON.World): void;
 }
