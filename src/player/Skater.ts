@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { PushCycle, type PushPhase } from './anim/PushCycle';
-import { RIDER_PROBE, STEP_HEIGHT, groundHit, resolveWalls } from './physicsRays';
+import { RIDER_PROBE, STEP_HEIGHT, groundHit, resolveWalls, sampleContact, type Contact } from './physicsRays';
+import { slopeAccel, takeoffVelocity, equivalentDrop, PUSH_MAX_PITCH, VERT_PITCH, LAUNCH_BEND } from './slope';
 import { TRICKS } from './tricks/catalog';
 import { ManualBalance } from './tricks/ManualBalance';
 import type { LandingSnapshot } from './LandingJudge';
@@ -42,6 +43,15 @@ const FLIP_POP = 6;
 const SPIN_RATE = THREE.MathUtils.degToRad(540);
 const GRAB_IN = 0.12;
 const MANUAL_MIN_SPEED = 0.5;
+/** Steeper than this counts as a slope: light rolling friction, and running out of speed rolls you back */
+const SLOPE_MIN = THREE.MathUtils.degToRad(3);
+/** How fast the tilt eases back to level in the air, per second */
+const AIR_LEVEL_RATE = 3;
+/** After a pop the ground can't take the rider back for this long, so a rising slope can't swallow the ollie */
+const POP_GRACE = 0.1;
+/** Longest move per physics step, so a slow frame can't carry the rider through a ramp */
+const MAX_STEP_TRAVEL = 0.25;
+const MAX_SUBSTEPS = 8;
 
 export class Skater {
   readonly body: CANNON.Body;
@@ -64,6 +74,12 @@ export class Skater {
   private airborne = false;
   private landingShock = 0;
   private peakFeetY = 0;
+  /** Surface under the board along the heading and across it, radians (see Contact) */
+  private pitch = 0;
+  private roll = 0;
+  private _slopePitch = 0;
+  private _slopeRoll = 0;
+  private popGrace = 0;
 
   private charge = 0;
   private wasOllieHeld = false;
@@ -131,6 +147,10 @@ export class Skater {
   get manualBalance(): number | null { return this.manualId ? this.balance.value : null; }
   get manualTrick(): string | null { return this.manualId; }
   get grindType(): string | null { return this._grindType; }
+  /** Board tilt for the model: the surface pitch on the ground, easing level in the air (positive nose up) */
+  get slopePitch(): number { return this._slopePitch; }
+  /** Board tilt across the heading, positive with the right side lower */
+  get slopeRoll(): number { return this._slopeRoll; }
   get position(): THREE.Vector3 {
     const p = this.body.position;
     return this._positionVec.set(p.x, p.y, p.z);
@@ -209,6 +229,7 @@ export class Skater {
     this.verticalVel = 0;
     this.airborne = false;
     this.groundY = feet.y;
+    this.pitch = this.roll = this._slopePitch = this._slopeRoll = 0;
     this._fakie = false;
     this.clearHeld();
   }
@@ -238,15 +259,23 @@ export class Skater {
   // ── Update ─────────────────────────────────────────────────────────────────
 
   update(delta: number, input: SkaterInput): void {
+    const fastest = Math.max(Math.abs(this._speed), Math.abs(this.verticalVel));
+    const steps = Math.min(MAX_SUBSTEPS, Math.max(1, Math.ceil((fastest * delta) / MAX_STEP_TRAVEL)));
+    for (let i = 0; i < steps; i++) this.step(delta / steps, input);
+  }
+
+  private step(delta: number, input: SkaterInput): void {
     const inManual = this.manualId !== null;
     const turnInput = (input.left ? 1 : 0) - (input.right ? 1 : 0);
     this._turnInput = turnInput;
     this._braking = input.backward && !input.forward && !inManual;
     this._yaw += turnInput * this.turnSpeed * delta;
-    const forward = new CANNON.Vec3(Math.sin(this._yaw), 0, Math.cos(this._yaw));
 
     // ── Speed ──
-    const wantPush = input.forward && !input.backward && !this.airborne && !inManual;
+    const onSurface = !this.airborne && this._grindType === null;
+    const onSlope = onSurface && Math.abs(this.pitch) > SLOPE_MIN;
+    // Nobody can push up a transition
+    const wantPush = input.forward && !input.backward && !this.airborne && !inManual && !(onSurface && this.pitch > PUSH_MAX_PITCH);
     const thrusting = this.push.update(delta, this._speed, wantPush, this._speed >= this.maxSpeed * 0.98);
     this.isPushing = this.push.phase !== 'none';
     if (thrusting) {
@@ -255,13 +284,30 @@ export class Skater {
       this._speed = Math.max(this._speed - this.brakeForce * delta, 0);
     } else {
       // Rolling resistance is light between strokes and in manuals, stronger when coasting
-      this._speed *= (1 - (this.isPushing || input.forward || inManual ? 0.3 : 2) * delta);
-      if (this._speed < 0.01) this._speed = 0;
+      // On slopes it stays light too, so gravity decides how far up a face you get
+      this._speed *= (1 - (this.isPushing || input.forward || inManual || onSlope ? 0.3 : 2) * delta);
+      if (this._speed < 0.01 && !onSlope) this._speed = 0;
+    }
+    if (onSurface) this._speed += slopeAccel(this.pitch) * delta;
+    if (this._speed < 0) {
+      if (onSlope) {
+        // Out of speed on a slope: roll back down it, riding backward, which is fakie
+        this._yaw += Math.PI;
+        this._fakie = !this._fakie;
+        this._speed = -this._speed;
+        this.pitch = -this.pitch;
+        this.roll = -this.roll;
+      } else {
+        this._speed = 0;
+      }
     }
 
     // ── Walls ──
+    const forward = new CANNON.Vec3(Math.sin(this._yaw), 0, Math.cos(this._yaw));
+    // Speed runs along the surface; only its level part moves us across the map
+    const level = onSurface ? Math.cos(this.pitch) : 1;
     const feetY = this.body.position.y - HALF_HEIGHT;
-    const wantX = forward.x * this._speed * delta, wantZ = forward.z * this._speed * delta;
+    const wantX = forward.x * this._speed * level * delta, wantZ = forward.z * this._speed * level * delta;
     const [dx, dz] = resolveWalls(this.world, this.body.position.x, feetY, this.body.position.z, wantX, wantZ, RIDER_PROBE);
     // Keep only the speed that survived the wall: head-on stops, a glancing hit slides on
     const wanted = Math.hypot(wantX, wantZ);
@@ -275,12 +321,12 @@ export class Skater {
 
     // ── Ground ──
     const groundBefore = this.groundY;
-    const hit = groundHit(this.world, this.body.position.x, this.body.position.z, this.body.position.y + 2);
+    const hit = sampleContact(this.world, this.body.position.x, this.body.position.z, this._yaw, this.body.position.y + 2);
     this.groundY = hit?.y ?? 0;
     // A flat top more than a step above the feet is a ledge we clipped into, not ground to snap up onto.
     // If the ground under the old position is just as high we were already embedded (e.g. spawned
     // inside a platform), so let the snap lift us out instead of pinning us in place.
-    if (!this.airborne && hit && this.groundY - feetY > STEP_HEIGHT && hit.normalY > 0.95) {
+    if (!this.airborne && hit && this.groundY - feetY > STEP_HEIGHT && hit.ny > 0.95) {
       const back = groundHit(this.world, this.body.position.x - dx, this.body.position.z - dz, this.body.position.y + 2);
       const embedded = back !== null && back.y - feetY > STEP_HEIGHT;
       if (!embedded) {
@@ -291,8 +337,12 @@ export class Skater {
       }
     }
     const feetHeight = this.groundY + HALF_HEIGHT;
+    const prevPitch = this.pitch;
+    this.pitch = hit?.pitch ?? 0;
+    this.roll = hit?.roll ?? 0;
 
     // ── Ollie charge: hold Space to crouch, release to pop ──
+    // Before the takeoff check, so a pop released on the frame the rider reaches a lip still counts
     this._crouched = input.ollieHeld;
     if (input.ollieHeld && !this.airborne) this.charge += delta;
     const released = this.wasOllieHeld && !input.ollieHeld;
@@ -303,16 +353,37 @@ export class Skater {
     }
     if (!input.ollieHeld) this.charge = 0;
 
+    // ── Takeoff: only where the ground drops away (a lip, a ledge) or bends over hard (a coping) ──
+    if (!this.airborne && this._grindType === null) {
+      const along = Math.hypot(dx, dz);
+      const surfaceAhead = feetY + along * Math.tan(prevPitch);
+      const dropped = surfaceAhead - this.groundY > STEP_HEIGHT;
+      const bent = prevPitch - this.pitch > LAUNCH_BEND;
+      if (dropped || bent) {
+        const v = takeoffVelocity(this._speed, prevPitch);
+        this.leaveGround(v.vertical);
+        this._speed = v.horizontal;
+        if (prevPitch > VERT_PITCH) {
+          // Vert air: stay over the face, so the rider comes back down onto it and not onto the deck
+          this.body.position.x -= dx;
+          this.body.position.z -= dz;
+        }
+        this.body.position.y = surfaceAhead + HALF_HEIGHT;
+      }
+    }
+
     // ── Vertical ──
     if (this.airborne) {
       this.verticalVel -= GRAVITY * delta;
       this.body.position.y += this.verticalVel * delta;
       this.peakFeetY = Math.max(this.peakFeetY, this.body.position.y - HALF_HEIGHT);
       this._spinAngle += ((input.spinLeft ? 1 : 0) - (input.spinRight ? 1 : 0)) * SPIN_RATE * delta;
-      if (this.body.position.y <= feetHeight) {
+      if (this.popGrace > 0) {
+        this.popGrace -= delta;
+        if (this.body.position.y < feetHeight) this.body.position.y = feetHeight;
+      } else if (this.body.position.y <= feetHeight) {
         this.body.position.y = feetHeight;
-        this.landingShock = Math.min(1, Math.abs(this.verticalVel) * 0.08);
-        this.touchDown();
+        this.touchDown(hit);
       }
     } else if (this.body.position.y - feetHeight > AIRBORNE_THRESHOLD) {
       this.leaveGround(0);
@@ -320,6 +391,16 @@ export class Skater {
       this.body.position.y = feetHeight;
     }
     this.landingShock = Math.max(0, this.landingShock - delta * 4);
+    if (this.airborne) {
+      const k = Math.min(1, AIR_LEVEL_RATE * delta);
+      this._slopePitch -= this._slopePitch * k;
+      this._slopeRoll -= this._slopeRoll * k;
+    } else if (this._grindType !== null) {
+      this._slopePitch = this._slopeRoll = 0;
+    } else {
+      this._slopePitch = this.pitch;
+      this._slopeRoll = this.roll;
+    }
 
     // ── Trick timers ──
     if (this.flipId) {
@@ -356,7 +437,13 @@ export class Skater {
   }
 
   private pop(velocity: number, ollie: boolean): void {
-    this.leaveGround(velocity);
+    // The pop pushes off the board, along the surface normal, on top of the speed along the surface
+    const p = this.airborne || this._grindType !== null ? 0 : this.pitch;
+    const horizontal = this._speed * Math.cos(p) - velocity * Math.sin(p);
+    this.leaveGround(this._speed * Math.sin(p) + velocity * Math.cos(p));
+    // On vert the push off the wall would throw the rider out over the flat: keep them over the face
+    this._speed = p > VERT_PITCH ? 0 : Math.max(0, horizontal);
+    this.popGrace = POP_GRACE;
     this.ollied = ollie;
     this.ollieTimer = 0;
     this.ollieDuration = this.stretchedDuration();
@@ -372,7 +459,18 @@ export class Skater {
     this.grabTicksTotal = 0;
   }
 
-  private touchDown(): void {
+  private touchDown(contact: Contact | null): void {
+    // Falling speed from the height fallen (exact for a ballistic arc), or the real speed if still rising
+    const vy = this.verticalVel < 0 ? -Math.sqrt(2 * GRAVITY * Math.max(0, this.peakFeetY - this.groundY)) : this.verticalVel;
+    const fx = Math.sin(this._yaw), fz = Math.cos(this._yaw);
+    const drop = contact
+      ? equivalentDrop(fx * this._speed, vy, fz * this._speed, contact.nx, contact.ny, contact.nz)
+      : equivalentDrop(fx * this._speed, vy, fz * this._speed, 0, 1, 0);
+    this.landingShock = Math.min(1, Math.sqrt(2 * GRAVITY * drop) * 0.08);
+    // Keep the part of the air velocity that runs along the surface
+    const p = contact?.pitch ?? 0;
+    const alongSurface = this._speed * Math.cos(p) + vy * Math.sin(p);
+
     const residual = this._spinAngle - Math.round(this._spinAngle / Math.PI) * Math.PI;
     const flipUnfinished = this.flipId !== null && this.flipTimer < this.flipDuration;
     this.pendingLanding = {
@@ -380,7 +478,7 @@ export class Skater {
         flipProgress: flipUnfinished ? this.flipTimer / this.flipDuration : null,
         grabHeld: this.grabHeldNow,
         spinResidualDeg: THREE.MathUtils.radToDeg(residual),
-        dropHeight: this.peakFeetY - this.groundY,
+        dropHeight: drop,
         crouched: this._crouched,
       },
       airTricks: [...this.airTricks],
@@ -390,6 +488,13 @@ export class Skater {
     };
     this.verticalVel = 0;
     this.airborne = false;
+    if (alongSurface < 0) {
+      // Came back down a face we went up: now riding down it backward, which is fakie
+      this._yaw += Math.PI;
+      this._fakie = !this._fakie;
+    }
+    this._speed = Math.abs(alongSurface);
+    this.pitch = alongSurface < 0 ? -p : p;
     this.flipId = null;
     this.grabId = null;
     this.grabHeldNow = false;

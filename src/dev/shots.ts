@@ -195,7 +195,7 @@ async function skinsSheet(pose: string): Promise<void> {
   const RIDE: SkaterAnimState = {
     mode: 'riding', feet: new THREE.Vector3(), yaw: 0, speed: 5, maxSpeed: 15, isGrounded: true, shock: 0,
     trick: 'none', trickProgress: 0, pushState: { phase: 'none', phaseT: 0, contactTravel: 0, stride: 0.6 },
-    turn: 0, braking: false, grinding: false, grindType: null, crouch: 0, manualBalance: null, spinAngle: 0, fakie: false,
+    turn: 0, braking: false, grinding: false, grindType: null, crouch: 0, manualBalance: null, spinAngle: 0, fakie: false, slopePitch: 0, slopeRoll: 0,
     bailReason: null, bailProgress: 0, mountProgress: 0, walkSpeed: 0, stridePhase: 0,
     board: { position: new THREE.Vector3(), yaw: 0, wheelsUp: false, speed: 0 },
   };

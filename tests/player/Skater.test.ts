@@ -3,6 +3,11 @@ import { Skater, SkaterInput } from '@/player/Skater';
 import * as CANNON from 'cannon-es';
 import * as THREE from 'three';
 import { Ramp } from '@/world/objects/Ramp';
+import { QuarterPipe } from '@/world/objects/QuarterPipe';
+import { SkatePark } from '@/world/zones/SkatePark';
+import { groundBelow, sampleContact } from '@/player/physicsRays';
+import { LaunchRamp } from '@/world/objects/LaunchRamp';
+import { judgeLanding } from '@/player/LandingJudge';
 
 function makeWorld(): CANNON.World {
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
@@ -134,7 +139,7 @@ describe('Skater collision', () => {
 
   it('still rides up a ramp', () => {
     const world = makeWorld();
-    new Ramp({ position: new THREE.Vector3(0, 0, -5), width: 4, height: 1.2, depth: 2, rotation: Math.PI / 2 }, world);
+    new LaunchRamp({ position: new THREE.Vector3(0.03, 0, -6), width: 4, height: 1.2, rotation: Math.PI / 2 }, world);
     const skater = new Skater(world, { x: 0, y: 0.9, z: 0 });
     let peak = 0;
     for (let i = 0; i < 120; i++) { ride(world, skater, 1); peak = Math.max(peak, skater.body.position.y - 0.9); }
@@ -345,5 +350,339 @@ describe('Clearing held state', () => {
     expect(skater.crouch).toBe(0);
     skater.update(1 / 60, baseInput);
     expect(skater.isGrounded).toBe(true);
+  });
+});
+
+// ── Slopes ──────────────────────────────────────────────────────────────────
+
+const TRACK_X = 0.03; // off the trimesh diagonals along the centre line
+
+/** Ground plus a 2.5 m quarter pipe whose foot is at z = -6, climbing toward -Z (the spawn heading) */
+function qpWorld(height = 2.5): { world: CANNON.World; footZ: number; copingZ: number } {
+  const world = makeWorld();
+  for (const b of world.bodies) b.aabbNeedsUpdate = true;
+  const probe = new QuarterPipe({ position: new THREE.Vector3(), width: 6, height }, new CANNON.World());
+  // rotation PI/2 sends local +X to world -Z
+  const centreZ = -6 + probe.footLocalX;
+  const qp = new QuarterPipe({ position: new THREE.Vector3(0, 0, centreZ), width: 6, height, rotation: Math.PI / 2 }, world);
+  return { world, footZ: centreZ - qp.footLocalX, copingZ: centreZ - qp.topLocalX };
+}
+
+function setSpeed(s: Skater, v: number): void { (s as unknown as { _speed: number })._speed = v; }
+function feetY(s: Skater): number { return s.body.position.y - 0.9; }
+function step(world: CANNON.World, s: Skater, input: Partial<SkaterInput> = {}, dt = 1 / 60): void {
+  s.update(dt, { ...baseInput, ...input });
+  world.step(dt);
+}
+
+describe('Skater on slopes', () => {
+  it('keeps the board on a 35 degree face: both trucks within 3 cm of the surface', () => {
+    const { world } = qpWorld();
+    const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+    setSpeed(s, 10);
+    let checked = 0;
+    for (let i = 0; i < 120; i++) {
+      step(world, s);
+      if (s.isAirborne || Math.abs(THREE.MathUtils.radToDeg(s.slopePitch) - 35) > 5) continue;
+      const p = s.body.position, f = [Math.sin(s.yaw), Math.cos(s.yaw)];
+      for (const sign of [1, -1]) {
+        const board = feetY(s) + sign * 0.4 * Math.tan(s.slopePitch);
+        const ground = groundBelow(world, p.x + f[0] * 0.4 * sign, p.z + f[1] * 0.4 * sign, p.y + 2)!;
+        expect(Math.abs(board - ground)).toBeLessThan(0.03);
+      }
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('slows climbing and speeds up descending', () => {
+    const { world } = qpWorld();
+    const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+    setSpeed(s, 7);
+    let speedHalfway = -1, rolledBack = false, speedAtFoot = -1;
+    for (let i = 0; i < 400; i++) {
+      step(world, s);
+      if (speedHalfway < 0 && feetY(s) > 0.5) speedHalfway = s.speed;
+      if (s.fakie) rolledBack = true;
+      if (rolledBack && feetY(s) < 0.01) { speedAtFoot = s.speed; break; }
+    }
+    expect(speedHalfway).toBeGreaterThan(0);
+    expect(speedHalfway).toBeLessThan(6);
+    expect(speedAtFoot).toBeGreaterThan(4);
+  });
+
+  it('stops below the coping at 6 m/s and rolls back down fakie', () => {
+    const { world } = qpWorld();
+    const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+    setSpeed(s, 6);
+    let peak = 0;
+    for (let i = 0; i < 300; i++) { step(world, s); peak = Math.max(peak, feetY(s)); }
+    expect(peak).toBeGreaterThan(0.4);
+    expect(peak).toBeLessThan(2.5);
+    expect(s.fakie).toBe(true);
+    expect(Math.cos(s.yaw)).toBeGreaterThan(0.9); // heading back toward +Z, down the face
+    expect(s.isGrounded).toBe(true);
+  });
+
+  it('does not push up a steep face while W is held', () => {
+    const { world } = qpWorld();
+    const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+    setSpeed(s, 4);
+    let peak = 0, rolledBack = false;
+    for (let i = 0; i < 240; i++) { step(world, s, { forward: true }); peak = Math.max(peak, feetY(s)); if (s.fakie) rolledBack = true; }
+    expect(peak).toBeLessThan(1.5);
+    expect(rolledBack).toBe(true);
+  });
+
+  it('carves onto a quarter pipe at 45 degrees, tilting across it, and comes back down', () => {
+    const { world } = qpWorld();
+    const s = new Skater(world, { x: 1.5, y: 0.9, z: -5 });
+    (s as unknown as { _yaw: number })._yaw = Math.PI + Math.PI / 4;
+    setSpeed(s, 11);
+    let peak = 0, maxRoll = 0, wallHit = false;
+    for (let i = 0; i < 300; i++) {
+      step(world, s);
+      peak = Math.max(peak, feetY(s));
+      maxRoll = Math.max(maxRoll, Math.abs(s.slopeRoll));
+      if (s.consumeWallHit()) wallHit = true;
+    }
+    expect(peak).toBeGreaterThan(0.5);
+    expect(maxRoll).toBeGreaterThan(THREE.MathUtils.degToRad(10));
+    expect(wallHit).toBe(false);
+    expect(feetY(s)).toBeLessThan(0.05);
+  });
+
+  it('lands on the surface when reset onto a ramp face', () => {
+    const { world, footZ } = qpWorld();
+    const s = new Skater(world);
+    const z = footZ - 1.5;
+    s.reset({ x: TRACK_X, y: groundBelow(world, TRACK_X, z, 5)!, z }, Math.PI);
+    for (let i = 0; i < 10; i++) step(world, s);
+    const p = s.body.position;
+    expect(s.isGrounded).toBe(true);
+    expect(Math.abs(feetY(s) - sampleContact(world, p.x, p.z, s.yaw, p.y + 2)!.y)).toBeLessThan(0.03);
+  });
+
+  it('rides the kink at the foot of a quarter pipe at speed without a jitter or a hop', () => {
+    const { world } = qpWorld();
+    const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+    setSpeed(s, 12);
+    let last = 0;
+    for (let i = 0; i < 40 && feetY(s) < 1.5; i++) {
+      step(world, s);
+      expect(s.isAirborne).toBe(false);
+      expect(feetY(s)).toBeGreaterThanOrEqual(last - 0.001);
+      last = feetY(s);
+    }
+  });
+
+  it('keeps rolling back down when Space is held, and still pops once off the slope', () => {
+    const { world } = qpWorld();
+    const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+    setSpeed(s, 6);
+    let i = 0;
+    for (; i < 400 && !(s.fakie && feetY(s) < 0.01 && s.body.position.z > -5); i++) step(world, s, { ollieHeld: true });
+    expect(s.fakie).toBe(true);
+    expect(s.isGrounded).toBe(true);
+    step(world, s, { ollieHeld: false });
+    expect(s.isAirborne).toBe(true);
+  });
+});
+
+describe('Skater on the park banks', () => {
+  it('rolls up the fun box bank onto the top at full speed with no hop', () => {
+    const world = new CANNON.World();
+    new SkatePark().load(new THREE.Scene(), world);
+    const s = new Skater(world, { x: 0, y: 0.9, z: 8 });
+    setSpeed(s, 15);
+    let peak = 0;
+    for (let i = 0; i < 50; i++) { step(world, s, { forward: true }); peak = Math.max(peak, feetY(s)); }
+    expect(peak).toBeGreaterThan(0.6);
+    expect(peak).toBeLessThan(0.75);
+  });
+});
+
+/** Ground plus a launch ramp whose foot is at z = -6, climbing toward -Z */
+function launchWorld(): { world: CANNON.World; lipZ: number } {
+  const world = makeWorld();
+  for (const b of world.bodies) b.aabbNeedsUpdate = true;
+  const probe = new LaunchRamp({ position: new THREE.Vector3(), width: 3, height: 1.2 }, new CANNON.World());
+  const centreZ = -6 + probe.footLocalX;
+  const lr = new LaunchRamp({ position: new THREE.Vector3(0, 0, centreZ), width: 3, height: 1.2, rotation: Math.PI / 2 }, world);
+  return { world, lipZ: centreZ - lr.topLocalX };
+}
+
+/** Rides until the first touchdown, returning the landing and the peak feet height */
+function untilLanding(world: CANNON.World, s: Skater, maxFrames: number, inputAt: (i: number) => Partial<SkaterInput> = () => ({}), dt = 1 / 60) {
+  let peak = feetY(s), wasAir = false;
+  for (let i = 0; i < maxFrames; i++) {
+    step(world, s, inputAt(i), dt);
+    peak = Math.max(peak, feetY(s));
+    if (s.isAirborne) wasAir = true;
+    const landing = s.consumeLanding();
+    if (wasAir && landing) return { landing, peak, z: s.body.position.z, feet: feetY(s) };
+  }
+  return { landing: null, peak, z: s.body.position.z, feet: feetY(s) };
+}
+
+describe('Skater ramp air', () => {
+  it('launches off a 1.2 m launch ramp above the lip and lands on the flat beyond it', () => {
+    const { world, lipZ } = launchWorld();
+    const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+    setSpeed(s, 15);
+    const r = untilLanding(world, s, 240);
+    expect(r.landing).not.toBeNull();
+    expect(r.peak).toBeGreaterThan(1.2 + 0.4);
+    expect(r.z).toBeLessThan(lipZ - 3);
+    expect(r.feet).toBeLessThan(0.05);
+  });
+
+  it('does not launch off a 0.3 m curb at full speed', () => {
+    const world = makeWorld();
+    addBox(world, 0, -4, 2, 0.3, 1);
+    const s = new Skater(world, { x: 0, y: 0.9, z: -1 });
+    setSpeed(s, 15);
+    let maxUp = 0;
+    for (let i = 0; i < 40; i++) { step(world, s); maxUp = Math.max(maxUp, (s as unknown as { verticalVel: number }).verticalVel); }
+    expect(s.body.position.z).toBeLessThan(-6);
+    expect(maxUp).toBeLessThan(0.1);
+  });
+
+  it('goes straight up from a quarter pipe at full speed and lands back on the face, clean', () => {
+    const { world } = qpWorld();
+    const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+    setSpeed(s, 15);
+    const r = untilLanding(world, s, 300);
+    expect(r.landing).not.toBeNull();
+    expect(r.peak).toBeGreaterThan(2.5 + 0.5);
+    expect(r.feet).toBeGreaterThan(0.3);
+    expect(r.feet).toBeLessThan(2.5);
+    expect(judgeLanding(r.landing!.snapshot).clean).toBe(true);
+  });
+
+  it('comes back down a quarter pipe fakie with no spin, and forward with a 180', () => {
+    for (const [spinFrames, fakie] of [[0, true], [20, false]] as const) {
+      const { world } = qpWorld();
+      const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+      setSpeed(s, 15);
+      let airFrames = 0;
+      const r = untilLanding(world, s, 300, () => ({ spinLeft: s.isAirborne && airFrames++ < spinFrames }));
+      expect(r.landing!.halfTurns).toBe(spinFrames ? 1 : 0);
+      s.landClean(r.landing!.halfTurns);
+      expect(s.fakie).toBe(fakie);
+      expect(Math.cos(s.yaw)).toBeGreaterThan(0.9); // travelling down the face, toward +Z
+    }
+  });
+
+  it('still bails dropping 3 m flat onto the ground', () => {
+    const world = makeWorld();
+    const s = new Skater(world, { x: 0, y: 3.9, z: 0 });
+    s.update(1 / 120, baseInput);
+    const r = untilLanding(world, s, 120);
+    expect(r.landing!.snapshot.dropHeight).toBeCloseTo(3, 0);
+    expect(judgeLanding(r.landing!.snapshot)).toEqual({ clean: false, reason: 'drop' });
+  });
+
+  it('ollies partway up a quarter pipe: real airtime, and well above where the slope alone goes', () => {
+    const run = (ollie: boolean) => {
+      const { world } = qpWorld();
+      const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+      setSpeed(s, 9);
+      let peak = 0, airtime = 0;
+      for (let i = 0; i < 200; i++) {
+        step(world, s, { ollieHeld: ollie && feetY(s) < 0.6 && !s.isAirborne && !s.fakie });
+        peak = Math.max(peak, feetY(s));
+        if (s.isAirborne) airtime += 1 / 60;
+      }
+      return { peak, airtime };
+    };
+    const without = run(false), withOllie = run(true);
+    expect(without.peak).toBeLessThan(2.5);
+    expect(withOllie.airtime).toBeGreaterThan(0.6);
+    expect(withOllie.peak).toBeGreaterThan(without.peak + 0.5);
+  });
+
+  it('leaves a grinding rider level and its speed to the grind on a slope', () => {
+    const { world, footZ } = qpWorld();
+    const s = new Skater(world);
+    const z = footZ - 1.2;
+    s.reset({ x: TRACK_X, y: groundBelow(world, TRACK_X, z, 5)!, z }, Math.PI);
+    step(world, s);
+    s.setGrinding('50-50');
+    setSpeed(s, 5);
+    step(world, s, { forward: true });
+    expect(s.slopePitch).toBe(0);
+    expect(s.speed).toBeGreaterThan(4.9);
+  });
+
+  it('does not tunnel into a quarter pipe at 10 frames per second', () => {
+    const { world } = qpWorld();
+    const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+    setSpeed(s, 15);
+    for (let i = 0; i < 30; i++) {
+      step(world, s, {}, 0.1);
+      const p = s.body.position;
+      const surface = groundBelow(world, p.x, p.z, 10)!;
+      expect(feetY(s)).toBeGreaterThan(surface - 0.03);
+    }
+  });
+});
+
+// From the final review: curbs and edges are steps, not slopes
+describe('Skater at curbs and edges (flat riding unchanged)', () => {
+  // 0.25 m sidewalk spanning x -2..2, z -3..-5; its face is at z = -3, ahead of a rider heading -Z
+  const curbWorld = () => { const w = makeWorld(); addBox(w, 0, -4, 2, 0.25, 1); return w; };
+
+  it('stays put at rest beside a curb', () => {
+    const world = curbWorld();
+    const s = new Skater(world, { x: 0, y: 0.9, z: -2.8 });
+    for (let i = 0; i < 60; i++) step(world, s);
+    expect(s.fakie).toBe(false);
+    expect(s.slopePitch).toBe(0);
+    expect(Math.abs(s.body.position.z + 2.8)).toBeLessThan(0.05);
+  });
+
+  it('pushes from rest up onto a curb', () => {
+    const world = curbWorld();
+    const s = new Skater(world, { x: 0, y: 0.9, z: -2.75 });
+    for (let i = 0; i < 120; i++) step(world, s, { forward: true });
+    expect(s.fakie).toBe(false);
+    expect(s.body.position.z).toBeLessThan(-3.5);
+  });
+
+  it('coasts at 2 m/s up onto a curb instead of bouncing back', () => {
+    const world = curbWorld();
+    const s = new Skater(world, { x: 0, y: 0.9, z: -2.5 });
+    setSpeed(s, 2);
+    for (let i = 0; i < 60; i++) step(world, s);
+    expect(s.fakie).toBe(false);
+    expect(feetY(s)).toBeCloseTo(0.25, 2);
+  });
+
+  it('rides along a sidewalk edge without leaning', () => {
+    const world = curbWorld();
+    const s = new Skater(world, { x: 1.92, y: 0.25 + 0.9, z: -3.2 });
+    setSpeed(s, 3);
+    for (let i = 0; i < 20; i++) { step(world, s); expect(Math.abs(s.slopeRoll)).toBeLessThan(0.05); }
+  });
+});
+
+describe('Skater ollie at a lip', () => {
+  it('pops when Space is released on the very frame the rider leaves a launch ramp', () => {
+    const takeoffFrame = (() => {
+      const { world } = launchWorld();
+      const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+      setSpeed(s, 12);
+      for (let i = 0; i < 120; i++) { step(world, s, { forward: true }); if (s.isAirborne) return i; }
+      return -1;
+    })();
+    expect(takeoffFrame).toBeGreaterThan(0);
+    for (const k of [takeoffFrame - 1, takeoffFrame]) {
+      const { world } = launchWorld();
+      const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+      setSpeed(s, 12);
+      const r = untilLanding(world, s, 240, (i) => ({ forward: true, ollieHeld: i < k }));
+      expect(r.landing!.ollied).toBe(true);
+    }
   });
 });

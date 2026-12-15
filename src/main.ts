@@ -12,6 +12,7 @@ import { judgeLanding, judgeWallHit, type BailReason } from '@/player/LandingJud
 import { newlyUnlocked } from '@/progression/DeckUnlocks';
 import { DECKS, deckById } from '@/world/decks';
 import { FollowCamera } from '@/player/Camera';
+import { firstHit } from '@/player/physicsRays';
 import { TrickSystem } from '@/player/TrickSystem';
 import type { Region } from '@/world/OpenWorld';
 import { buildOpenWorld, WORLD_LIMITS } from '@/world/worldLayout';
@@ -168,6 +169,8 @@ function emitDust(x: number, y: number, z: number) {
 
 // --- Camera ---
 const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
+// Rolling back down a quarter pipe swings the camera behind the rider, which is into the ramp: stop in front of it
+followCam.occluder = (from, to) => firstHit(physics.world, from, to);
 
 // --- Post-processing (pmndrs/postprocessing) ---
 // HalfFloatType buffers required for HDR bloom to work correctly.
@@ -528,6 +531,7 @@ engine = new Engine({
       turn: skater.turnInput, braking: skater.braking,
       grinding: riding && grindDetector.isGrinding, grindType: skater.grindType,
       crouch: skater.crouch, manualBalance: skater.manualBalance, spinAngle: skater.spinAngle, fakie: skater.fakie,
+      slopePitch: riding ? skater.slopePitch : 0, slopeRoll: riding ? skater.slopeRoll : 0,
       bailReason: riderMode.bailReason, bailProgress: riderMode.bailProgress, mountProgress: riderMode.mountProgress,
       walkSpeed: walker.speed, stridePhase: walker.stridePhase,
       board: { position: board.position, yaw: board.yaw, wheelsUp: board.wheelsUp, speed: Math.hypot(board.velocity.x, board.velocity.z) },

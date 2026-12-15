@@ -35,3 +35,24 @@ describe('SkatePark banks are solid and face their platforms', () => {
     expect(feetHeightAfterRiding(park(), { x: -18, y: 0.9, z: -8 }, Math.PI / 2, 150)).toBeGreaterThan(0.9);
   });
 });
+
+describe('SkatePark quarter pipes', () => {
+  it('sends a rider at full speed east from the spawn lane up the east quarter pipes into the air and back down', () => {
+    const world = park();
+    const skater = new Skater(world, { x: 10, y: 0.9, z: -5 });
+    (skater as unknown as { _yaw: number })._yaw = Math.PI / 2; // +X, east
+    (skater as unknown as { _speed: number })._speed = skater.maxSpeed;
+    let peak = 0, reversed = false;
+    for (let i = 0; i < 300; i++) {
+      skater.update(1 / 60, { ...input, forward: !reversed });
+      world.step(1 / 60);
+      peak = Math.max(peak, skater.body.position.y - 0.9);
+      if (Math.sin(skater.yaw) < -0.9) reversed = true;
+    }
+    expect(peak).toBeGreaterThan(2.5);
+    expect(reversed).toBe(true);
+    expect(skater.isGrounded).toBe(true);
+    expect(skater.body.position.y - 0.9).toBeLessThan(0.05);
+    expect(skater.body.position.x).toBeLessThan(18);
+  });
+});

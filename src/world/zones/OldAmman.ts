@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { Zone, ZoneConfig } from '../ZoneBase';
 import { Rail } from '../objects/Rail';
-import { Ramp } from '../objects/Ramp';
+import { QuarterPipe } from '../objects/QuarterPipe';
+import { LaunchRamp } from '../objects/LaunchRamp';
 import { Ledge } from '../objects/Ledge';
 import { Platform } from '../objects/Platform';
 import { createConcreteMaterial, createTexturedToon } from '@/shaders/GraffitiMaterial';
@@ -483,11 +484,12 @@ export class OldAmman implements Zone {
       [-20, 0, Math.PI / 2],
       [0, 0, -Math.PI / 2],
     ] as [number, number, number][]) {
-      const qp = new Ramp({
+      // Stand-ins until piece 5 replaces Old Amman's skate features
+      const qp = new QuarterPipe({
         position: new THREE.Vector3(rx, 0, rz),
-        width: 10, height: 2.5, depth: 3.5, rotation: rot,
+        width: 10, height: 2.5, rotation: rot,
       }, world);
-      qp.mesh.traverse(c => { if ((c as THREE.Mesh).isMesh) (c as THREE.Mesh).material = rampMat; });
+      qp.mesh.traverse(c => { if ((c as THREE.Mesh).isMesh && c.name !== 'coping') (c as THREE.Mesh).material = rampMat; });
       this.addMesh(scene, qp.mesh);
       this.bodies.push(qp.body);
     }
@@ -557,7 +559,7 @@ export class OldAmman implements Zone {
     }
 
     // Launch ramp
-    const launch = new Ramp({ position: new THREE.Vector3(20, 0, 12), width: 4, height: 1.2, depth: 2.0, rotation: Math.PI }, world);
+    const launch = new LaunchRamp({ position: new THREE.Vector3(20, 0, 12), width: 4, height: 1.2, rotation: Math.PI }, world);
     launch.mesh.traverse(c => { if ((c as THREE.Mesh).isMesh) (c as THREE.Mesh).material = createConcreteMaterial(0xb8ae86); });
     this.addMesh(scene, launch.mesh);
     this.bodies.push(launch.body);

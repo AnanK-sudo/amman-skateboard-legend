@@ -78,3 +78,39 @@ describe('FollowCamera input and modes', () => {
     expect(horizontalDistance(cam)).toBeCloseTo(3.5 * Math.cos(0.2), 1);
   });
 });
+
+describe('FollowCamera when the rider reverses', () => {
+  it('swings back behind the rider within 0.6 s when the heading flips (rolling back down a ramp)', () => {
+    const cam = new FollowCamera(1.5);
+    for (let t = 0; t < 3; t += 1 / 60) cam.update(1 / 60, target, 4, 15, 0);
+    for (let t = 0; t < 0.6; t += 1 / 60) cam.update(1 / 60, target, 3, 15, Math.PI);
+    // Heading PI travels toward -Z, so behind is +Z
+    const off = new THREE.Vector2(cam.camera.position.x - target.x, cam.camera.position.z - target.z);
+    const angleFromBehind = Math.abs(Math.atan2(off.x, off.y));
+    expect(THREE.MathUtils.radToDeg(angleFromBehind)).toBeLessThan(20);
+  });
+});
+
+describe('FollowCamera against walls and ramps', () => {
+  it('pulls in to stay in front of anything solid between it and the rider', () => {
+    const cam = new FollowCamera(1.5);
+    // A wall 1.5 m behind the rider (travel +Z at yaw 0, so behind is -Z)
+    cam.occluder = (from, to) => {
+      if (to.z > -1.5) return null;
+      return (from.z + 1.5) / (from.z - to.z) * from.distanceTo(to);
+    };
+    run(cam, 3, false);
+    expect(cam.camera.position.z).toBeGreaterThan(-1.5);
+    expect(cam.camera.position.distanceTo(target)).toBeGreaterThan(0.5);
+  });
+
+  it('goes back out to its chase distance once the way is clear', () => {
+    const cam = new FollowCamera(1.5);
+    let blocked = true;
+    cam.occluder = (from, to) => (blocked ? 0.3 * from.distanceTo(to) : null);
+    run(cam, 1, false);
+    blocked = false;
+    run(cam, 1, false);
+    expect(horizontalDistance(cam)).toBeGreaterThan(3.5);
+  });
+});

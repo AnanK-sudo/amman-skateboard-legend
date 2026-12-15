@@ -33,6 +33,10 @@ export interface SkaterAnimState {
   /** Signed radians of spin this air */
   spinAngle: number;
   fakie: boolean;
+  /** Surface tilt under the board along the heading, radians, positive nose up */
+  slopePitch: number;
+  /** Surface tilt across the heading, radians, positive with the right side lower */
+  slopeRoll: number;
   bailReason: BailReason | null;
   bailProgress: number;
   mountProgress: number;
@@ -102,6 +106,8 @@ export class SkaterModel {
 
   constructor(scene: THREE.Scene) {
     this.group = new THREE.Group();
+    // Heading first, then the slope under the board: pitch about the rider's side axis, roll about the heading
+    this.group.rotation.order = 'YXZ';
     scene.add(this.group);
 
     this.pivot = new THREE.Group();
@@ -197,7 +203,8 @@ export class SkaterModel {
     this.frame = f;
 
     this.group.position.copy(state.feet);
-    this.group.rotation.y = state.yaw;
+    // Local +Z is forward, so a nose-up pitch is a negative turn about X; local -X is the right side
+    this.group.rotation.set(-state.slopePitch, state.yaw, state.slopeRoll);
     this.pivot.rotation.y = riding ? state.spinAngle + f.grindYaw * Math.PI * 2 * sign : 0;
     this.stanceRoot.rotation.y = f.stand * (STANCE_YAW[this.stance] + f.bodyYaw * sign);
     this.stanceRoot.position.y = BOARD.DECK_TOP * f.stand;
