@@ -2,6 +2,8 @@
 
 Browser-based 3D skateboarding game set in Amman. Repo `AnanK-sudo/amman-skateboard-legend` (was anan-skate until 2026-10-10).
 
+Worked on from two laptops. Read `TWO-LAPTOPS.md` first in every session: it has the current state, the start and finish steps, and the deploy checks.
+
 ## Stack
 Three.js (rendering), cannon-es (physics), Vite (bundler), TypeScript
 
@@ -28,7 +30,7 @@ tests/            unit and integration tests
 
 ## Deploy
 - GitHub Pages: every push to `main` runs `.github/workflows/pages.yml`, which builds with `GITHUB_PAGES=true` so the site lives under `/amman-skateboard-legend/`.
-- Vercel project `anan-skate` deploys only from the CLI, prebuilt from this Mac so the git-ignored people kit ships: `npx vercel build --prod && npx vercel deploy --prebuilt --prod --yes`, at base `/`. `.vercelignore` keeps `assets-src/` (licensed sources) out of any upload.
+- Vercel project `anan-skate` deploys only from the CLI, prebuilt from a laptop that has all the people models (check in `TWO-LAPTOPS.md`) so the git-ignored people kit ships: `npx vercel build --prod && npx vercel deploy --prebuilt --prod --yes`, at base `/`. `.vercelignore` keeps `assets-src/` (licensed sources) out of any upload.
 - GitHub Pages builds have no `public/assets/people/` (not in git) and compile the people requests out (`VITE_PEOPLE=off` via vite `define`).
 
 ## World assets (2026-12-06)
