@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { PushCycle, type PushPhase } from './anim/PushCycle';
-import { RIDER_PROBE, STEP_HEIGHT, groundHit, resolveWalls } from './physicsRays';
+import { RIDER_PROBE, STEP_HEIGHT, groundHit, resolveWalls, sampleContact } from './physicsRays';
+import { slopeAccel, PUSH_MAX_PITCH } from './slope';
 import { TRICKS } from './tricks/catalog';
 import { ManualBalance } from './tricks/ManualBalance';
 import type { LandingSnapshot } from './LandingJudge';
@@ -42,6 +43,10 @@ const FLIP_POP = 6;
 const SPIN_RATE = THREE.MathUtils.degToRad(540);
 const GRAB_IN = 0.12;
 const MANUAL_MIN_SPEED = 0.5;
+/** Steeper than this counts as a slope: light rolling friction, and running out of speed rolls you back */
+const SLOPE_MIN = THREE.MathUtils.degToRad(3);
+/** How fast the tilt eases back to level in the air, per second */
+const AIR_LEVEL_RATE = 3;
 
 export class Skater {
   readonly body: CANNON.Body;
@@ -64,6 +69,11 @@ export class Skater {
   private airborne = false;
   private landingShock = 0;
   private peakFeetY = 0;
+  /** Surface under the board along the heading and across it, radians (see Contact) */
+  private pitch = 0;
+  private roll = 0;
+  private _slopePitch = 0;
+  private _slopeRoll = 0;
 
   private charge = 0;
   private wasOllieHeld = false;
@@ -131,6 +141,10 @@ export class Skater {
   get manualBalance(): number | null { return this.manualId ? this.balance.value : null; }
   get manualTrick(): string | null { return this.manualId; }
   get grindType(): string | null { return this._grindType; }
+  /** Board tilt for the model: the surface pitch on the ground, easing level in the air (positive nose up) */
+  get slopePitch(): number { return this._slopePitch; }
+  /** Board tilt across the heading, positive with the right side lower */
+  get slopeRoll(): number { return this._slopeRoll; }
   get position(): THREE.Vector3 {
     const p = this.body.position;
     return this._positionVec.set(p.x, p.y, p.z);
@@ -209,6 +223,7 @@ export class Skater {
     this.verticalVel = 0;
     this.airborne = false;
     this.groundY = feet.y;
+    this.pitch = this.roll = this._slopePitch = this._slopeRoll = 0;
     this._fakie = false;
     this.clearHeld();
   }
@@ -243,10 +258,12 @@ export class Skater {
     this._turnInput = turnInput;
     this._braking = input.backward && !input.forward && !inManual;
     this._yaw += turnInput * this.turnSpeed * delta;
-    const forward = new CANNON.Vec3(Math.sin(this._yaw), 0, Math.cos(this._yaw));
 
     // ── Speed ──
-    const wantPush = input.forward && !input.backward && !this.airborne && !inManual;
+    const onSurface = !this.airborne && this._grindType === null;
+    const onSlope = onSurface && Math.abs(this.pitch) > SLOPE_MIN;
+    // Nobody can push up a transition
+    const wantPush = input.forward && !input.backward && !this.airborne && !inManual && !(onSurface && this.pitch > PUSH_MAX_PITCH);
     const thrusting = this.push.update(delta, this._speed, wantPush, this._speed >= this.maxSpeed * 0.98);
     this.isPushing = this.push.phase !== 'none';
     if (thrusting) {
@@ -255,13 +272,30 @@ export class Skater {
       this._speed = Math.max(this._speed - this.brakeForce * delta, 0);
     } else {
       // Rolling resistance is light between strokes and in manuals, stronger when coasting
-      this._speed *= (1 - (this.isPushing || input.forward || inManual ? 0.3 : 2) * delta);
-      if (this._speed < 0.01) this._speed = 0;
+      // On slopes it stays light too, so gravity decides how far up a face you get
+      this._speed *= (1 - (this.isPushing || input.forward || inManual || onSlope ? 0.3 : 2) * delta);
+      if (this._speed < 0.01 && !onSlope) this._speed = 0;
+    }
+    if (onSurface) this._speed += slopeAccel(this.pitch) * delta;
+    if (this._speed < 0) {
+      if (onSlope) {
+        // Out of speed on a slope: roll back down it, riding backward, which is fakie
+        this._yaw += Math.PI;
+        this._fakie = !this._fakie;
+        this._speed = -this._speed;
+        this.pitch = -this.pitch;
+        this.roll = -this.roll;
+      } else {
+        this._speed = 0;
+      }
     }
 
     // ── Walls ──
+    const forward = new CANNON.Vec3(Math.sin(this._yaw), 0, Math.cos(this._yaw));
+    // Speed runs along the surface; only its level part moves us across the map
+    const level = onSurface ? Math.cos(this.pitch) : 1;
     const feetY = this.body.position.y - HALF_HEIGHT;
-    const wantX = forward.x * this._speed * delta, wantZ = forward.z * this._speed * delta;
+    const wantX = forward.x * this._speed * level * delta, wantZ = forward.z * this._speed * level * delta;
     const [dx, dz] = resolveWalls(this.world, this.body.position.x, feetY, this.body.position.z, wantX, wantZ, RIDER_PROBE);
     // Keep only the speed that survived the wall: head-on stops, a glancing hit slides on
     const wanted = Math.hypot(wantX, wantZ);
@@ -275,12 +309,12 @@ export class Skater {
 
     // ── Ground ──
     const groundBefore = this.groundY;
-    const hit = groundHit(this.world, this.body.position.x, this.body.position.z, this.body.position.y + 2);
+    const hit = sampleContact(this.world, this.body.position.x, this.body.position.z, this._yaw, this.body.position.y + 2);
     this.groundY = hit?.y ?? 0;
     // A flat top more than a step above the feet is a ledge we clipped into, not ground to snap up onto.
     // If the ground under the old position is just as high we were already embedded (e.g. spawned
     // inside a platform), so let the snap lift us out instead of pinning us in place.
-    if (!this.airborne && hit && this.groundY - feetY > STEP_HEIGHT && hit.normalY > 0.95) {
+    if (!this.airborne && hit && this.groundY - feetY > STEP_HEIGHT && hit.ny > 0.95) {
       const back = groundHit(this.world, this.body.position.x - dx, this.body.position.z - dz, this.body.position.y + 2);
       const embedded = back !== null && back.y - feetY > STEP_HEIGHT;
       if (!embedded) {
@@ -291,6 +325,8 @@ export class Skater {
       }
     }
     const feetHeight = this.groundY + HALF_HEIGHT;
+    this.pitch = hit?.pitch ?? 0;
+    this.roll = hit?.roll ?? 0;
 
     // ── Ollie charge: hold Space to crouch, release to pop ──
     this._crouched = input.ollieHeld;
@@ -320,6 +356,16 @@ export class Skater {
       this.body.position.y = feetHeight;
     }
     this.landingShock = Math.max(0, this.landingShock - delta * 4);
+    if (this.airborne) {
+      const k = Math.min(1, AIR_LEVEL_RATE * delta);
+      this._slopePitch -= this._slopePitch * k;
+      this._slopeRoll -= this._slopeRoll * k;
+    } else if (this._grindType !== null) {
+      this._slopePitch = this._slopeRoll = 0;
+    } else {
+      this._slopePitch = this.pitch;
+      this._slopeRoll = this.roll;
+    }
 
     // ── Trick timers ──
     if (this.flipId) {

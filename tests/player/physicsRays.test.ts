@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { sampleContact, TRUCK_OFFSET } from '@/player/physicsRays';
 import { Ramp } from '@/world/objects/Ramp';
+import { QuarterPipe } from '@/world/objects/QuarterPipe';
 
 const toDeg = THREE.MathUtils.radToDeg;
 
@@ -82,5 +83,19 @@ describe('sampleContact', () => {
 
   it('returns null with nothing below', () => {
     expect(sampleContact(new CANNON.World(), 0, 0, 0, 3)).toBeNull();
+  });
+
+  it('follows a quarter pipe smoothly from the foot to near vertical, both trucks on', () => {
+    const w = flatWorld();
+    const qp = new QuarterPipe({ position: new THREE.Vector3(0, 0, 0), width: 4, height: 2.5 }, w);
+    let lastY = -1, lastPitch = -1;
+    for (let x = qp.footLocalX - 0.5; x < qp.topLocalX - 0.08; x += 0.02) {
+      const c = sampleContact(w, x, Z, Math.PI / 2, 5)!;
+      expect(c.frontOff || c.backOff).toBe(false);
+      expect(c.y).toBeGreaterThanOrEqual(lastY - 1e-4);
+      expect(c.pitch).toBeGreaterThanOrEqual(lastPitch - 0.02);
+      lastY = c.y; lastPitch = c.pitch;
+    }
+    expect(toDeg(lastPitch)).toBeGreaterThan(75);
   });
 });

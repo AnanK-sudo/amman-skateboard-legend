@@ -11,9 +11,13 @@ export interface WallProbe {
   heights: number[];
   /** Ray offsets across the width, as fractions of the radius */
   sides: number[];
+  /** Steep faces that still face upward (a quarter pipe near the top) are ridden, not walls */
+  ridesTransitions?: boolean;
 }
 
-export const RIDER_PROBE: WallProbe = { radius: 0.3, heights: [STEP_HEIGHT + 0.02, 0.9, 1.6], sides: [-1, -0.5, 0, 0.5, 1] };
+export const RIDER_PROBE: WallProbe = { radius: 0.3, heights: [STEP_HEIGHT + 0.02, 0.9, 1.6], sides: [-1, -0.5, 0, 0.5, 1], ridesTransitions: true };
+/** A face tilted back at least this much (its normal's up part) is a transition, not a vertical wall */
+const TRANSITION_NORMAL_Y = 0.05;
 export const WALKER_PROBE: WallProbe = { radius: 0.25, heights: [STEP_HEIGHT + 0.02, 0.9, 1.5], sides: [-1, 0, 1] };
 export const BOARD_PROBE: WallProbe = { radius: 0.42, heights: [0.06], sides: [-1, 0, 1] };
 
@@ -51,40 +55,39 @@ function groundNormalAt(world: CANNON.World, x: number, z: number, fromY: number
 /** Reads the surface under both trucks and across the deck; null when nothing is under the centre */
 export function sampleContact(world: CANNON.World, x: number, z: number, yaw: number, fromY: number): Contact | null {
   const centre = groundHit(world, x, z, fromY);
-  if (!centre) return null;
+  const cn = groundNormalAt(world, x, z, fromY);
+  if (!centre || !cn) return null;
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
   // Right of forward (fx, fz) is (-fz, fx), as in Walker
   const rx = -fz, rz = fx;
-  const at = (along: number, across: number) =>
-    groundHit(world, x + fx * along + rx * across, z + fz * along + rz * across, fromY);
-  const front = at(TRUCK_OFFSET, 0), back = at(-TRUCK_OFFSET, 0);
-  const right = at(0, SIDE_OFFSET), left = at(0, -SIDE_OFFSET);
+  // The slope at the centre, from its face normal
+  const normalPitch = Math.atan2(-(cn.x * fx + cn.z * fz), cn.y);
+  const normalRoll = Math.atan2(cn.x * rx + cn.z * rz, cn.y);
+  // Trucks sit a board-length along the surface, so on a steep face they are close together on the map
+  const along = TRUCK_OFFSET * Math.cos(normalPitch);
+  const across = SIDE_OFFSET * Math.cos(normalRoll);
+  const at = (a: number, c: number) => groundHit(world, x + fx * a + rx * c, z + fz * a + rz * c, fromY);
+  const front = at(along, 0), back = at(-along, 0);
+  const right = at(0, across), left = at(0, -across);
 
-  // Slope along the heading from the centre's own normal, for when a truck can't help
-  const cn = groundNormalAt(world, x, z, fromY);
-  const normalPitch = cn ? Math.atan2(-(cn.x * fx + cn.z * fz), cn.y) : 0;
-
-  // A truck is on the surface when its hit sits within a step of the line through the centre and the other end
-  const onSurface = (hit: { y: number } | null, other: { y: number } | null, sign: number): boolean => {
-    if (!hit) return false;
-    const expected = other && Math.abs(other.y - centre.y) <= STEP_HEIGHT
-      ? centre.y + (centre.y - other.y)
-      : centre.y + sign * Math.tan(normalPitch) * TRUCK_OFFSET;
-    return Math.abs(hit.y - expected) <= STEP_HEIGHT;
-  };
-  const frontOn = onSurface(front, back, 1);
-  const backOn = onSurface(back, front, -1);
+  // A truck is on when it sits within a step of the tangent through the centre; past a lip or an edge it is not
+  const rise = TRUCK_OFFSET * Math.sin(normalPitch);
+  const frontOn = front !== null && Math.abs(front.y - (centre.y + rise)) <= STEP_HEIGHT;
+  const backOn = back !== null && Math.abs(back.y - (centre.y - rise)) <= STEP_HEIGHT;
 
   let pitch: number;
-  if (frontOn && backOn) pitch = Math.atan2(front!.y - back!.y, 2 * TRUCK_OFFSET);
-  else if (frontOn) pitch = Math.atan2(front!.y - centre.y, TRUCK_OFFSET);
-  else if (backOn) pitch = Math.atan2(centre.y - back!.y, TRUCK_OFFSET);
+  if (frontOn && backOn) pitch = Math.atan2(front!.y - back!.y, 2 * along);
+  else if (frontOn) pitch = Math.atan2(front!.y - centre.y, along);
+  else if (backOn) pitch = Math.atan2(centre.y - back!.y, along);
   else pitch = normalPitch;
 
-  const sideOk = (h: { y: number } | null) => h !== null && Math.abs(h.y - centre.y) <= STEP_HEIGHT;
-  const roll = sideOk(left) && sideOk(right) ? Math.atan2(left!.y - right!.y, 2 * SIDE_OFFSET) : 0;
+  const tilt = SIDE_OFFSET * Math.sin(normalRoll);
+  const sideOn = (h: { y: number } | null, expected: number) => h !== null && Math.abs(h.y - expected) <= STEP_HEIGHT;
+  const roll = sideOn(left, centre.y + tilt) && sideOn(right, centre.y - tilt)
+    ? Math.atan2(left!.y - right!.y, 2 * across)
+    : normalRoll;
 
-  // Plane height under the centre: the chord between the trucks, but never below the surface itself
+  // Plane height under the centre: the chord between the trucks (above a concave curve), never below the surface
   const y = frontOn && backOn ? Math.max(centre.y, (front!.y + back!.y) / 2) : centre.y;
 
   // Normal = side tangent x heading tangent
@@ -131,6 +134,7 @@ export function findWall(
       world.raycastClosest(from, to, { ...RAY, skipBackfaces: false }, res);
       // Slopes (ramps, quarter pipes) are ridden, not blocked
       if (!res.hasHit || Math.abs(res.hitNormalWorld.y) > 0.5) continue;
+      if (probe.ridesTransitions && res.hitNormalWorld.y > TRANSITION_NORMAL_Y) continue;
       if (res.hitNormalWorld.x * nx + res.hitNormalWorld.z * nz >= 0) continue; // exit face of something we're already leaving
       if (isStepUp(world, res.hitPointWorld, res.hitNormalWorld)) continue;
       if (res.distance < nearest) {
