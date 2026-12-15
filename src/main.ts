@@ -528,6 +528,7 @@ engine = new Engine({
       turn: skater.turnInput, braking: skater.braking,
       grinding: riding && grindDetector.isGrinding, grindType: skater.grindType,
       crouch: skater.crouch, manualBalance: skater.manualBalance, spinAngle: skater.spinAngle, fakie: skater.fakie,
+      slopePitch: riding ? skater.slopePitch : 0, slopeRoll: riding ? skater.slopeRoll : 0,
       bailReason: riderMode.bailReason, bailProgress: riderMode.bailProgress, mountProgress: riderMode.mountProgress,
       walkSpeed: walker.speed, stridePhase: walker.stridePhase,
       board: { position: board.position, yaw: board.yaw, wheelsUp: board.wheelsUp, speed: Math.hypot(board.velocity.x, board.velocity.z) },

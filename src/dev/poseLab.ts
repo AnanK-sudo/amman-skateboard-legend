@@ -35,7 +35,7 @@ function stateFor(): SkaterAnimState {
   const st: SkaterAnimState = {
     mode: 'riding', feet: new THREE.Vector3(0, 0, 0), yaw: 0, speed: 0, maxSpeed: 15, isGrounded: true, shock: 0,
     trick: 'none', trickProgress: 0, pushState: { phase: 'none', phaseT: 0, contactTravel: 0, stride: 0.7 },
-    turn: 0, braking: false, grinding: false, grindType: null, crouch: 0, manualBalance: null, spinAngle: 0, fakie: false,
+    turn: 0, braking: false, grinding: false, grindType: null, crouch: 0, manualBalance: null, spinAngle: 0, fakie: false, slopePitch: 0, slopeRoll: 0,
     bailReason: null, bailProgress: 0, mountProgress: 0, walkSpeed: 0, stridePhase: 0,
     board: { position: new THREE.Vector3(0.6, 0, 0.4), yaw: 0.5, wheelsUp: q.get('up') === '1', speed: 0 },
   };

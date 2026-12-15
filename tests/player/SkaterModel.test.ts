@@ -19,7 +19,7 @@ const colorOf = (root: THREE.Object3D): number => {
 const state: SkaterAnimState = {
   mode: 'riding', feet: new THREE.Vector3(0, 0, 0), yaw: 0, speed: 5, maxSpeed: 15, isGrounded: false, shock: 0,
   trick: 'none', trickProgress: 0, pushState: { phase: 'none', phaseT: 0, contactTravel: 0, stride: 0.6 },
-  turn: 0, braking: false, grinding: false, grindType: null, crouch: 0, manualBalance: null, spinAngle: 0, fakie: false,
+  turn: 0, braking: false, grinding: false, grindType: null, crouch: 0, manualBalance: null, spinAngle: 0, fakie: false, slopePitch: 0, slopeRoll: 0,
   bailReason: null, bailProgress: 0, mountProgress: 0, walkSpeed: 0, stridePhase: 0,
   board: { position: new THREE.Vector3(2, 0, 3), yaw: 1, wheelsUp: false, speed: 0 },
 };
@@ -144,5 +144,38 @@ describe('SkaterModel riders', () => {
     expect(() => model.setCharacter(new THREE.Group(), false)).toThrow(/bone/);
     expect(model.group.getObjectById(a.id)).toBe(a);
     model.update(1 / 60, { ...state, isGrounded: true });
+  });
+});
+
+describe('SkaterModel on slopes', () => {
+  /** World height of a point a metre ahead (+1) or behind (-1) the rider, or to its right (side) */
+  const heightAt = (m: SkaterModel, along: number, right = 0) => {
+    m.group.updateMatrixWorld(true);
+    // Forward is local +Z; right of forward (0, 1) is (-1, 0) in x, z, as in Walker
+    return m.group.localToWorld(new THREE.Vector3(-right, 0, along)).y;
+  };
+
+  it('tilts the rider with the slope: nose higher than the tail when climbing', () => {
+    const m = make();
+    m.update(1 / 60, { ...state, isGrounded: true, slopePitch: THREE.MathUtils.degToRad(30), slopeRoll: 0 });
+    expect(heightAt(m, 1) - heightAt(m, -1)).toBeCloseTo(2 * Math.sin(THREE.MathUtils.degToRad(30)), 2);
+  });
+
+  it('keeps the tilt along the travel direction whatever the heading', () => {
+    const m = make();
+    m.update(1 / 60, { ...state, isGrounded: true, yaw: 2.1, slopePitch: 0.4, slopeRoll: 0 });
+    expect(heightAt(m, 1) - heightAt(m, -1)).toBeCloseTo(2 * Math.sin(0.4), 2);
+  });
+
+  it('rolls the rider across a face: right side lower for a positive roll', () => {
+    const m = make();
+    m.update(1 / 60, { ...state, isGrounded: true, slopePitch: 0, slopeRoll: 0.3 });
+    expect(heightAt(m, 0, 1) - heightAt(m, 0, -1)).toBeCloseTo(-2 * Math.sin(0.3), 2);
+  });
+
+  it('stays level on flat ground', () => {
+    const m = make();
+    m.update(1 / 60, { ...state, isGrounded: true, slopePitch: 0, slopeRoll: 0 });
+    expect(Math.abs(heightAt(m, 1) - heightAt(m, -1))).toBeLessThan(1e-6);
   });
 });

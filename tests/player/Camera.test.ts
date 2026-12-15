@@ -78,3 +78,15 @@ describe('FollowCamera input and modes', () => {
     expect(horizontalDistance(cam)).toBeCloseTo(3.5 * Math.cos(0.2), 1);
   });
 });
+
+describe('FollowCamera when the rider reverses', () => {
+  it('swings back behind the rider within 0.6 s when the heading flips (rolling back down a ramp)', () => {
+    const cam = new FollowCamera(1.5);
+    for (let t = 0; t < 3; t += 1 / 60) cam.update(1 / 60, target, 4, 15, 0);
+    for (let t = 0; t < 0.6; t += 1 / 60) cam.update(1 / 60, target, 3, 15, Math.PI);
+    // Heading PI travels toward -Z, so behind is +Z
+    const off = new THREE.Vector2(cam.camera.position.x - target.x, cam.camera.position.z - target.z);
+    const angleFromBehind = Math.abs(Math.atan2(off.x, off.y));
+    expect(THREE.MathUtils.radToDeg(angleFromBehind)).toBeLessThan(20);
+  });
+});
