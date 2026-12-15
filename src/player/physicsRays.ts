@@ -101,6 +101,13 @@ export function sampleContact(world: CANNON.World, x: number, z: number, yaw: nu
   return { y, pitch, roll, nx, ny, nz, frontOff: !frontOn, backOff: !backOn };
 }
 
+/** Distance from one point to the first solid surface on the way to another, or null when the way is clear */
+export function firstHit(world: CANNON.World, from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }): number | null {
+  const res = new CANNON.RaycastResult();
+  world.raycastClosest(new CANNON.Vec3(from.x, from.y, from.z), new CANNON.Vec3(to.x, to.y, to.z), { ...RAY, skipBackfaces: true }, res);
+  return res.hasHit ? res.distance : null;
+}
+
 export function groundBelow(world: CANNON.World, x: number, z: number, fromY: number): number | null {
   return groundHit(world, x, z, fromY)?.y ?? null;
 }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { sampleContact, TRUCK_OFFSET } from '@/player/physicsRays';
+import { sampleContact, TRUCK_OFFSET, firstHit } from '@/player/physicsRays';
 import { Ramp } from '@/world/objects/Ramp';
 import { QuarterPipe } from '@/world/objects/QuarterPipe';
 
@@ -97,5 +97,13 @@ describe('sampleContact', () => {
       lastY = c.y; lastPitch = c.pitch;
     }
     expect(toDeg(lastPitch)).toBeGreaterThan(75);
+  });
+});
+
+describe('firstHit', () => {
+  it('measures the distance to the first solid surface on the way, or null when clear', () => {
+    const w = boxWorld();
+    expect(firstHit(w, { x: -3, y: 0.25, z: 0 }, { x: 3, y: 0.25, z: 0 })).toBeCloseTo(2);
+    expect(firstHit(w, { x: -3, y: 2, z: 0 }, { x: 3, y: 2, z: 0 })).toBeNull();
   });
 });

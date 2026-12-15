@@ -15,6 +15,10 @@ const LOOK_SENSITIVITY = 0.004;
 // Free-look offsets fade at this rate once the button is released (about 1.2 s to settle)
 const LOOK_RETURN = 1 / 0.4;
 
+/** How far in front of a blocking surface the camera stops, and how close to the rider it may come */
+const OCCLUDED_GAP = 0.25;
+const OCCLUDED_MIN = 0.8;
+
 export class FollowCamera {
   readonly camera: THREE.PerspectiveCamera;
   // Target is the body centre (0.9 m above the feet); look at hip height so the whole body is framed
@@ -22,6 +26,11 @@ export class FollowCamera {
   private lookSmooth = 8;
 
   private cameraYaw = 0;
+  /**
+   * Distance from 'from' to the first solid thing on the way to 'to', or null when clear.
+   * Set by the game, so the camera never ends up inside a ramp or a wall behind the rider.
+   */
+  occluder: ((from: THREE.Vector3, to: THREE.Vector3) => number | null) | null = null;
   private yawVelocity = 0;
   private lookYaw = 0;
   private lookPitch = 0;
@@ -95,6 +104,12 @@ export class FollowCamera {
       target.y + Math.sin(pitch) * this.distance,
       target.z + Math.cos(yaw) * Math.cos(pitch) * this.distance,
     );
+    const blocked = this.occluder?.(target, this.camera.position) ?? null;
+    if (blocked !== null) {
+      // Just in front of whatever is in the way, but never into the rider
+      const keep = Math.max(OCCLUDED_MIN, blocked - OCCLUDED_GAP) / this.distance;
+      this.camera.position.sub(target).multiplyScalar(Math.min(1, keep)).add(target);
+    }
 
     const lookAt = target.clone().add(this.lookOffset);
     this.currentLookTarget.lerp(lookAt, 1 - Math.exp(-this.lookSmooth * delta));

@@ -12,6 +12,7 @@ import { judgeLanding, judgeWallHit, type BailReason } from '@/player/LandingJud
 import { newlyUnlocked } from '@/progression/DeckUnlocks';
 import { DECKS, deckById } from '@/world/decks';
 import { FollowCamera } from '@/player/Camera';
+import { firstHit } from '@/player/physicsRays';
 import { TrickSystem } from '@/player/TrickSystem';
 import type { Region } from '@/world/OpenWorld';
 import { buildOpenWorld, WORLD_LIMITS } from '@/world/worldLayout';
@@ -168,6 +169,8 @@ function emitDust(x: number, y: number, z: number) {
 
 // --- Camera ---
 const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
+// Rolling back down a quarter pipe swings the camera behind the rider, which is into the ramp: stop in front of it
+followCam.occluder = (from, to) => firstHit(physics.world, from, to);
 
 // --- Post-processing (pmndrs/postprocessing) ---
 // HalfFloatType buffers required for HDR bloom to work correctly.

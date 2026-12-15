@@ -90,3 +90,27 @@ describe('FollowCamera when the rider reverses', () => {
     expect(THREE.MathUtils.radToDeg(angleFromBehind)).toBeLessThan(20);
   });
 });
+
+describe('FollowCamera against walls and ramps', () => {
+  it('pulls in to stay in front of anything solid between it and the rider', () => {
+    const cam = new FollowCamera(1.5);
+    // A wall 1.5 m behind the rider (travel +Z at yaw 0, so behind is -Z)
+    cam.occluder = (from, to) => {
+      if (to.z > -1.5) return null;
+      return (from.z + 1.5) / (from.z - to.z) * from.distanceTo(to);
+    };
+    run(cam, 3, false);
+    expect(cam.camera.position.z).toBeGreaterThan(-1.5);
+    expect(cam.camera.position.distanceTo(target)).toBeGreaterThan(0.5);
+  });
+
+  it('goes back out to its chase distance once the way is clear', () => {
+    const cam = new FollowCamera(1.5);
+    let blocked = true;
+    cam.occluder = (from, to) => (blocked ? 0.3 * from.distanceTo(to) : null);
+    run(cam, 1, false);
+    blocked = false;
+    run(cam, 1, false);
+    expect(horizontalDistance(cam)).toBeGreaterThan(3.5);
+  });
+});
