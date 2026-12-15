@@ -8,7 +8,7 @@ describe('slope maths', () => {
   it('uses the game gravity and the spec thresholds', () => {
     expect(SLOPE_GRAVITY).toBeCloseTo(9.82 * 2);
     expect(PUSH_MAX_PITCH).toBeCloseTo(deg(15));
-    expect(VERT_PITCH).toBeCloseTo(deg(80));
+    expect(VERT_PITCH).toBeCloseTo(deg(70));
     expect(LAUNCH_BEND).toBeCloseTo(deg(45));
   });
 

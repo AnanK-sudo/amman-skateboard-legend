@@ -4,8 +4,11 @@ import * as THREE from 'three';
 export const SLOPE_GRAVITY = 9.82 * 2;
 /** No pushing on slopes steeper than this: real skaters can't push up a transition either */
 export const PUSH_MAX_PITCH = THREE.MathUtils.degToRad(15);
-/** Leaving a face steeper than this is vert air: straight up, so the rider comes back down onto it */
-export const VERT_PITCH = THREE.MathUtils.degToRad(80);
+/**
+ * Leaving a face steeper than this is vert air: straight up, so the rider comes back down onto it.
+ * Below the 85 degree tip of a quarter pipe because the board, spanning both trucks, reads the face a little flatter there.
+ */
+export const VERT_PITCH = THREE.MathUtils.degToRad(70);
 /** A surface bending over the top by more than this in one go throws the rider into the air */
 export const LAUNCH_BEND = THREE.MathUtils.degToRad(45);
 

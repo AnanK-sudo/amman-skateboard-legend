@@ -6,7 +6,10 @@ export interface LandingSnapshot {
   grabHeld: boolean;
   /** Degrees between the body and the nearest half turn */
   spinResidualDeg: number;
-  /** Metres from the highest point of the air to the ground landed on */
+  /**
+   * How hard the landing hits, as the drop height that would hit as hard: the speed into the surface.
+   * On flat ground it is the height fallen; coming down along a transition it is much less.
+   */
   dropHeight: number;
   /** Space held at touchdown */
   crouched: boolean;

@@ -6,6 +6,8 @@ import { Ramp } from '@/world/objects/Ramp';
 import { QuarterPipe } from '@/world/objects/QuarterPipe';
 import { SkatePark } from '@/world/zones/SkatePark';
 import { groundBelow, sampleContact } from '@/player/physicsRays';
+import { LaunchRamp } from '@/world/objects/LaunchRamp';
+import { judgeLanding } from '@/player/LandingJudge';
 
 function makeWorld(): CANNON.World {
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
@@ -497,5 +499,131 @@ describe('Skater on the park banks', () => {
     for (let i = 0; i < 50; i++) { step(world, s, { forward: true }); peak = Math.max(peak, feetY(s)); }
     expect(peak).toBeGreaterThan(0.6);
     expect(peak).toBeLessThan(0.75);
+  });
+});
+
+/** Ground plus a launch ramp whose foot is at z = -6, climbing toward -Z */
+function launchWorld(): { world: CANNON.World; lipZ: number } {
+  const world = makeWorld();
+  for (const b of world.bodies) b.aabbNeedsUpdate = true;
+  const probe = new LaunchRamp({ position: new THREE.Vector3(), width: 3, height: 1.2 }, new CANNON.World());
+  const centreZ = -6 + probe.footLocalX;
+  const lr = new LaunchRamp({ position: new THREE.Vector3(0, 0, centreZ), width: 3, height: 1.2, rotation: Math.PI / 2 }, world);
+  return { world, lipZ: centreZ - lr.topLocalX };
+}
+
+/** Rides until the first touchdown, returning the landing and the peak feet height */
+function untilLanding(world: CANNON.World, s: Skater, maxFrames: number, inputAt: (i: number) => Partial<SkaterInput> = () => ({}), dt = 1 / 60) {
+  let peak = feetY(s), wasAir = false;
+  for (let i = 0; i < maxFrames; i++) {
+    step(world, s, inputAt(i), dt);
+    peak = Math.max(peak, feetY(s));
+    if (s.isAirborne) wasAir = true;
+    const landing = s.consumeLanding();
+    if (wasAir && landing) return { landing, peak, z: s.body.position.z, feet: feetY(s) };
+  }
+  return { landing: null, peak, z: s.body.position.z, feet: feetY(s) };
+}
+
+describe('Skater ramp air', () => {
+  it('launches off a 1.2 m launch ramp above the lip and lands on the flat beyond it', () => {
+    const { world, lipZ } = launchWorld();
+    const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+    setSpeed(s, 15);
+    const r = untilLanding(world, s, 240);
+    expect(r.landing).not.toBeNull();
+    expect(r.peak).toBeGreaterThan(1.2 + 0.4);
+    expect(r.z).toBeLessThan(lipZ - 3);
+    expect(r.feet).toBeLessThan(0.05);
+  });
+
+  it('does not launch off a 0.3 m curb at full speed', () => {
+    const world = makeWorld();
+    addBox(world, 0, -4, 2, 0.3, 1);
+    const s = new Skater(world, { x: 0, y: 0.9, z: -1 });
+    setSpeed(s, 15);
+    let maxUp = 0;
+    for (let i = 0; i < 40; i++) { step(world, s); maxUp = Math.max(maxUp, (s as unknown as { verticalVel: number }).verticalVel); }
+    expect(s.body.position.z).toBeLessThan(-6);
+    expect(maxUp).toBeLessThan(0.1);
+  });
+
+  it('goes straight up from a quarter pipe at full speed and lands back on the face, clean', () => {
+    const { world } = qpWorld();
+    const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+    setSpeed(s, 15);
+    const r = untilLanding(world, s, 300);
+    expect(r.landing).not.toBeNull();
+    expect(r.peak).toBeGreaterThan(2.5 + 0.5);
+    expect(r.feet).toBeGreaterThan(0.3);
+    expect(r.feet).toBeLessThan(2.5);
+    expect(judgeLanding(r.landing!.snapshot).clean).toBe(true);
+  });
+
+  it('comes back down a quarter pipe fakie with no spin, and forward with a 180', () => {
+    for (const [spinFrames, fakie] of [[0, true], [20, false]] as const) {
+      const { world } = qpWorld();
+      const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+      setSpeed(s, 15);
+      let airFrames = 0;
+      const r = untilLanding(world, s, 300, () => ({ spinLeft: s.isAirborne && airFrames++ < spinFrames }));
+      expect(r.landing!.halfTurns).toBe(spinFrames ? 1 : 0);
+      s.landClean(r.landing!.halfTurns);
+      expect(s.fakie).toBe(fakie);
+      expect(Math.cos(s.yaw)).toBeGreaterThan(0.9); // travelling down the face, toward +Z
+    }
+  });
+
+  it('still bails dropping 3 m flat onto the ground', () => {
+    const world = makeWorld();
+    const s = new Skater(world, { x: 0, y: 3.9, z: 0 });
+    s.update(1 / 120, baseInput);
+    const r = untilLanding(world, s, 120);
+    expect(r.landing!.snapshot.dropHeight).toBeCloseTo(3, 0);
+    expect(judgeLanding(r.landing!.snapshot)).toEqual({ clean: false, reason: 'drop' });
+  });
+
+  it('ollies partway up a quarter pipe: real airtime, and well above where the slope alone goes', () => {
+    const run = (ollie: boolean) => {
+      const { world } = qpWorld();
+      const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+      setSpeed(s, 9);
+      let peak = 0, airtime = 0;
+      for (let i = 0; i < 200; i++) {
+        step(world, s, { ollieHeld: ollie && feetY(s) < 0.6 && !s.isAirborne && !s.fakie });
+        peak = Math.max(peak, feetY(s));
+        if (s.isAirborne) airtime += 1 / 60;
+      }
+      return { peak, airtime };
+    };
+    const without = run(false), withOllie = run(true);
+    expect(without.peak).toBeLessThan(2.5);
+    expect(withOllie.airtime).toBeGreaterThan(0.6);
+    expect(withOllie.peak).toBeGreaterThan(without.peak + 0.5);
+  });
+
+  it('leaves a grinding rider level and its speed to the grind on a slope', () => {
+    const { world, footZ } = qpWorld();
+    const s = new Skater(world);
+    const z = footZ - 1.2;
+    s.reset({ x: TRACK_X, y: groundBelow(world, TRACK_X, z, 5)!, z }, Math.PI);
+    step(world, s);
+    s.setGrinding('50-50');
+    setSpeed(s, 5);
+    step(world, s, { forward: true });
+    expect(s.slopePitch).toBe(0);
+    expect(s.speed).toBeGreaterThan(4.9);
+  });
+
+  it('does not tunnel into a quarter pipe at 10 frames per second', () => {
+    const { world } = qpWorld();
+    const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+    setSpeed(s, 15);
+    for (let i = 0; i < 30; i++) {
+      step(world, s, {}, 0.1);
+      const p = s.body.position;
+      const surface = groundBelow(world, p.x, p.z, 10)!;
+      expect(feetY(s)).toBeGreaterThan(surface - 0.03);
+    }
   });
 });
