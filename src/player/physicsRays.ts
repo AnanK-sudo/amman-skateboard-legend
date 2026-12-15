@@ -23,6 +23,81 @@ export function groundHit(world: CANNON.World, x: number, z: number, fromY: numb
   return res.hasHit ? { y: res.hitPointWorld.y, normalY: res.hitNormalWorld.y } : null;
 }
 
+/** Metres from the board centre to each truck */
+export const TRUCK_OFFSET = 0.4;
+const SIDE_OFFSET = 0.12;
+
+/** The surface under the board: a plane through the trucks */
+export interface Contact {
+  /** Plane height under the board centre */
+  y: number;
+  /** Radians, positive when the nose is higher than the tail */
+  pitch: number;
+  /** Radians, positive when the rider's right side (relative to heading) is lower */
+  roll: number;
+  /** Unit normal of the plane */
+  nx: number; ny: number; nz: number;
+  /** That truck has no surface within a step of the line through the rest of the board */
+  frontOff: boolean;
+  backOff: boolean;
+}
+
+function groundNormalAt(world: CANNON.World, x: number, z: number, fromY: number): CANNON.Vec3 | null {
+  const res = new CANNON.RaycastResult();
+  world.raycastClosest(new CANNON.Vec3(x, fromY, z), new CANNON.Vec3(x, -10, z), { ...RAY, skipBackfaces: true }, res);
+  return res.hasHit ? res.hitNormalWorld.clone() : null;
+}
+
+/** Reads the surface under both trucks and across the deck; null when nothing is under the centre */
+export function sampleContact(world: CANNON.World, x: number, z: number, yaw: number, fromY: number): Contact | null {
+  const centre = groundHit(world, x, z, fromY);
+  if (!centre) return null;
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  // Right of forward (fx, fz) is (-fz, fx), as in Walker
+  const rx = -fz, rz = fx;
+  const at = (along: number, across: number) =>
+    groundHit(world, x + fx * along + rx * across, z + fz * along + rz * across, fromY);
+  const front = at(TRUCK_OFFSET, 0), back = at(-TRUCK_OFFSET, 0);
+  const right = at(0, SIDE_OFFSET), left = at(0, -SIDE_OFFSET);
+
+  // Slope along the heading from the centre's own normal, for when a truck can't help
+  const cn = groundNormalAt(world, x, z, fromY);
+  const normalPitch = cn ? Math.atan2(-(cn.x * fx + cn.z * fz), cn.y) : 0;
+
+  // A truck is on the surface when its hit sits within a step of the line through the centre and the other end
+  const onSurface = (hit: { y: number } | null, other: { y: number } | null, sign: number): boolean => {
+    if (!hit) return false;
+    const expected = other && Math.abs(other.y - centre.y) <= STEP_HEIGHT
+      ? centre.y + (centre.y - other.y)
+      : centre.y + sign * Math.tan(normalPitch) * TRUCK_OFFSET;
+    return Math.abs(hit.y - expected) <= STEP_HEIGHT;
+  };
+  const frontOn = onSurface(front, back, 1);
+  const backOn = onSurface(back, front, -1);
+
+  let pitch: number;
+  if (frontOn && backOn) pitch = Math.atan2(front!.y - back!.y, 2 * TRUCK_OFFSET);
+  else if (frontOn) pitch = Math.atan2(front!.y - centre.y, TRUCK_OFFSET);
+  else if (backOn) pitch = Math.atan2(centre.y - back!.y, TRUCK_OFFSET);
+  else pitch = normalPitch;
+
+  const sideOk = (h: { y: number } | null) => h !== null && Math.abs(h.y - centre.y) <= STEP_HEIGHT;
+  const roll = sideOk(left) && sideOk(right) ? Math.atan2(left!.y - right!.y, 2 * SIDE_OFFSET) : 0;
+
+  // Plane height under the centre: the chord between the trucks, but never below the surface itself
+  const y = frontOn && backOn ? Math.max(centre.y, (front!.y + back!.y) / 2) : centre.y;
+
+  // Normal = side tangent x heading tangent
+  const cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
+  const tx = fx * cp, ty = sp, tz = fz * cp;
+  const sx = rx * cr, sy = -sr, sz = rz * cr;
+  let nx = sy * tz - sz * ty, ny = sz * tx - sx * tz, nz = sx * ty - sy * tx;
+  const len = Math.hypot(nx, ny, nz) || 1;
+  nx /= len; ny /= len; nz /= len;
+
+  return { y, pitch, roll, nx, ny, nz, frontOff: !frontOn, backOff: !backOn };
+}
+
 export function groundBelow(world: CANNON.World, x: number, z: number, fromY: number): number | null {
   return groundHit(world, x, z, fromY)?.y ?? null;
 }
