@@ -30,6 +30,11 @@ export function groundHit(world: CANNON.World, x: number, z: number, fromY: numb
 /** Metres from the board centre to each truck */
 export const TRUCK_OFFSET = 0.4;
 const SIDE_OFFSET = 0.12;
+/**
+ * How far a truck or side ray may sit off the tangent at the centre and still be on the same surface.
+ * A quarter pipe's curve sags about 0.03 m under a truck; a curb or sidewalk edge (0.12 m and up) is a step, not a slope.
+ */
+const SURFACE_TOL = 0.08;
 
 /** The surface under the board: a plane through the trucks */
 export interface Contact {
@@ -70,10 +75,12 @@ export function sampleContact(world: CANNON.World, x: number, z: number, yaw: nu
   const front = at(along, 0), back = at(-along, 0);
   const right = at(0, across), left = at(0, -across);
 
-  // A truck is on when it sits within a step of the tangent through the centre; past a lip or an edge it is not
+  // A truck is on when it sits on the tangent through the centre; past a lip, over an edge or a curb it is not
   const rise = TRUCK_OFFSET * Math.sin(normalPitch);
-  const frontOn = front !== null && Math.abs(front.y - (centre.y + rise)) <= STEP_HEIGHT;
-  const backOn = back !== null && Math.abs(back.y - (centre.y - rise)) <= STEP_HEIGHT;
+  // Measured square to the surface: a small sag reads much taller in a vertical ray on a steep face
+  const alongTol = SURFACE_TOL / Math.cos(normalPitch);
+  const frontOn = front !== null && Math.abs(front.y - (centre.y + rise)) <= alongTol;
+  const backOn = back !== null && Math.abs(back.y - (centre.y - rise)) <= alongTol;
 
   let pitch: number;
   if (frontOn && backOn) pitch = Math.atan2(front!.y - back!.y, 2 * along);
@@ -82,7 +89,7 @@ export function sampleContact(world: CANNON.World, x: number, z: number, yaw: nu
   else pitch = normalPitch;
 
   const tilt = SIDE_OFFSET * Math.sin(normalRoll);
-  const sideOn = (h: { y: number } | null, expected: number) => h !== null && Math.abs(h.y - expected) <= STEP_HEIGHT;
+  const sideOn = (h: { y: number } | null, expected: number) => h !== null && Math.abs(h.y - expected) <= SURFACE_TOL / Math.cos(normalRoll);
   const roll = sideOn(left, centre.y + tilt) && sideOn(right, centre.y - tilt)
     ? Math.atan2(left!.y - right!.y, 2 * across)
     : normalRoll;

@@ -627,3 +627,62 @@ describe('Skater ramp air', () => {
     }
   });
 });
+
+// From the final review: curbs and edges are steps, not slopes
+describe('Skater at curbs and edges (flat riding unchanged)', () => {
+  // 0.25 m sidewalk spanning x -2..2, z -3..-5; its face is at z = -3, ahead of a rider heading -Z
+  const curbWorld = () => { const w = makeWorld(); addBox(w, 0, -4, 2, 0.25, 1); return w; };
+
+  it('stays put at rest beside a curb', () => {
+    const world = curbWorld();
+    const s = new Skater(world, { x: 0, y: 0.9, z: -2.8 });
+    for (let i = 0; i < 60; i++) step(world, s);
+    expect(s.fakie).toBe(false);
+    expect(s.slopePitch).toBe(0);
+    expect(Math.abs(s.body.position.z + 2.8)).toBeLessThan(0.05);
+  });
+
+  it('pushes from rest up onto a curb', () => {
+    const world = curbWorld();
+    const s = new Skater(world, { x: 0, y: 0.9, z: -2.75 });
+    for (let i = 0; i < 120; i++) step(world, s, { forward: true });
+    expect(s.fakie).toBe(false);
+    expect(s.body.position.z).toBeLessThan(-3.5);
+  });
+
+  it('coasts at 2 m/s up onto a curb instead of bouncing back', () => {
+    const world = curbWorld();
+    const s = new Skater(world, { x: 0, y: 0.9, z: -2.5 });
+    setSpeed(s, 2);
+    for (let i = 0; i < 60; i++) step(world, s);
+    expect(s.fakie).toBe(false);
+    expect(feetY(s)).toBeCloseTo(0.25, 2);
+  });
+
+  it('rides along a sidewalk edge without leaning', () => {
+    const world = curbWorld();
+    const s = new Skater(world, { x: 1.92, y: 0.25 + 0.9, z: -3.2 });
+    setSpeed(s, 3);
+    for (let i = 0; i < 20; i++) { step(world, s); expect(Math.abs(s.slopeRoll)).toBeLessThan(0.05); }
+  });
+});
+
+describe('Skater ollie at a lip', () => {
+  it('pops when Space is released on the very frame the rider leaves a launch ramp', () => {
+    const takeoffFrame = (() => {
+      const { world } = launchWorld();
+      const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+      setSpeed(s, 12);
+      for (let i = 0; i < 120; i++) { step(world, s, { forward: true }); if (s.isAirborne) return i; }
+      return -1;
+    })();
+    expect(takeoffFrame).toBeGreaterThan(0);
+    for (const k of [takeoffFrame - 1, takeoffFrame]) {
+      const { world } = launchWorld();
+      const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
+      setSpeed(s, 12);
+      const r = untilLanding(world, s, 240, (i) => ({ forward: true, ollieHeld: i < k }));
+      expect(r.landing!.ollied).toBe(true);
+    }
+  });
+});

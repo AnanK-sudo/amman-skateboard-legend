@@ -341,6 +341,18 @@ export class Skater {
     this.pitch = hit?.pitch ?? 0;
     this.roll = hit?.roll ?? 0;
 
+    // ── Ollie charge: hold Space to crouch, release to pop ──
+    // Before the takeoff check, so a pop released on the frame the rider reaches a lip still counts
+    this._crouched = input.ollieHeld;
+    if (input.ollieHeld && !this.airborne) this.charge += delta;
+    const released = this.wasOllieHeld && !input.ollieHeld;
+    this.wasOllieHeld = input.ollieHeld;
+    if (released && !this.airborne && this.charge > 0) {
+      this.manualId = null;
+      this.pop(OLLIE_MIN + (OLLIE_MAX - OLLIE_MIN) * Math.min(this.charge / OLLIE_CHARGE, 1), true);
+    }
+    if (!input.ollieHeld) this.charge = 0;
+
     // ── Takeoff: only where the ground drops away (a lip, a ledge) or bends over hard (a coping) ──
     if (!this.airborne && this._grindType === null) {
       const along = Math.hypot(dx, dz);
@@ -359,17 +371,6 @@ export class Skater {
         this.body.position.y = surfaceAhead + HALF_HEIGHT;
       }
     }
-
-    // ── Ollie charge: hold Space to crouch, release to pop ──
-    this._crouched = input.ollieHeld;
-    if (input.ollieHeld && !this.airborne) this.charge += delta;
-    const released = this.wasOllieHeld && !input.ollieHeld;
-    this.wasOllieHeld = input.ollieHeld;
-    if (released && !this.airborne && this.charge > 0) {
-      this.manualId = null;
-      this.pop(OLLIE_MIN + (OLLIE_MAX - OLLIE_MIN) * Math.min(this.charge / OLLIE_CHARGE, 1), true);
-    }
-    if (!input.ollieHeld) this.charge = 0;
 
     // ── Vertical ──
     if (this.airborne) {
