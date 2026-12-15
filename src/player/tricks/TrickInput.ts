@@ -7,7 +7,10 @@ export interface Keys {
 }
 
 export interface TrickPresses {
+  /** J just pressed: an instant flip, used in the air */
   flip: string | null;
+  /** J held: the flip a release would throw (on the ground J charges the pop) */
+  flipHeld: string | null;
   grab: string | null;
   grabReleased: boolean;
   /** Grind type for the direction held right now, while F is held; read at lock-on */
@@ -38,6 +41,7 @@ export function readTricks(k: Keys): TrickPresses {
   const shift = k.justPressed('ShiftLeft') || k.justPressed('ShiftRight');
   return {
     flip: k.justPressed('KeyJ') ? pick('flip', dir) : null,
+    flipHeld: k.isDown('KeyJ') ? pick('flip', dir) : null,
     grab: k.justPressed('KeyL') ? pick('grab', dir) : null,
     grabReleased: k.justReleased('KeyL'),
     grind: k.isDown('KeyF') ? pick('grind', dir) : null,

@@ -30,6 +30,13 @@ describe('TrickInput', () => {
     });
   }
 
+  it('reports the flip a held J would throw, from the direction held now', () => {
+    expect(readTricks(keys(['KeyJ'])).flipHeld).toBe('kickflip');
+    expect(readTricks(keys(['KeyJ', 'KeyW'])).flipHeld).toBe('impossible');
+    expect(readTricks(keys(['KeyJ', 'KeyW'])).flip).toBeNull();
+    expect(readTricks(keys(['KeyW'])).flipHeld).toBeNull();
+  });
+
   it('picks the grind type from the direction held with F', () => {
     expect(readTricks(keys(['KeyF'])).grind).toBe('fifty_fifty');
     expect(readTricks(keys(['KeyF', 'KeyA'])).grind).toBe('boardslide');
