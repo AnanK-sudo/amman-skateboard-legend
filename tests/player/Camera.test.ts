@@ -161,3 +161,31 @@ describe('FollowCamera against walls and ramps', () => {
     expect(horizontalDistance(cam)).toBeGreaterThan(3.5);
   });
 });
+
+describe('FollowCamera never cuts', () => {
+  const dist = (cam: FollowCamera) => cam.camera.position.distanceTo(target);
+
+  it('moves through behind, not across in one frame, when the chest side changes mid-trick (a landed 180)', () => {
+    const cam = new FollowCamera(1.5);
+    run(cam, 2, 1, 1);
+    let prev = angleFromBehind(cam), worst = 0;
+    for (let t = 0; t < 0.6; t += 1 / 60) {
+      cam.update(1 / 60, target, 0, 15, 0, 1, -1);
+      const a = angleFromBehind(cam);
+      worst = Math.max(worst, Math.abs(a - prev));
+      prev = a;
+    }
+    expect(worst).toBeLessThan(4);
+    expect(angleFromBehind(cam)).toBeLessThan(-35);
+  });
+
+  it('holds where it is on a bail from full framing: no jump in angle or distance', () => {
+    const cam = new FollowCamera(1.5);
+    run(cam, 2, 1, 1);
+    const a = angleFromBehind(cam), d = dist(cam), y = cam.camera.position.y;
+    cam.update(1 / 60, target, 0, 15, 0, 0, 1, 'bail');
+    expect(Math.abs(angleFromBehind(cam) - a)).toBeLessThan(1);
+    expect(Math.abs(dist(cam) - d)).toBeLessThan(0.05);
+    expect(Math.abs(cam.camera.position.y - y)).toBeLessThan(0.05);
+  });
+});

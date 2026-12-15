@@ -37,6 +37,11 @@ describe('TrickInput', () => {
     expect(readTricks(keys(['KeyW'])).flipHeld).toBeNull();
   });
 
+  it('counts a J tap shorter than a frame as held for that frame, so it still charges a minimal flip', () => {
+    const tap = { isDown: () => false, justPressed: (c: string) => c === 'KeyJ', justReleased: (c: string) => c === 'KeyJ' };
+    expect(readTricks(tap).flipHeld).toBe('kickflip');
+  });
+
   it('picks the grind type from the direction held with F', () => {
     expect(readTricks(keys(['KeyF'])).grind).toBe('fifty_fifty');
     expect(readTricks(keys(['KeyF', 'KeyA'])).grind).toBe('boardslide');

@@ -14,6 +14,8 @@ const LOOK_RETURN = 1 / 0.4;
 
 /** The look-at point eases after the rider, but never trails by more than this (high air) */
 const LOOK_MAX_TRAIL = 0.5;
+/** How fast the trick swing changes sides (chest side flips on a landed 180): per second, from one side to the other in 0.5 s */
+const SWING_SIDE_RATE = 4;
 
 /** How far in front of a blocking surface the camera stops, and how close to the rider it may come */
 const OCCLUDED_GAP = 0.25;
@@ -42,6 +44,10 @@ export class FollowCamera {
   private distance = 4.2;
   // Trick swing on top of the heading, radians (kept for getCameraYaw)
   private swingYaw = 0;
+  /** Side the swing goes to, easing toward the rider's chest side so a stance change never cuts */
+  private swingSide = 1;
+  private lastMode: CameraMode = 'ride';
+  private lastFraming = 0;
   private currentLookTarget = new THREE.Vector3();
   private baseFov = 60;
 
@@ -73,6 +79,16 @@ export class FollowCamera {
   ): void {
     const speedRatio = mode === 'ride' ? Math.min(speed / maxSpeed, 1) : 0;
     const f = mode === 'ride' ? Math.min(Math.max(framing, 0), 1) : 0;
+    if (mode === 'bail' && this.lastMode !== 'bail') {
+      // The bail camera holds still: keep the trick swing and pull-in it had, rather than cutting back behind
+      this.cameraYaw += this.swingYaw;
+      this.swingYaw = 0;
+      this.distance += (SWOOP_DISTANCE - this.distance) * this.lastFraming;
+    }
+    this.lastMode = mode;
+    this.lastFraming = f;
+    if (f === 0) this.swingSide = chestSide;
+    else this.swingSide += Math.sign(chestSide - this.swingSide) * Math.min(Math.abs(chestSide - this.swingSide), SWING_SIDE_RATE * delta);
 
     if (!this.looking) {
       const k = Math.exp(-LOOK_RETURN * delta);
@@ -92,8 +108,12 @@ export class FollowCamera {
       this.yawVelocity = 0;
     }
 
-    this.swingYaw = SWOOP_SWING * chestSide * f;
-    this.pitch = this.basePitch + (SWOOP_PITCH - this.basePitch) * f;
+    this.swingYaw = SWOOP_SWING * this.swingSide * f;
+    // Pitch eases quickly (it held still through a bail); the swing itself is paced by framing
+    if (mode !== 'bail') {
+      const pitchTarget = this.basePitch + (SWOOP_PITCH - this.basePitch) * f;
+      this.pitch += (pitchTarget - this.pitch) * (1 - Math.exp(-10 * delta));
+    }
 
     const chaseDist = mode === 'walk' ? WALK_DISTANCE : this.baseDistance + speedRatio * 1.5;
     if (mode !== 'bail') this.distance += (chaseDist - this.distance) * (1 - Math.exp(-3 * delta));

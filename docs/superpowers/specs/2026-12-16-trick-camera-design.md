@@ -67,7 +67,7 @@ Anan's note: the camera swings to the side too fast for the trick to be seen. Th
 
 | Situation | Target | Pace |
 |---|---|---|
-| J charge on the ground | 1 | full in 0.4 s (matches a full charge) |
+| J charge on the ground | 1 | full in 0.33 s (90% at a 0.3 s charge, per the success criteria; the first draft said 0.4 s, which contradicted them) |
 | Flip after a J pop, until landing | 1 | full in 0.3 s (finishes a short charge) |
 | Flip or grab pressed in the air | 1 | full in 0.5 s |
 | Grinding | 1 | as today's swing-in |

@@ -8,14 +8,12 @@ const run = (f: TrickFraming, cue: FramingCue, seconds: number) => {
 };
 
 describe('TrickFraming', () => {
-  it('swings in over a full 0.4 s charge', () => {
-    const f = new TrickFraming();
-    expect(run(f, 'charge', 0.2)).toBeCloseTo(0.5, 1);
-    expect(run(f, 'charge', 0.2)).toBeCloseTo(1, 2);
+  it('is fully swung in before a full 0.4 s charge', () => {
+    expect(run(new TrickFraming(), 'charge', 0.35)).toBeCloseTo(1, 2);
   });
 
-  it('is 75% in after a 0.3 s charge', () => {
-    expect(run(new TrickFraming(), 'charge', 0.3)).toBeGreaterThan(0.72);
+  it('is at least 90% in after a 0.3 s charge (spec success criterion)', () => {
+    expect(run(new TrickFraming(), 'charge', 0.3)).toBeGreaterThanOrEqual(0.9);
   });
 
   it('finishes a short charge within 0.3 s of the pop', () => {

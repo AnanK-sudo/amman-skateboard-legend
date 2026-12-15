@@ -7,7 +7,7 @@ export type FramingCue = 'charge' | 'popped' | 'air' | 'grind' | 'none' | 'off';
 
 /** Seconds from 0 to fully at the side, for each cue that swings in */
 const SWING_IN: Record<'charge' | 'popped' | 'air' | 'grind', number> = {
-  charge: 0.4,  // matches a full ollie charge, so the camera is there when the board pops
+  charge: 0.33, // 90% in after a 0.3 s charge, so the camera is there when the board pops
   popped: 0.3,  // finishes a short charge
   air: 0.5,     // a trick pressed in the air: gentler
   grind: 0.35,

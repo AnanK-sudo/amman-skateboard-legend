@@ -41,7 +41,8 @@ export function readTricks(k: Keys): TrickPresses {
   const shift = k.justPressed('ShiftLeft') || k.justPressed('ShiftRight');
   return {
     flip: k.justPressed('KeyJ') ? pick('flip', dir) : null,
-    flipHeld: k.isDown('KeyJ') ? pick('flip', dir) : null,
+    // A tap shorter than a frame still counts as held for that frame: a minimal charge, not a lost flip
+    flipHeld: k.isDown('KeyJ') || k.justPressed('KeyJ') ? pick('flip', dir) : null,
     grab: k.justPressed('KeyL') ? pick('grab', dir) : null,
     grabReleased: k.justReleased('KeyL'),
     grind: k.isDown('KeyF') ? pick('grind', dir) : null,
