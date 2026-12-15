@@ -4,8 +4,16 @@ import { FollowCamera } from '@/player/Camera';
 
 const target = new THREE.Vector3(0, 0.9, 0);
 
-function run(cam: FollowCamera, seconds: number, moment: boolean, chestSide = 1, yaw = 0): void {
-  for (let t = 0; t < seconds; t += 1 / 60) cam.update(1 / 60, target, 0, 15, yaw, moment, chestSide);
+function run(cam: FollowCamera, seconds: number, framing: number, chestSide = 1, yaw = 0): void {
+  for (let t = 0; t < seconds; t += 1 / 60) cam.update(1 / 60, target, 0, 15, yaw, framing, chestSide);
+}
+
+/** Degrees the camera sits from straight behind a rider heading at yaw, positive toward a regular rider's chest */
+function angleFromBehind(cam: FollowCamera, yaw = 0): number {
+  const x = cam.camera.position.x - target.x, z = cam.camera.position.z - target.z;
+  const behind = yaw + Math.PI;
+  const a = Math.atan2(x, z) - behind;
+  return THREE.MathUtils.radToDeg(Math.atan2(Math.sin(a), Math.cos(a)));
 }
 
 function horizontalDistance(cam: FollowCamera): number {
@@ -15,66 +23,105 @@ function horizontalDistance(cam: FollowCamera): number {
 describe('FollowCamera', () => {
   it('settles behind the skater close enough to frame the whole body', () => {
     const cam = new FollowCamera(1.5);
-    run(cam, 4, false);
+    run(cam, 4, 0);
     expect(cam.camera.position.z).toBeLessThan(-3.5); // travel is +Z at yaw 0, so behind is -Z
     expect(Math.abs(cam.camera.position.x)).toBeLessThan(0.05);
     expect(horizontalDistance(cam)).toBeLessThan(4.6);
     expect(cam.camera.position.y).toBeLessThan(target.y + 1.6);
   });
 
-  it('swoops closer and out to the chest side for a big move', () => {
+  it('swings out to the chest side and closer at full framing', () => {
     const cam = new FollowCamera(1.5);
-    run(cam, 3, false);
+    run(cam, 3, 0);
     const chase = horizontalDistance(cam);
-    run(cam, 1.5, true, 1);
+    run(cam, 1.5, 1, 1);
     expect(horizontalDistance(cam)).toBeLessThan(chase - 0.8);
     expect(cam.camera.position.x).toBeLessThan(-1.2); // regular faces -X (right of travel)
   });
 
   it('swings to the other side for goofy', () => {
     const cam = new FollowCamera(1.5);
-    run(cam, 3, false);
-    run(cam, 1.5, true, -1);
+    run(cam, 3, 0);
+    run(cam, 1.5, 1, -1);
     expect(cam.camera.position.x).toBeGreaterThan(1.2);
   });
 
-  it('glides back behind once the move ends', () => {
+  it('is behind at framing 0 after a trick', () => {
     const cam = new FollowCamera(1.5);
-    run(cam, 3, false);
-    run(cam, 1.5, true);
-    run(cam, 3, false);
+    run(cam, 3, 0);
+    run(cam, 1.5, 1);
+    run(cam, 3, 0);
     expect(Math.abs(cam.camera.position.x)).toBeLessThan(0.1);
+  });
+});
+
+describe('FollowCamera trick framing', () => {
+  it('sits at the full swing the moment framing is full: no spring lag on top', () => {
+    const cam = new FollowCamera(1.5);
+    run(cam, 3, 0);
+    cam.update(1 / 60, target, 0, 15, 0, 1, 1);
+    expect(angleFromBehind(cam)).toBeCloseTo(40, 0);
+  });
+
+  it('turns by half the swing at half framing', () => {
+    const cam = new FollowCamera(1.5);
+    run(cam, 3, 0.5);
+    expect(angleFromBehind(cam)).toBeCloseTo(20, 0);
+  });
+
+  it('keeps the swing on the new heading after a heading flip', () => {
+    const cam = new FollowCamera(1.5);
+    for (let t = 0; t < 3; t += 1 / 60) cam.update(1 / 60, target, 4, 15, 0, 1, 1);
+    for (let t = 0; t < 0.6; t += 1 / 60) cam.update(1 / 60, target, 3, 15, Math.PI, 1, 1);
+    expect(Math.abs(angleFromBehind(cam, Math.PI) - 40)).toBeLessThan(20);
+  });
+
+  it('never lets the look-at point trail more than 0.5 m', () => {
+    const cam = new FollowCamera(1.5);
+    run(cam, 3, 0);
+    const up = new THREE.Vector3(0, 3.9, 0);
+    cam.update(1 / 60, up, 0, 15, 0, 0, 1);
+    expect(cam.lookPoint.distanceTo(up.clone().add(new THREE.Vector3(0, 0.1, 0)))).toBeLessThan(0.5 + 1e-6);
+  });
+
+  it('still eases the look-at point over small moves', () => {
+    const cam = new FollowCamera(1.5);
+    run(cam, 3, 0);
+    const near = new THREE.Vector3(0, 1.1, 0);
+    cam.update(1 / 60, near, 0, 15, 0, 0, 1);
+    expect(cam.lookPoint.y).toBeLessThan(1.15);
+    expect(cam.lookPoint.y).toBeGreaterThan(1.0);
   });
 });
 
 describe('FollowCamera input and modes', () => {
   it('ignores the mouse unless free-look is held', () => {
     const a = new FollowCamera(1.5), b = new FollowCamera(1.5);
-    run(a, 2, false);
-    run(b, 2, false);
+    run(a, 2, 0);
+    run(b, 2, 0);
     b.freeLook(false, 400, 200);
-    run(a, 0.5, false);
-    run(b, 0.5, false);
+    run(a, 0.5, 0);
+    run(b, 0.5, 0);
     expect(b.camera.position.distanceTo(a.camera.position)).toBeLessThan(1e-6);
   });
 
   it('looks around while held, then eases back over about a second', () => {
     const cam = new FollowCamera(1.5);
-    run(cam, 3, false);
+    run(cam, 3, 0);
     const rest = cam.camera.position.clone();
     cam.freeLook(true, 400, 0);
-    run(cam, 0.1, false);
+    run(cam, 0.1, 0);
     expect(cam.camera.position.distanceTo(rest)).toBeGreaterThan(1);
     cam.freeLook(false, 0, 0);
-    run(cam, 0.3, false);
+    run(cam, 0.3, 0);
     expect(cam.camera.position.distanceTo(rest)).toBeGreaterThan(0.3);
-    run(cam, 1.5, false);
+    run(cam, 1.5, 0);
     expect(cam.camera.position.distanceTo(rest)).toBeLessThan(0.1);
   });
 
   it('follows a walker from 3.5 m', () => {
     const cam = new FollowCamera(1.5);
-    for (let t = 0; t < 4; t += 1 / 60) cam.update(1 / 60, target, 0, 15, 0, false, 1, 'walk');
+    for (let t = 0; t < 4; t += 1 / 60) cam.update(1 / 60, target, 0, 15, 0, 0, 1, 'walk');
     expect(horizontalDistance(cam)).toBeCloseTo(3.5 * Math.cos(0.2), 1);
   });
 });
@@ -99,7 +146,7 @@ describe('FollowCamera against walls and ramps', () => {
       if (to.z > -1.5) return null;
       return (from.z + 1.5) / (from.z - to.z) * from.distanceTo(to);
     };
-    run(cam, 3, false);
+    run(cam, 3, 0);
     expect(cam.camera.position.z).toBeGreaterThan(-1.5);
     expect(cam.camera.position.distanceTo(target)).toBeGreaterThan(0.5);
   });
@@ -108,9 +155,9 @@ describe('FollowCamera against walls and ramps', () => {
     const cam = new FollowCamera(1.5);
     let blocked = true;
     cam.occluder = (from, to) => (blocked ? 0.3 * from.distanceTo(to) : null);
-    run(cam, 1, false);
+    run(cam, 1, 0);
     blocked = false;
-    run(cam, 1, false);
+    run(cam, 1, 0);
     expect(horizontalDistance(cam)).toBeGreaterThan(3.5);
   });
 });

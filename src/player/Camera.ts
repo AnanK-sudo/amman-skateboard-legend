@@ -5,15 +5,15 @@ export type CameraMode = 'ride' | 'walk' | 'bail';
 const SWOOP_DISTANCE = 3.0;
 const SWOOP_SWING    = THREE.MathUtils.degToRad(40);
 const SWOOP_PITCH    = 0.12;
-// Exponential rates: about 0.35 s in, 0.6 s back out
-const SWOOP_IN  = 1 / 0.12;
-const SWOOP_OUT = 1 / 0.2;
 // Critically damped follow: settles in about 4/omega seconds
 const FOLLOW_OMEGA: Record<CameraMode, number> = { ride: 8, walk: 3, bail: 0 };
 const WALK_DISTANCE = 3.5;
 const LOOK_SENSITIVITY = 0.004;
 // Free-look offsets fade at this rate once the button is released (about 1.2 s to settle)
 const LOOK_RETURN = 1 / 0.4;
+
+/** The look-at point eases after the rider, but never trails by more than this (high air) */
+const LOOK_MAX_TRAIL = 0.5;
 
 /** How far in front of a blocking surface the camera stops, and how close to the rider it may come */
 const OCCLUDED_GAP = 0.25;
@@ -40,8 +40,8 @@ export class FollowCamera {
   private basePitch = 0.2;
   private baseDistance = 4.2;
   private distance = 4.2;
-  // Big-move swoop: 0 chase, 1 fully swung in
-  private moment = 0;
+  // Trick swing on top of the heading, radians (kept for getCameraYaw)
+  private swingYaw = 0;
   private currentLookTarget = new THREE.Vector3();
   private baseFov = 60;
 
@@ -58,16 +58,21 @@ export class FollowCamera {
   }
 
   /** Orbit angle: the camera sits at target + (sin, cos) of this times the distance */
-  getCameraYaw(): number { return this.cameraYaw + this.lookYaw; }
+  getCameraYaw(): number { return this.cameraYaw + this.swingYaw + this.lookYaw; }
 
-  /** chestSide: +1 when the rider faces the right of travel (regular), -1 for goofy */
+  /** Where the camera is looking */
+  get lookPoint(): THREE.Vector3 { return this.currentLookTarget; }
+
+  /**
+   * framing: 0 behind, 1 swung fully to the chest side for a trick (paced by TrickFraming).
+   * chestSide: +1 when the rider faces the right of travel (regular), -1 for goofy
+   */
   update(
     delta: number, target: THREE.Vector3, speed = 0, maxSpeed = 15, followYaw = 0,
-    moment = false, chestSide = 1, mode: CameraMode = 'ride',
+    framing = 0, chestSide = 1, mode: CameraMode = 'ride',
   ): void {
     const speedRatio = mode === 'ride' ? Math.min(speed / maxSpeed, 1) : 0;
-    const swoop = mode === 'ride' && moment;
-    this.moment += ((swoop ? 1 : 0) - this.moment) * (1 - Math.exp(-(swoop ? SWOOP_IN : SWOOP_OUT) * delta));
+    const f = mode === 'ride' ? Math.min(Math.max(framing, 0), 1) : 0;
 
     if (!this.looking) {
       const k = Math.exp(-LOOK_RETURN * delta);
@@ -75,10 +80,11 @@ export class FollowCamera {
       this.lookPitch *= k;
     }
 
-    // Behind the body (travel is +Z rotated by yaw), swung toward the chest on big moves
+    // Behind the body (travel is +Z rotated by yaw). The spring follows the heading only;
+    // the trick swing goes on top, so its pace is the framing's, not the spring's
     const omega = FOLLOW_OMEGA[mode];
     if (omega > 0) {
-      const desired = followYaw + Math.PI + SWOOP_SWING * chestSide * this.moment;
+      const desired = followYaw + Math.PI;
       const diff = Math.atan2(Math.sin(desired - this.cameraYaw), Math.cos(desired - this.cameraYaw));
       this.yawVelocity += (omega * omega * diff - 2 * omega * this.yawVelocity) * delta;
       this.cameraYaw += this.yawVelocity * delta;
@@ -86,33 +92,35 @@ export class FollowCamera {
       this.yawVelocity = 0;
     }
 
-    const pitchTarget = this.basePitch + (SWOOP_PITCH - this.basePitch) * this.moment;
-    this.pitch += (pitchTarget - this.pitch) * (1 - Math.exp(-(swoop ? 6 : 2) * delta));
+    this.swingYaw = SWOOP_SWING * chestSide * f;
+    this.pitch = this.basePitch + (SWOOP_PITCH - this.basePitch) * f;
 
     const chaseDist = mode === 'walk' ? WALK_DISTANCE : this.baseDistance + speedRatio * 1.5;
-    const targetDist = chaseDist + (SWOOP_DISTANCE - chaseDist) * this.moment;
-    if (mode !== 'bail') this.distance += (targetDist - this.distance) * (1 - Math.exp(-3 * delta));
+    if (mode !== 'bail') this.distance += (chaseDist - this.distance) * (1 - Math.exp(-3 * delta));
+    const distance = this.distance + (SWOOP_DISTANCE - this.distance) * f;
 
     const targetFov = this.baseFov + speedRatio * 10;
     this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-4 * delta));
     this.camera.updateProjectionMatrix();
 
-    const yaw = this.cameraYaw + this.lookYaw;
+    const yaw = this.cameraYaw + this.swingYaw + this.lookYaw;
     const pitch = this.pitch + this.lookPitch;
     this.camera.position.set(
-      target.x + Math.sin(yaw) * Math.cos(pitch) * this.distance,
-      target.y + Math.sin(pitch) * this.distance,
-      target.z + Math.cos(yaw) * Math.cos(pitch) * this.distance,
+      target.x + Math.sin(yaw) * Math.cos(pitch) * distance,
+      target.y + Math.sin(pitch) * distance,
+      target.z + Math.cos(yaw) * Math.cos(pitch) * distance,
     );
     const blocked = this.occluder?.(target, this.camera.position) ?? null;
     if (blocked !== null) {
       // Just in front of whatever is in the way, but never into the rider
-      const keep = Math.max(OCCLUDED_MIN, blocked - OCCLUDED_GAP) / this.distance;
+      const keep = Math.max(OCCLUDED_MIN, blocked - OCCLUDED_GAP) / distance;
       this.camera.position.sub(target).multiplyScalar(Math.min(1, keep)).add(target);
     }
 
     const lookAt = target.clone().add(this.lookOffset);
     this.currentLookTarget.lerp(lookAt, 1 - Math.exp(-this.lookSmooth * delta));
+    const trail = this.currentLookTarget.distanceTo(lookAt);
+    if (trail > LOOK_MAX_TRAIL) this.currentLookTarget.sub(lookAt).multiplyScalar(LOOK_MAX_TRAIL / trail).add(lookAt);
     this.camera.lookAt(this.currentLookTarget);
   }
 }

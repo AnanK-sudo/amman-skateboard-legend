@@ -538,7 +538,7 @@ engine = new Engine({
     });
     physics.step(delta);
     const camMode = riding ? 'ride' : riderMode.mode === 'bailing' ? 'bail' : 'walk';
-    followCam.update(delta, focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, skaterModel.cameraMoment, skaterModel.chestSide, camMode);
+    followCam.update(delta, focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, skaterModel.cameraMoment ? 1 : 0, skaterModel.chestSide, camMode);
 
     // --- Combo timer ---
     comboTimer.update(delta);
