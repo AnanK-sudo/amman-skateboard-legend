@@ -41,3 +41,12 @@ globalThis.requestAnimationFrame = (cb: FrameRequestCallback): number => {
 globalThis.cancelAnimationFrame = (_id: number): void => {
   // no-op in test environment
 }
+
+// Node 25+ defines its own localStorage/sessionStorage, which are undefined without
+// --localstorage-file and shadow jsdom's. Point them back at jsdom's storage.
+const jsdomWindow = (globalThis as unknown as { jsdom?: { window: Window } }).jsdom?.window
+for (const key of ['localStorage', 'sessionStorage'] as const) {
+  if (globalThis[key] === undefined && jsdomWindow) {
+    Object.defineProperty(globalThis, key, { value: jsdomWindow[key], configurable: true, writable: true })
+  }
+}
