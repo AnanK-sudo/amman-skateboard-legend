@@ -6,6 +6,7 @@ import { slopeAccel, takeoffVelocity, equivalentDrop, PUSH_MAX_PITCH, VERT_PITCH
 import { TRICKS } from './tricks/catalog';
 import { ManualBalance } from './tricks/ManualBalance';
 import type { LandingSnapshot } from './LandingJudge';
+import type { FramingCue } from './TrickFraming';
 
 export interface SkaterInput {
   forward: boolean;
@@ -16,6 +17,8 @@ export interface SkaterInput {
   ollieHeld: boolean;
   spinLeft: boolean;
   spinRight: boolean;
+  /** J held: the flip a release would throw right now (direction keys applied), null or absent when J is up */
+  flipHeld?: string | null;
 }
 
 /** A trick id from the catalog, or none */
@@ -82,7 +85,15 @@ export class Skater {
   private popGrace = 0;
 
   private charge = 0;
+  /** Which key is charging the pop: the first one held on the ground owns it, the other is ignored until release */
+  private chargeOwner: 'space' | 'j' | null = null;
   private wasOllieHeld = false;
+  private wasFlipHeld = false;
+  /** The flip a held J will throw on release */
+  private heldFlip: string | null = null;
+  /** This air started from a J pop (camera finishes its swing at the pop pace) */
+  private jPopped = false;
+  private flipPopPending = false;
   private _crouched = false;
 
   // Air bookkeeping
@@ -179,9 +190,9 @@ export class Skater {
   // ── Trick commands ─────────────────────────────────────────────────────────
 
   /** Pops if grounded; ignored while another flip is still turning */
-  startFlip(id: string): boolean {
+  startFlip(id: string, popVelocity = FLIP_POP): boolean {
     if (this.flipId || this.manualId || this.grabId) return false;
-    if (!this.airborne) this.pop(FLIP_POP, false);
+    if (!this.airborne) this.pop(popVelocity, false);
     this.flipId = id;
     this.flipTimer = 0;
     this.flipDuration = this.stretchedDuration();
@@ -242,7 +253,13 @@ export class Skater {
     this.manualId = null;
     this.ollieTimer = -1;
     this.charge = 0;
+    this.chargeOwner = null;
     this.wasOllieHeld = false;
+    // A J still held after a bail or zone switch needs a fresh press to charge again
+    this.wasFlipHeld = true;
+    this.heldFlip = null;
+    this.jPopped = false;
+    this.flipPopPending = false;
     this._crouched = false;
     this._spinAngle = 0;
     this.airTricks = [];
@@ -254,6 +271,17 @@ export class Skater {
 
   consumeLanding(): LandingEvent | null { const e = this.pendingLanding; this.pendingLanding = null; return e; }
   consumeWallHit(): { before: number; after: number } | null { const e = this.pendingWallHit; this.pendingWallHit = null; return e; }
+  /** True once, on the frame a J release popped a flip off the ground (pop sound and swoosh) */
+  consumeFlipPop(): boolean { const f = this.flipPopPending; this.flipPopPending = false; return f; }
+
+  /** What the trick camera should do this frame (main adds 'off' for bails and walking) */
+  get framingCue(): FramingCue {
+    if (this._grindType !== null) return 'grind';
+    if (this.chargeOwner === 'j') return 'charge';
+    if (this.airborne && this.airTricks.length > 0) return this.jPopped ? 'popped' : 'air';
+    return 'none';
+  }
+
   consumeManualFail(): boolean { const f = this.manualFailed; this.manualFailed = false; return f; }
 
   // ── Update ─────────────────────────────────────────────────────────────────
@@ -341,17 +369,38 @@ export class Skater {
     this.pitch = hit?.pitch ?? 0;
     this.roll = hit?.roll ?? 0;
 
-    // ── Ollie charge: hold Space to crouch, release to pop ──
+    // ── Pop charge: hold Space (ollie) or J (flip) to crouch, release to pop ──
     // Before the takeoff check, so a pop released on the frame the rider reaches a lip still counts
-    this._crouched = input.ollieHeld;
-    if (input.ollieHeld && !this.airborne) this.charge += delta;
-    const released = this.wasOllieHeld && !input.ollieHeld;
-    this.wasOllieHeld = input.ollieHeld;
-    if (released && !this.airborne && this.charge > 0) {
-      this.manualId = null;
-      this.pop(OLLIE_MIN + (OLLIE_MAX - OLLIE_MIN) * Math.min(this.charge / OLLIE_CHARGE, 1), true);
+    const jHeld = input.flipHeld != null;
+    if (jHeld) this.heldFlip = input.flipHeld!;
+    if (this.chargeOwner === null && !this.airborne) {
+      if (jHeld && !this.wasFlipHeld) this.chargeOwner = 'j';
+      else if (input.ollieHeld) this.chargeOwner = 'space';
     }
-    if (!input.ollieHeld) this.charge = 0;
+    const ownerHeld = this.chargeOwner === 'j' ? jHeld : this.chargeOwner === 'space' && input.ollieHeld;
+    if (ownerHeld && !this.airborne) this.charge += delta;
+    this._crouched = input.ollieHeld || (this.chargeOwner === 'j' && jHeld);
+    const popVelocity = OLLIE_MIN + (OLLIE_MAX - OLLIE_MIN) * Math.min(this.charge / OLLIE_CHARGE, 1);
+    if (this.chargeOwner === 'space' && this.wasOllieHeld && !input.ollieHeld && !this.airborne && this.charge > 0) {
+      this.manualId = null;
+      this.pop(popVelocity, true);
+    }
+    if (this.chargeOwner === 'j' && this.wasFlipHeld && !jHeld && this.heldFlip) {
+      if (!this.airborne) {
+        this.manualId = null;
+        if (this.startFlip(this.heldFlip, popVelocity)) {
+          this.jPopped = true;
+          this.flipPopPending = true;
+        }
+      } else {
+        // Rolled off a ledge while charging: the flip goes in the air, with no pop
+        this.startFlip(this.heldFlip);
+      }
+    }
+    if (!ownerHeld) { this.chargeOwner = null; this.charge = 0; }
+    if (!jHeld) this.heldFlip = null;
+    this.wasOllieHeld = input.ollieHeld;
+    this.wasFlipHeld = jHeld;
 
     // ── Takeoff: only where the ground drops away (a lip, a ledge) or bends over hard (a coping) ──
     if (!this.airborne && this._grindType === null) {
@@ -456,6 +505,7 @@ export class Skater {
     this._spinAngle = 0;
     this.airTricks = [];
     this.ollied = false;
+    this.jPopped = false;
     this.grabTicksTotal = 0;
   }
 
