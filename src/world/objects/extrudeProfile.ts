@@ -50,6 +50,7 @@ export function copingMesh(x: number, y: number, width: number): THREE.Mesh {
     new THREE.CylinderGeometry(0.03, 0.03, width, 8),
     new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.8, roughness: 0.35 }),
   );
+  pipe.name = 'coping';
   pipe.rotation.x = Math.PI / 2;
   pipe.position.set(x, y - 0.02, 0);
   pipe.castShadow = true;

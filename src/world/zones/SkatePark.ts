@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { Zone, ZoneConfig } from '../ZoneBase';
 import { Rail } from '../objects/Rail';
-import { Ramp } from '../objects/Ramp';
+import { QuarterPipe } from '../objects/QuarterPipe';
+import { LaunchRamp } from '../objects/LaunchRamp';
 import { Ledge } from '../objects/Ledge';
 import { Platform } from '../objects/Platform';
 import { createTexturedToon } from '@/shaders/GraffitiMaterial';
@@ -207,18 +208,17 @@ export class SkatePark implements Zone {
     }
 
     // === QUARTER PIPES (east side) ===
-    const qp1 = new Ramp({
+    // Faces look back into the park (they climb east), decks and solid backs against the east fence
+    const qp1 = new QuarterPipe({
       position: new THREE.Vector3(18, 0, -5),
-      width: 8, height: 2.5, depth: 3.5,
-      rotation: -Math.PI / 2,
+      width: 8, height: 2.5,
     }, world);
     this.addMesh(scene, qp1.mesh);
     this.bodies.push(qp1.body);
 
-    const qp2 = new Ramp({
+    const qp2 = new QuarterPipe({
       position: new THREE.Vector3(18, 0, 5),
-      width: 8, height: 2.5, depth: 3.5,
-      rotation: -Math.PI / 2,
+      width: 8, height: 2.5,
     }, world);
     this.addMesh(scene, qp2.mesh);
     this.bodies.push(qp2.body);
@@ -284,9 +284,9 @@ export class SkatePark implements Zone {
     this.bodies.push(ledge2.body);
 
     // Launch ramp
-    const launch = new Ramp({
+    const launch = new LaunchRamp({
       position: new THREE.Vector3(8, 0, 15),
-      width: 3, height: 1.2, depth: 2,
+      width: 3, height: 1.2,
     }, world);
     this.addMesh(scene, launch.mesh);
     this.bodies.push(launch.body);

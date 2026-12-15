@@ -139,7 +139,7 @@ describe('Skater collision', () => {
 
   it('still rides up a ramp', () => {
     const world = makeWorld();
-    new Ramp({ position: new THREE.Vector3(0, 0, -5), width: 4, height: 1.2, depth: 2, rotation: Math.PI / 2 }, world);
+    new LaunchRamp({ position: new THREE.Vector3(0.03, 0, -6), width: 4, height: 1.2, rotation: Math.PI / 2 }, world);
     const skater = new Skater(world, { x: 0, y: 0.9, z: 0 });
     let peak = 0;
     for (let i = 0; i < 120; i++) { ride(world, skater, 1); peak = Math.max(peak, skater.body.position.y - 0.9); }
