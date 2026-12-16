@@ -32,6 +32,7 @@ export interface SkaterAnimState {
   grindType: string | null;
   crouch: number;
   manualBalance: number | null;
+  grindBalance?: number | null;
   /** Signed radians of spin this air */
   spinAngle: number;
   fakie: boolean;
@@ -208,7 +209,7 @@ export class SkaterModel {
       bail, mountProgress: state.mountProgress,
       walkSpeed: state.walkSpeed, stridePhase: state.stridePhase,
       trick: state.trick, trickProgress: state.trickProgress, shock: state.shock, crouch: state.crouch,
-      manualBalance: state.manualBalance, stance: this.stance,
+      manualBalance: state.manualBalance, grindBalance: state.grindBalance, stance: this.stance,
     });
     this.frame = f;
 
@@ -216,6 +217,9 @@ export class SkaterModel {
     // Local +Z is forward, so a nose-up pitch is a negative turn about X; local -X is the right side
     this.group.rotation.set(-state.slopePitch, state.yaw, state.slopeRoll);
     this.pivot.rotation.y = riding ? state.spinAngle + f.grindYaw * Math.PI * 2 * sign : 0;
+    // The nose points along the pivot's +Z
+    const slide = riding ? -f.grindSlide : 0;
+    this.pivot.position.set(Math.sin(this.pivot.rotation.y) * slide, 0, Math.cos(this.pivot.rotation.y) * slide);
     // In a fall the poser turns the body from however it was riding
     const stand = bail ? 0 : f.stand;
     this.stanceRoot.rotation.y = stand * (STANCE_YAW[this.stance] + f.bodyYaw * sign);

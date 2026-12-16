@@ -18,11 +18,13 @@ export class TrickListOverlay {
     title.style.cssText = `font-size: 36px; color: #ff6b35; letter-spacing: 4px; margin-bottom: 24px;`;
     this.overlay.appendChild(title);
 
-    const BUTTON: Partial<Record<Family, string>> = { flip: 'J (hold, release)', grab: 'L (air, hold)', grind: 'F (rail)', manual: 'Shift (W/S balance, Shift to end)' };
+    const BUTTON: Partial<Record<Family, string>> = { flip: 'J (hold, release)', grab: 'L (air, hold)', grind: 'F (rail, A/D balance, Space or J out)', manual: 'Shift (W/S balance, Shift to end)' };
     const dirLabel = (d?: Dir) => (!d || d === 'none' ? '' : ` + ${d.split('').join('+')}`);
     const tricks: string[][] = [
       ['Space (hold, release)', 'Ollie', '50'],
       ...TRICK_LIST.filter(t => BUTTON[t.family]).map(t => [`${BUTTON[t.family]}${dirLabel(t.dir)}`, t.name, String(t.score)]),
+      ['Shift just before landing', 'Land in a manual', ''],
+      ['Shift landing on a pipe', 'Revert', '100'],
       ['Q / E (air)', 'Spin 180 / 360 / 540', 'x1.5 / x2 / x3'],
       ['Hold Space landing', 'Absorb a big drop', ''],
       ['E (on foot)', 'Hop back on', ''],

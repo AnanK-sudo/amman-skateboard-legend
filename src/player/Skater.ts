@@ -5,7 +5,7 @@ import { RIDER_PROBE, STEP_HEIGHT, groundHit, resolveWalls, sampleContact, type 
 import { slopeAccel, takeoffVelocity, equivalentDrop, PUSH_MAX_PITCH, VERT_PITCH, LAUNCH_BEND } from './slope';
 import { TRICKS } from './tricks/catalog';
 import { ManualBalance } from './tricks/ManualBalance';
-import type { LandingSnapshot } from './LandingJudge';
+import { judgeLanding, type LandingSnapshot } from './LandingJudge';
 import type { FramingCue } from './TrickFraming';
 
 export interface SkaterInput {
@@ -59,6 +59,19 @@ const MAX_SUBSTEPS = 8;
 const RAIL_HALF_WIDTH = 0.12;
 /** Sideways speed that takes the rider clear of a rail they let go of */
 const RAIL_HOP_OFF = 1.5;
+const GRIND_MIN_ENTRY = 4;
+const GRIND_MIN_SPEED = 3;
+/** Share of the speed a grind takes each second */
+const GRIND_DRAG = 0.25;
+/** How fast the heading turns onto the rail, per second */
+const RAIL_TURN_RATE = 18;
+/** Shift pressed this long before touchdown still counts */
+const SHIFT_EARLY = 0.25;
+/** A revert can be pressed this long after landing */
+const REVERT_LATE = 0.3;
+const REVERT_TIME = 0.3;
+/** Landing on a face steeper than this is landing back on a quarter pipe */
+const PIPE_PITCH = THREE.MathUtils.degToRad(40);
 
 export class Skater {
   readonly body: CANNON.Body;
@@ -122,9 +135,24 @@ export class Skater {
   private manualId: string | null = null;
   private balance = new ManualBalance();
   /** W and S only lean once they have been up since the manual began: W is usually still held from pushing */
-  private leanReady = { forward: false, backward: false };
+  private leanReady = { plus: false, minus: false };
+  /** Manuals already done in this combo; each makes the next a little harder. Set by main */
+  manualLevel = 0;
+  /** Shift pressed in the air, waiting for the landing */
+  private queuedShift: { id: string; left: number } | null = null;
+  private landedOnPipe = false;
+  private revertLeft = 0;
+  private revertTimer = -1;
+  /** Manuals, reverts and grinds that began, for main to score after any landing */
+  private started: string[] = [];
   private _fakie = false;
   private _grindType: string | null = null;
+  /** Direction of travel along the rail */
+  private railYaw = 0;
+  /** Side to hop off to: 1 right of travel, -1 left */
+  private railSide = 1;
+  private heldSide = 0;
+  private grindFailed = false;
 
   private pendingLanding: LandingEvent | null = null;
   private pendingWallHit: { before: number; after: number } | null = null;
@@ -163,11 +191,18 @@ export class Skater {
   get crouch(): number { return this._crouched ? Math.max(0.5, Math.min(this.charge / OLLIE_CHARGE, 1)) : 0; }
   get crouched(): boolean { return this._crouched; }
   /** Signed radians of spin this air; left is positive */
-  get spinAngle(): number { return this._spinAngle; }
+  get spinAngle(): number { return this._spinAngle + this.revertSpin; }
   get fakie(): boolean { return this._fakie; }
   get grabHeld(): boolean { return this.grabHeldNow; }
   get manualBalance(): number | null { return this.manualId ? this.balance.value : null; }
   get manualTrick(): string | null { return this.manualId; }
+  /** Needle while grinding, -1 left to 1 right */
+  get grindBalance(): number | null { return this._grindType !== null ? this.balance.value : null; }
+  /** On the face of a bank or a quarter pipe */
+  get onRamp(): boolean { return !this.airborne && this._grindType === null && Math.max(Math.abs(this.pitch), Math.abs(this.roll)) > PUSH_MAX_PITCH; }
+  /** False in the middle of a flip, grab or spin, where catching a rail would be a bail */
+  get readyToGrind(): boolean { return !this.airborne || judgeLanding({ ...this.landingState(), dropHeight: 0 }).clean; }
+  private get revertSpin(): number { return this.revertTimer < 0 ? 0 : Math.PI * (1 - THREE.MathUtils.smoothstep(this.revertTimer / REVERT_TIME, 0, 1)); }
   get grindType(): string | null { return this._grindType; }
   /** Board tilt for the model: the surface pitch on the ground, easing level in the air (positive nose up) */
   get slopePitch(): number { return this._slopePitch; }
@@ -237,10 +272,31 @@ export class Skater {
   startManual(id: string): boolean {
     if (this.airborne || this.manualId || this._speed < MANUAL_MIN_SPEED) return false;
     this.manualId = id;
-    this.balance.start();
-    this.leanReady = { forward: false, backward: false };
+    this.balance.start(this.manualLevel);
+    this.leanReady = { plus: false, minus: false };
     return true;
   }
+
+  /**
+   * Shift: sets a manual down, or starts one. In the air it waits for the landing, and just before or
+   * after landing back on a quarter pipe it is a revert.
+   */
+  pressShift(manualId: string): void {
+    if (this.endManual() || this._grindType !== null) return;
+    if (this.airborne) this.queuedShift = { id: manualId, left: SHIFT_EARLY };
+    else if (this.revertLeft > 0) this.revert();
+    else if (this.startManual(manualId)) this.started.push(manualId);
+  }
+
+  /** The board turns around under the same direction of travel */
+  private revert(): void {
+    this.revertLeft = 0;
+    this.revertTimer = 0;
+    this._fakie = !this._fakie;
+    this.started.push('revert');
+  }
+
+  consumeStarted(): string[] { const s = this.started; this.started = []; return s; }
 
   /** Sets the wheels back down and rides on; false when there is no manual to end */
   endManual(): boolean {
@@ -251,20 +307,41 @@ export class Skater {
 
   setGrinding(type: string | null): void { this._grindType = type; }
 
+  /** Locks onto a grind line; at is where the board touches it and the way the rider will travel */
+  startGrind(type: string, at: { position: { x: number; y: number; z: number }; yaw: number }): void {
+    const across = Math.sin(this._yaw) * -Math.cos(at.yaw) + Math.cos(this._yaw) * Math.sin(at.yaw);
+    this.railSide = across < -1e-6 ? -1 : 1;
+    this.railYaw = at.yaw;
+    this.manualId = null;
+    this.queuedShift = null;
+    this._grindType = type;
+    this.rideRail(at.position);
+    if (this.airborne) {
+      this.groundY = at.position.y;
+      this.touchDown(null);
+    }
+    this._speed = Math.max(GRIND_MIN_ENTRY, this._speed);
+    this.balance.start();
+    this.leanReady = { plus: false, minus: false };
+    this.started.push(type);
+  }
+
   /** Holds the board on a grind line; point is where it touches */
   rideRail(point: { x: number; y: number; z: number }): void {
     this.body.position.set(point.x, point.y + HALF_HEIGHT, point.z);
   }
 
-  /** The grind is over. A ledge can be ridden on from here; a rail can't, so the rider hops off to the side they head for */
-  leaveRail(railYaw: number): void {
+  /** The grind is over. A ledge can be ridden on from here; a rail can't, so the rider hops off to the side they head for, or hold */
+  leaveRail(): void {
     this._grindType = null;
+    this._yaw = this.railYaw;
     const { x, y, z } = this.feet;
-    const ax = Math.cos(railYaw), az = -Math.sin(railYaw);
+    // Right of travel
+    const ax = -Math.cos(this.railYaw), az = Math.sin(this.railYaw);
     const standable = [-RAIL_HALF_WIDTH, RAIL_HALF_WIDTH].some((s) =>
       y - (groundHit(this.world, x + ax * s, z + az * s, y + STEP_HEIGHT)?.y ?? 0) <= STEP_HEIGHT);
-    if (standable) return;
-    const side = Math.sin(this._yaw) * ax + Math.cos(this._yaw) * az < -1e-6 ? -1 : 1;
+    if (standable && !(this.airborne && this.heldSide !== 0)) return;
+    const side = this.heldSide || this.railSide;
     if (!this.airborne) this.leaveGround(0);
     this.driftX = ax * side * RAIL_HOP_OFF;
     this.driftZ = az * side * RAIL_HOP_OFF;
@@ -273,10 +350,15 @@ export class Skater {
     this.body.position.z += az * side * RAIL_HALF_WIDTH / 2;
   }
 
-  /** After a clean landing: a 180 or 540 rides out fakie */
+  /** After a clean landing: a 180 or 540 rides out fakie, and a Shift pressed just before it takes effect */
   landClean(halfTurns: number): void {
     if (Math.abs(halfTurns) % 2 === 1) this._fakie = !this._fakie;
     this._spinAngle = 0;
+    if (this._grindType !== null) return;
+    this.revertLeft = this.landedOnPipe ? REVERT_LATE : 0;
+    const shift = this.queuedShift;
+    this.queuedShift = null;
+    if (shift) this.pressShift(shift.id);
   }
 
   /** Back on the board after a bail, or after a zone switch */
@@ -315,6 +397,11 @@ export class Skater {
     this.pendingLanding = null;
     this.pendingWallHit = null;
     this.manualFailed = false;
+    this.grindFailed = false;
+    this.queuedShift = null;
+    this.revertLeft = 0;
+    this.revertTimer = -1;
+    this.started = [];
   }
 
   consumeLanding(): LandingEvent | null { const e = this.pendingLanding; this.pendingLanding = null; return e; }
@@ -330,6 +417,7 @@ export class Skater {
     return 'none';
   }
 
+  consumeGrindFail(): boolean { const f = this.grindFailed; this.grindFailed = false; return f; }
   consumeManualFail(): boolean { const f = this.manualFailed; this.manualFailed = false; return f; }
 
   // ── Update ─────────────────────────────────────────────────────────────────
@@ -342,10 +430,17 @@ export class Skater {
 
   private step(delta: number, input: SkaterInput): void {
     const inManual = this.manualId !== null;
-    const turnInput = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    const onRail = this._grindType !== null;
+    // On a rail the line steers, and A and D balance
+    this.heldSide = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const turnInput = onRail ? 0 : -this.heldSide;
     this._turnInput = turnInput;
-    this._braking = input.backward && !input.forward && !inManual;
+    this._braking = input.backward && !input.forward && !inManual && !onRail;
     this._yaw += turnInput * this.turnSpeed * delta;
+    if (onRail) {
+      const off = Math.atan2(Math.sin(this.railYaw - this._yaw), Math.cos(this.railYaw - this._yaw));
+      this._yaw += off * Math.min(1, RAIL_TURN_RATE * delta);
+    }
 
     // ── Speed ──
     const onSurface = !this.airborne && this._grindType === null;
@@ -354,7 +449,9 @@ export class Skater {
     const wantPush = input.forward && !input.backward && onSurface && !inManual && this.pitch <= PUSH_MAX_PITCH;
     const thrusting = this.push.update(delta, this._speed, wantPush, this._speed >= this.maxSpeed * 0.98);
     this.isPushing = this.push.phase !== 'none';
-    if (thrusting) {
+    if (onRail) {
+      this._speed = Math.max(GRIND_MIN_SPEED, this._speed * (1 - GRIND_DRAG * delta));
+    } else if (thrusting) {
       this._speed = Math.min(this._speed + this.pushThrust * delta, this.maxSpeed);
     } else if (this._braking) {
       this._speed = Math.max(this._speed - this.brakeForce * delta, 0);
@@ -383,7 +480,9 @@ export class Skater {
     // Speed runs along the surface; only its level part moves us across the map
     const level = onSurface ? Math.cos(this.pitch) : 1;
     const feetY = this.body.position.y - HALF_HEIGHT;
-    const wantX = forward.x * this._speed * level * delta, wantZ = forward.z * this._speed * level * delta;
+    // The grind line carries the rider; see rideRail
+    const travel = onRail ? 0 : this._speed * level * delta;
+    const wantX = forward.x * travel, wantZ = forward.z * travel;
     const [dx, dz] = resolveWalls(this.world, this.body.position.x, feetY, this.body.position.z, wantX, wantZ, RIDER_PROBE);
     // Keep only the speed that survived the wall: head-on stops, a glancing hit slides on
     const wanted = Math.hypot(wantX, wantZ);
@@ -402,7 +501,6 @@ export class Skater {
 
     // ── Ground ──
     const groundBefore = this.groundY;
-    const onRail = this._grindType !== null;
     // The pipe is too thin to find by ray from a rider who has drifted off its line; a grind holds them on it anyway
     const hit = onRail ? null : sampleContact(this.world, this.body.position.x, this.body.position.z, this._yaw, this.body.position.y + 2);
     this.groundY = onRail ? feetY : hit?.y ?? 0;
@@ -482,6 +580,7 @@ export class Skater {
       this.body.position.y += this.verticalVel * delta;
       this.peakFeetY = Math.max(this.peakFeetY, this.body.position.y - HALF_HEIGHT);
       this._spinAngle += ((input.spinLeft ? 1 : 0) - (input.spinRight ? 1 : 0)) * SPIN_RATE * delta;
+      if (this.queuedShift && (this.queuedShift.left -= delta) < 0) this.queuedShift = null;
       if (this.popGrace > 0) {
         this.popGrace -= delta;
         if (this.body.position.y < feetHeight) this.body.position.y = feetHeight;
@@ -525,15 +624,16 @@ export class Skater {
       }
     }
     if (this.manualId) {
-      if (!input.forward) this.leanReady.forward = true;
-      if (!input.backward) this.leanReady.backward = true;
-      const lean = (input.forward && this.leanReady.forward ? 1 : 0) - (input.backward && this.leanReady.backward ? 1 : 0);
+      const lean = this.lean(input.forward, input.backward);
       if (this._speed < MANUAL_MIN_SPEED) this.manualId = null;
       else if (this.balance.update(delta, lean)) {
         this.manualId = null;
         this.manualFailed = true;
       }
     }
+    if (this._grindType !== null && this.balance.update(delta, this.lean(input.right, input.left))) this.grindFailed = true;
+    if (!this.airborne) this.revertLeft = Math.max(0, this.revertLeft - delta);
+    if (this.revertTimer >= 0 && (this.revertTimer += delta) >= REVERT_TIME) this.revertTimer = -1;
 
     if (this.body.position.y < -10) {
       this.body.position.set(0, 2, 0);
@@ -543,6 +643,13 @@ export class Skater {
     }
   }
 
+  /** Balance input; a key still held from before the trick counts only once it has been let go */
+  private lean(plus: boolean, minus: boolean): number {
+    if (!plus) this.leanReady.plus = true;
+    if (!minus) this.leanReady.minus = true;
+    return (plus && this.leanReady.plus ? 1 : 0) - (minus && this.leanReady.minus ? 1 : 0);
+  }
+
   private pop(velocity: number, ollie: boolean): void {
     // The pop pushes off the board, along the surface normal, on top of the speed along the surface
     const p = this.airborne || this._grindType !== null ? 0 : this.pitch;
@@ -550,6 +657,7 @@ export class Skater {
     this.leaveGround(this._speed * Math.sin(p) + velocity * Math.cos(p));
     // On vert the push off the wall would throw the rider out over the flat: keep them over the face
     this._speed = p > VERT_PITCH ? 0 : Math.max(0, horizontal);
+    if (this._grindType !== null) this.leaveRail();
     this.popGrace = POP_GRACE;
     this.ollied = ollie;
     this.ollieTimer = 0;
@@ -565,6 +673,9 @@ export class Skater {
     this.ollied = false;
     this.jPopped = false;
     this.grabTicksTotal = 0;
+    this.queuedShift = null;
+    this.revertLeft = 0;
+    this.revertTimer = -1;
   }
 
   private touchDown(contact: Contact | null): void {
@@ -579,16 +690,9 @@ export class Skater {
     const p = contact?.pitch ?? 0;
     const alongSurface = this._speed * Math.cos(p) + vy * Math.sin(p);
 
-    const residual = this._spinAngle - Math.round(this._spinAngle / Math.PI) * Math.PI;
-    const flipUnfinished = this.flipId !== null && this.flipTimer < this.flipDuration;
+    this.landedOnPipe = Math.abs(p) > PIPE_PITCH;
     this.pendingLanding = {
-      snapshot: {
-        flipProgress: flipUnfinished ? this.flipTimer / this.flipDuration : null,
-        grabHeld: this.grabHeldNow,
-        spinResidualDeg: THREE.MathUtils.radToDeg(residual),
-        dropHeight: drop,
-        crouched: this._crouched,
-      },
+      snapshot: { ...this.landingState(), dropHeight: drop },
       airTricks: [...this.airTricks],
       halfTurns: Math.round(this._spinAngle / Math.PI),
       grabTicks: Math.floor(this.grabTicksTotal),
@@ -608,6 +712,17 @@ export class Skater {
     this.grabId = null;
     this.grabHeldNow = false;
     this.ollieTimer = -1;
+  }
+
+  private landingState(): Omit<LandingSnapshot, 'dropHeight'> {
+    const residual = this._spinAngle - Math.round(this._spinAngle / Math.PI) * Math.PI;
+    const flipUnfinished = this.flipId !== null && this.flipTimer < this.flipDuration;
+    return {
+      flipProgress: flipUnfinished ? this.flipTimer / this.flipDuration : null,
+      grabHeld: this.grabHeldNow,
+      spinResidualDeg: THREE.MathUtils.radToDeg(residual),
+      crouched: this._crouched,
+    };
   }
 
   /** Most of the remaining flight, so flips and the ollie fill the jump */

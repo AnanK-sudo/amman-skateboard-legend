@@ -38,6 +38,8 @@ export interface AnimInput {
   crouch: number;
   /** Manual needle -1 (back) to 1 (front), or null */
   manualBalance: number | null;
+  /** Grind needle -1 (left) to 1 (right), or null */
+  grindBalance?: number | null;
   /** Effective stance: fakie riding passes the mirrored stance */
   stance: Stance;
 }
@@ -54,6 +56,8 @@ export interface PoseFrame {
   board: BoardPose;
   /** Turns of body and board around the vertical while grinding (boardslides) */
   grindYaw: number;
+  /** Metres the rider and board sit back along the board while grinding (nose and tail slides) */
+  grindSlide: number;
   cameraMoment: boolean;
   /** 0 to 1, how far the body has turned toward the push stance */
   pushWeight: number;
@@ -138,8 +142,12 @@ export class AnimStateMachine {
       addInto(target, { frontArm: [0, -24 * swing, 0], backArm: [0, -24 * swing, 0], spine: [4 * swing, 0, 0] });
     }
     if (state === 'grind') {
-      const sway = Math.sin(this.time * 3.1) * 6;
+      const sway = Math.sin(this.time * 3.1) * 3;
       addInto(target, { spine: [0, 0, sway], frontArm: [0, 0, sway * 1.5], backArm: [0, 0, sway * 1.5] });
+      // Falling to the chest side folds the rider forward, to the back side straightens them; the arms swing against it
+      const toe = (inp.grindBalance ?? 0) * (inp.stance === 'regular' ? 1 : -1);
+      addInto(target, { hips: [toe * 10, 0, 0], spine: [toe * 14, 0, 0], frontArm: [toe * 30, 0, -10 * Math.abs(toe)], backArm: [toe * 30, 0, 10 * Math.abs(toe)] });
+      hipDrop += 0.14 * inp.crouch;
     }
     if (state === 'manual') {
       // The body leans with the balance needle, arms flail against it
@@ -166,10 +174,10 @@ export class AnimStateMachine {
       hipDrop += s.hipDrop;
       Object.assign(board, trickDef.board(inp.trickProgress));
     }
-    let grindYaw = 0;
+    let grindYaw = 0, grindSlide = 0;
     if (state === 'grind' && inp.grindType) {
       const g = TRICKS[inp.grindType]?.grind;
-      if (g) { board.pitch += g.pitch; board.roll += g.roll; grindYaw = g.yaw; }
+      if (g) { board.pitch += g.pitch; board.roll += g.roll; grindYaw = g.yaw; grindSlide = g.slide; }
     }
 
     // ── Smooth toward target ──
@@ -204,6 +212,7 @@ export class AnimStateMachine {
       backLift: this.backLift,
       board,
       grindYaw,
+      grindSlide,
       cameraMoment: riding && (inp.grinding || (trickDef?.cameraMoment ?? false)),
       pushWeight: this.pushWeight,
       bodyYaw: this.pushWeight * PUSH_BODY_YAW,

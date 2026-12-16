@@ -15,7 +15,7 @@ A 3D skateboarding game set in Amman, playable in the browser.
 
 ## Controls
 
-WASD move, Space ollie, J kickflip, K heelflip, J+K tre flip, F grind, Shift manual, L grab, Tab switch zones, Esc pause.
+WASD move, Space ollie, J flip (with a direction), F grind (A/D balance, Space or J to pop out), Shift manual (W/S balance), L grab, Tab switch zones, Esc pause.
 
 ## How I built it
 

@@ -26,7 +26,14 @@ describe('TrickSystem', () => {
     tricks.landTrick('kickflip');
     expect(tricks.landTrick('kickflip').points).toBe(100);
     expect(tricks.landTrick('kickflip').points).toBe(50);
-    expect(tricks.comboMultiplier).toBe(3);
+    expect(tricks.comboMultiplier).toBe(1);
+    expect(tricks.comboScore).toBe(350);
+  });
+
+  it('multiplies by the number of different tricks', () => {
+    for (const id of ['kickflip', 'fifty_fifty', 'manual', 'tre_flip']) tricks.landTrick(id);
+    expect(tricks.comboScore).toBe(5000);
+    expect(tricks.manualsInCombo).toBe(1);
   });
 
   it('bail and cash out reset the combo', () => {

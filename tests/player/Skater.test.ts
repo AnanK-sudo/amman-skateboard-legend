@@ -356,6 +356,44 @@ describe('Manual', () => {
     expect(skater.isGrounded).toBe(true);
   });
 
+  const landing = (pressAt: number, id = 'manual') => {
+    const world = makeWorld();
+    const s = new Skater(world, { x: 0, y: 0.9, z: 0 });
+    ride(world, s, 90);
+    s.startFlip('kickflip');
+    for (let i = 0; i < 120 && s.isAirborne; i++) {
+      // Time left to the ground, under the game's gravity
+      const h = s.feet.y, v = s.verticalSpeed, left = (v + Math.sqrt(v * v + 2 * 19.64 * h)) / 19.64;
+      if (left <= pressAt) { s.pressShift(id); pressAt = -1; }
+      s.update(1 / 60, baseInput);
+    }
+    s.landClean(s.consumeLanding()!.halfTurns);
+    return s;
+  };
+
+  it('lands in a manual when Shift came just before touchdown', () => {
+    const s = landing(0.2, 'nose_manual');
+    expect(s.manualTrick).toBe('nose_manual');
+    expect(s.consumeStarted()).toEqual(['nose_manual']);
+    expect(s.consumeStarted()).toEqual([]);
+  });
+
+  it('forgets a Shift pressed too early', () => {
+    expect(landing(0.4).manualTrick).toBeNull();
+  });
+
+  it('drops a waiting Shift on a bail', () => {
+    const world = makeWorld();
+    const s = new Skater(world, { x: 0, y: 0.9, z: 0 });
+    ride(world, s, 90);
+    s.startFlip('kickflip');
+    s.pressShift('manual');
+    s.clearHeld();
+    s.landClean(0);
+    expect(s.manualTrick).toBeNull();
+    expect(s.consumeStarted()).toEqual([]);
+  });
+
   it('pops out of a manual with Space', () => {
     const world = makeWorld();
     const skater = new Skater(world, { x: 0, y: 0.9, z: 0 });
@@ -401,6 +439,47 @@ function step(world: CANNON.World, s: Skater, input: Partial<SkaterInput> = {}, 
   s.update(dt, { ...baseInput, ...input });
   world.step(dt);
 }
+
+describe('Reverts', () => {
+  /** Rides up the pipe, gets air and comes back down; stops on the landing frame */
+  const pipeLanding = () => {
+    const { world, footZ } = qpWorld();
+    const s = new Skater(world, { x: TRACK_X, y: 0.9, z: footZ + 30 });
+    let flew = false;
+    for (let i = 0; i < 1500; i++) {
+      step(world, s, { forward: true });
+      if (s.isAirborne && feetY(s) > 2) flew = true;
+      const l = s.consumeLanding();
+      if (flew && l) return { world, s, halfTurns: l.halfTurns };
+    }
+    throw new Error('never landed');
+  };
+
+  it('turns Shift into a revert just after landing on a pipe, and the next one into a manual', () => {
+    const { world, s, halfTurns } = pipeLanding();
+    s.landClean(halfTurns);
+    const fakie = s.fakie;
+    expect(s.onRamp).toBe(true);
+    for (let i = 0; i < 9; i++) step(world, s);
+    s.pressShift('manual');
+    expect(s.consumeStarted()).toEqual(['revert']);
+    expect(s.fakie).toBe(!fakie);
+    // Looks the same on the first frame, and is square again within 0.35 s
+    expect(Math.abs(s.spinAngle)).toBeCloseTo(Math.PI);
+    s.pressShift('manual');
+    expect(s.manualTrick).toBe('manual');
+    for (let i = 0; i < 21; i++) step(world, s);
+    expect(s.spinAngle).toBe(0);
+  });
+
+  it('is a plain manual once the moment has passed', () => {
+    const { world, s, halfTurns } = pipeLanding();
+    s.landClean(halfTurns);
+    for (let i = 0; i < 30; i++) step(world, s);
+    s.pressShift('manual');
+    expect(s.consumeStarted()).toEqual(['manual']);
+  });
+});
 
 describe('Skater on slopes', () => {
   it('keeps the board on a 35 degree face: both trucks within 3 cm of the surface', () => {

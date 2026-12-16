@@ -52,13 +52,13 @@ function session(obstacle: string | ((w: CANNON.World) => GrindPath), from: { x:
   Object.assign(skater as unknown as { _yaw: number; _speed: number }, { _yaw: yaw, _speed: speed });
   const detector = new GrindDetector();
   detector.register({ grindPath: path });
-  let railYaw = 0;
   const frame = (f: boolean, input = ride) => {
     const was = detector.isGrinding;
     skater.update(1 / 60, input);
-    const at = detector.update(skater.feet, f, 1 / 60);
-    if (at) { skater.rideRail(at.position); railYaw = at.yaw; if (!was) skater.setGrinding('fifty_fifty'); }
-    else if (was) skater.leaveRail(railYaw);
+    if (was && skater.grindType === null) detector.release();
+    const at = detector.update(skater.feet, f, 1 / 60, { yaw: skater.yaw, speed: skater.speed, ready: skater.readyToGrind });
+    if (at) { if (was) skater.rideRail(at.position); else skater.startGrind('fifty_fifty', at); }
+    else if (skater.grindType !== null) skater.leaveRail();
   };
   return { w, path, skater, detector, frame };
 }
@@ -76,7 +76,6 @@ describe('riding a grind', () => {
 
   it.each([EAST, EAST + 0.5, 0])('lands on the rail once and does not keep falling, heading %f', (yaw) => {
     const { skater, frame } = session('rail', { x: -3, feet: 0.9, z: 0.3 }, yaw);
-    skater.startFlip('kickflip'); // in the air with a trick to land
     let landings = 0;
     for (let i = 0; i < 40; i++) {
       frame(true);
@@ -99,6 +98,107 @@ describe('riding a grind', () => {
     for (let i = 0; i < 20 && drop < 0; i++) { frame(true); drop = skater.consumeLanding()?.snapshot.dropHeight ?? -1; }
     expect(drop).toBeGreaterThanOrEqual(0);
     expect(drop).toBeLessThan(1);
+  });
+});
+
+describe('the ride along a rail', () => {
+  const long = (w: CANNON.World) => new Rail({ position: new THREE.Vector3(), length: 200, height: 0.6 }, w).grindPath;
+  const speedAfter = (speed: number) => {
+    const { skater, frame } = session(long, { x: 0, feet: 0.9, z: 0 }, EAST, speed);
+    for (let i = 0; i < 30; i++) frame(true, idle);
+    return skater.speed;
+  };
+
+  it('keeps the speed the rider came with, slowing gently, and never crawls', () => {
+    expect(speedAfter(12)).toBeGreaterThan(10);
+    expect(speedAfter(12)).toBeLessThan(12);
+    expect(speedAfter(1)).toBeGreaterThan(3.2);
+    expect(speedAfter(1)).toBeLessThanOrEqual(4);
+  });
+
+  it.each([1, -1])('travels the way the rider was heading (%i)', (way) => {
+    const { skater, frame } = session('rail', { x: 0, feet: 0.9, z: 0.2 }, way * EAST + 0.3);
+    for (let i = 0; i < 12; i++) frame(true);
+    expect(skater.feet.x * way).toBeGreaterThan(1);
+    expect(Math.sin(skater.yaw)).toBeCloseTo(way, 1);
+  });
+
+  it('has to be balanced: left alone it is lost, against the drift it is held', () => {
+    const run = (balance: boolean) => {
+      const { skater, frame } = session(long, { x: -95, feet: 0.9, z: 0 }, EAST, 4);
+      for (let i = 0; i < 60 * 9; i++) {
+        const b = balance ? skater.grindBalance ?? 0 : 0;
+        frame(true, { ...idle, left: b > 0.1, right: b < -0.1 });
+        if (skater.consumeGrindFail()) return i / 60;
+      }
+      return null;
+    };
+    expect(run(false)).not.toBeNull();
+    expect(run(false)!).toBeGreaterThan(1.5);
+    expect(run(true)).toBeNull();
+  });
+
+  it('ignores an A or D still held from choosing the grind', () => {
+    const { skater, frame } = session(long, { x: 0, feet: 0.9, z: 0 });
+    for (let i = 0; i < 45; i++) frame(true, { ...idle, left: true });
+    expect(Math.abs(skater.grindBalance!)).toBeLessThan(0.6);
+    frame(true, idle);
+    for (let i = 0; i < 45; i++) frame(true, { ...idle, left: true });
+    expect(skater.grindBalance!).toBeLessThan(-0.5);
+  });
+});
+
+describe('popping off a rail with F still held', () => {
+  it.each(['rail', 'ledge', 'kit barrier'])('ollies off the %s and lands clean', (name) => {
+    const { skater, detector, frame } = session(name, { x: name === 'kit barrier' ? -1.1 : -3, feet: 1.2, z: 0 }, EAST, 5);
+    for (let i = 0; i < 6; i++) frame(true, idle);
+    skater.consumeLanding();
+    for (let i = 0; i < 8; i++) frame(true, { ...idle, ollieHeld: true });
+    const y = skater.feet.y;
+    frame(true, idle);
+    expect(skater.isAirborne).toBe(true);
+    expect(skater.grindType).toBeNull();
+    expect(detector.isGrinding).toBe(false);
+    let peak = 0;
+    for (let i = 0; i < 90 && !skater.isGrounded; i++) { frame(true, idle); peak = Math.max(peak, skater.feet.y - y); }
+    expect(peak).toBeGreaterThan(0.6);
+    expect(detector.isGrinding).toBe(false);
+    expect(judgeLanding(skater.consumeLanding()!.snapshot)).toEqual({ clean: true });
+  });
+
+  it('flips off with J', () => {
+    const { skater, frame } = session('rail', { x: -3, feet: 1.2, z: 0 }, EAST, 5);
+    for (let i = 0; i < 6; i++) frame(true, idle);
+    for (let i = 0; i < 15; i++) frame(true, { ...idle, flipHeld: 'heelflip' });
+    frame(true, idle);
+    expect(skater.isAirborne).toBe(true);
+    expect(skater.trick).toBe('heelflip');
+  });
+
+  it('hops to the side being held', () => {
+    for (const side of [1, -1]) {
+      const { skater, frame } = session('rail', { x: -3, feet: 1.2, z: 0 }, EAST, 5);
+      for (let i = 0; i < 6; i++) frame(true, idle);
+      frame(true, { ...idle, ollieHeld: true });
+      // Heading east, the rider's right is +z
+      for (let i = 0; i < 10; i++) frame(true, { ...idle, right: side > 0, left: side < 0 });
+      expect(skater.feet.z * side).toBeGreaterThan(0.1);
+    }
+  });
+});
+
+describe('catching a rail in the middle of a trick', () => {
+  it('waits for the flip to finish instead of bailing', () => {
+    const { skater, detector, frame } = session('high rail', { x: -3.4, feet: 1.5, z: 0 }, EAST, 5);
+    skater.startFlip('kickflip');
+    frame(true, idle);
+    expect(detector.isGrinding).toBe(false);
+    for (let i = 0; i < 60 && !detector.isGrinding; i++) frame(true, idle);
+    expect(detector.isGrinding).toBe(true);
+    const landing = skater.consumeLanding()!;
+    expect(judgeLanding(landing.snapshot)).toEqual({ clean: true });
+    expect(landing.airTricks).toEqual(['kickflip']);
+    expect(skater.consumeStarted()).toEqual(['fifty_fifty']);
   });
 });
 
@@ -127,7 +227,8 @@ describe('snapping to a grind line', () => {
 
 describe('leaving a grind', () => {
   it.each([EAST, EAST + 0.4, EAST - 0.4, -EAST])('letting go on a rail drops off beside it, heading %f', (yaw) => {
-    const { skater, frame } = session('rail', { x: -2, feet: 0.9, z: 0 }, yaw);
+    // Far enough from the end the rider is heading for
+    const { skater, frame } = session('rail', { x: -2 * Math.sign(Math.sin(yaw)), feet: 0.9, z: 0 }, yaw);
     for (let i = 0; i < 20; i++) frame(true);
     skater.consumeLanding();
     let last = skater.feet.y, frames = 0;

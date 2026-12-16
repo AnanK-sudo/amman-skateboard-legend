@@ -43,6 +43,19 @@ describe('ManualBalance', () => {
     }
   });
 
+  it('is harder after earlier manuals in the same combo', () => {
+    const lasts = (level: number) => {
+      const b = new ManualBalance(() => 0.9);
+      b.start(level);
+      let t = 0;
+      while (!b.update(1 / 60, 0)) t += 1 / 60;
+      return t;
+    };
+    expect(lasts(1)).toBeLessThan(lasts(0));
+    expect(lasts(3)).toBeLessThan(lasts(1));
+    expect(lasts(3)).toBeGreaterThan(lasts(0) * 0.5);
+  });
+
   it('can be held for six seconds with slow human reactions', () => {
     let seed = 11;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

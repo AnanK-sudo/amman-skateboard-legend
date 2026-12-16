@@ -4,15 +4,36 @@ export interface GrindableObject {
   grindPath: { start: THREE.Vector3; end: THREE.Vector3 };
 }
 
+export interface GrindRider {
+  /** Heading; the grind goes the way along the line that is closest to it */
+  yaw: number;
+  /** Metres per second along the line */
+  speed: number;
+  /** False while catching a line would be a bail (mid flip, grab or spin) */
+  ready: boolean;
+}
+
+export interface GrindPoint {
+  position: THREE.Vector3;
+  /** Direction of travel along the line */
+  yaw: number;
+}
+
+/** How close the board has to be to catch a line */
+const SNAP_DISTANCE = 1.5;
+/** A line with less than this left ahead is not worth catching */
+const MIN_AHEAD = 0.3;
+/** Headings within about 6 degrees of square to the line go the longer way */
+const SQUARE = 0.1;
+
+/** Finds the line to grind and moves along it. Speed, balance and popping off belong to the Skater */
 export class GrindDetector {
   private grindables: GrindableObject[] = [];
-  private _isGrinding = false;
-  private _grindProgress = 0; // 0-1 along the rail
-  private _grindTarget: GrindableObject | null = null;
-  readonly grindSpeed = 8; // meters per second along rail
-  private snapDistance = 1.5; // how close to rail to start grinding
-  private snapCooldown = 0; // prevents immediate re-snap after grind ends at rail tip
-  private finished: GrindableObject | null = null; // ridden to its end; F has to be let go before it catches again
+  private target: GrindableObject | null = null;
+  private progress = 0; // 0 to 1 from the line's start
+  private way: 1 | -1 = 1;
+  private snapCooldown = 0; // prevents an immediate catch after a grind ends
+  private finished: GrindableObject | null = null; // left behind; F has to be let go before it catches again
 
   register(obj: GrindableObject): void {
     this.grindables.push(obj);
@@ -20,103 +41,79 @@ export class GrindDetector {
 
   clear(): void {
     this.grindables = [];
-    this._isGrinding = false;
-    this._grindTarget = null;
+    this.target = null;
     this.snapCooldown = 0;
     this.finished = null;
   }
 
-  get isGrinding(): boolean { return this._isGrinding; }
-  get grindProgress(): number { return this._grindProgress; }
+  get isGrinding(): boolean { return this.target !== null; }
+  get grindProgress(): number { return this.progress; }
 
-  // Call each frame with the skater's feet (the board touches the line, not the body's centre) and whether grind button (F) is held
-  update(
-    feet: THREE.Vector3,
-    grindInput: boolean,
-    delta: number
-  ): { position: THREE.Vector3; yaw: number } | null {
-
-    if (this.snapCooldown > 0) this.snapCooldown -= delta;
-    if (!grindInput) this.finished = null;
-
-    if (this._isGrinding && this._grindTarget) {
-      // Continue grinding — move along rail
-      this._grindProgress += (this.grindSpeed * delta) / this.getRailLength(this._grindTarget);
-
-      if (this._grindProgress >= 1 || !grindInput) {
-        // End grind — cooldown prevents immediate re-snap on the same rail
-        if (this._grindProgress >= 1) {
-          this.snapCooldown = 0.3;
-          if (grindInput) this.finished = this._grindTarget;
-        }
-        this._isGrinding = false;
-        this._grindTarget = null;
-        return null;
-      }
-
-      // Interpolate position along rail
-      const pos = this.getPointOnRail(this._grindTarget, this._grindProgress);
-      const dir = new THREE.Vector3().subVectors(
-        this._grindTarget.grindPath.end,
-        this._grindTarget.grindPath.start
-      ).normalize();
-      const yaw = Math.atan2(-dir.x, -dir.z);
-
-      return { position: pos, yaw };
-    }
-
-    // Not grinding — check if we should start (skip during cooldown)
-    if (grindInput && !this._isGrinding && this.snapCooldown <= 0) {
-      let closest: GrindableObject | null = null;
-      let closestDist = this.snapDistance;
-
-      for (const obj of this.grindables) {
-        if (obj === this.finished) continue;
-        const dist = this.distanceToRail(feet, obj);
-        if (dist < closestDist) {
-          closestDist = dist;
-          closest = obj;
-        }
-      }
-
-      if (closest) {
-        this._isGrinding = true;
-        this._grindTarget = closest;
-        this._grindProgress = this.getClosestT(feet, closest);
-        const pos = this.getPointOnRail(closest, this._grindProgress);
-        const dir = new THREE.Vector3().subVectors(
-          closest.grindPath.end,
-          closest.grindPath.start
-        ).normalize();
-        return { position: pos, yaw: Math.atan2(-dir.x, -dir.z) };
-      }
-    }
-
-    return null;
+  /** The rider left the line (popped off, bailed, switched zone); it won't catch again until F is let go */
+  release(): void {
+    if (!this.target) return;
+    this.finished = this.target;
+    this.target = null;
+    this.snapCooldown = 0.3;
   }
 
-  private getRailLength(obj: GrindableObject): number {
+  /** Each frame, with the rider's feet (the board touches the line, not the body's centre) and whether F is held */
+  update(feet: THREE.Vector3, held: boolean, delta: number, rider: GrindRider): GrindPoint | null {
+    if (this.snapCooldown > 0) this.snapCooldown -= delta;
+    if (!held) this.finished = null;
+
+    if (this.target) {
+      this.progress += (this.way * rider.speed * delta) / this.length(this.target);
+      if (this.way > 0 ? this.progress >= 1 : this.progress <= 0) { this.release(); return null; }
+      if (!held) { this.target = null; return null; }
+      return this.point();
+    }
+
+    if (!held || !rider.ready || this.snapCooldown > 0) return null;
+    let closest = SNAP_DISTANCE;
+    for (const obj of this.grindables) {
+      if (obj === this.finished) continue;
+      const t = this.closestT(feet, obj);
+      const dist = this.at(obj, t).distanceTo(feet);
+      if (dist >= closest) continue;
+      const way = this.wayAlong(obj, t, rider.yaw);
+      const ahead = (way > 0 ? 1 - t : t) * this.length(obj);
+      if (ahead < MIN_AHEAD) continue;
+      closest = dist;
+      this.target = obj;
+      this.progress = t;
+      this.way = way;
+    }
+    return this.target ? this.point() : null;
+  }
+
+  private wayAlong(obj: GrindableObject, t: number, yaw: number): 1 | -1 {
+    const { start, end } = obj.grindPath;
+    const dx = end.x - start.x, dz = end.z - start.z;
+    const along = (Math.sin(yaw) * dx + Math.cos(yaw) * dz) / (Math.hypot(dx, dz) || 1);
+    if (Math.abs(along) < SQUARE) return t <= 0.5 ? 1 : -1;
+    return along > 0 ? 1 : -1;
+  }
+
+  private point(): GrindPoint {
+    const { start, end } = this.target!.grindPath;
+    return {
+      position: this.at(this.target!, this.progress),
+      yaw: Math.atan2((end.x - start.x) * this.way, (end.z - start.z) * this.way),
+    };
+  }
+
+  private length(obj: GrindableObject): number {
     return obj.grindPath.start.distanceTo(obj.grindPath.end);
   }
 
-  private getPointOnRail(obj: GrindableObject, t: number): THREE.Vector3 {
+  private at(obj: GrindableObject, t: number): THREE.Vector3 {
     return new THREE.Vector3().lerpVectors(obj.grindPath.start, obj.grindPath.end, t);
   }
 
-  private getClosestT(pos: THREE.Vector3, obj: GrindableObject): number {
+  private closestT(pos: THREE.Vector3, obj: GrindableObject): number {
     const ab = new THREE.Vector3().subVectors(obj.grindPath.end, obj.grindPath.start);
-    const ap = new THREE.Vector3().subVectors(pos, obj.grindPath.start);
-    const t = ap.dot(ab) / ab.dot(ab);
+    const t = pos.clone().sub(obj.grindPath.start).dot(ab) / ab.dot(ab);
     return Math.max(0, Math.min(1, t));
-  }
-
-  private distanceToRail(pos: THREE.Vector3, obj: GrindableObject): number {
-    const t = this.getClosestT(pos, obj);
-    const closest = this.getPointOnRail(obj, t);
-    // Only count horizontal + small vertical tolerance
-    const dx = pos.x - closest.x;
-    const dy = pos.y - closest.y;
-    const dz = pos.z - closest.z;
-    return Math.sqrt(dx * dx + dy * dy + dz * dz);
   }
 }

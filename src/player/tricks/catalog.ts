@@ -1,4 +1,4 @@
-export type Family = 'ollie' | 'flip' | 'grab' | 'grind' | 'manual' | 'spin';
+export type Family = 'ollie' | 'flip' | 'grab' | 'grind' | 'manual' | 'revert' | 'spin';
 
 /** Direction held at the moment the trick button is pressed */
 export type Dir = 'none' | 'W' | 'S' | 'A' | 'D' | 'WA' | 'WD' | 'SA' | 'SD';
@@ -19,6 +19,8 @@ export interface GrindAngle {
   pitch: number;
   /** Radians, toe edge down */
   roll: number;
+  /** Metres the board sits back along its own length, so its nose (+) or tail (-) is on the rail */
+  slide: number;
 }
 
 export interface TrickDef {
@@ -38,7 +40,7 @@ const flip = (id: string, name: string, dir: Dir, score: number, m: Partial<Flip
 const grab = (id: string, name: string, dir: Dir, score: number, hand: 'front' | 'back', spot: 'toe' | 'heel' | 'nose' | 'tail'): TrickDef =>
   ({ id, name, family: 'grab', dir, score, grab: { hand, spot } });
 const grind = (id: string, name: string, dir: Dir, score: number, g: Partial<GrindAngle>): TrickDef =>
-  ({ id, name, family: 'grind', dir, score, grind: { yaw: 0, pitch: 0, roll: 0, ...g } });
+  ({ id, name, family: 'grind', dir, score, grind: { yaw: 0, pitch: 0, roll: 0, slide: 0, ...g } });
 
 const LIST: TrickDef[] = [
   { id: 'ollie', name: 'Ollie', family: 'ollie', score: 50 },
@@ -66,9 +68,12 @@ const LIST: TrickDef[] = [
   grind('lipslide',    'Lipslide',   'D',    600, { yaw: -0.25 }),
   grind('crooked',     'Crooked',    'WA',   650, { pitch: -0.18, yaw: 0.06 }),
   grind('smith',       'Smith',      'SD',   650, { pitch: 0.14, roll: 0.35 }),
+  grind('noseslide',   'Noseslide',  'WD',   600, { yaw: 0.25, pitch: -0.08, slide: 0.32 }),
+  grind('tailslide',   'Tailslide',  'SA',   650, { yaw: -0.25, pitch: 0.08, slide: -0.32 }),
 
   { id: 'manual',      name: 'Manual',      family: 'manual', dir: 'none', score: 100 },
   { id: 'nose_manual', name: 'Nose Manual', family: 'manual', dir: 'W',    score: 150 },
+  { id: 'revert',      name: 'Revert',      family: 'revert', score: 100 },
 
   { id: 'spin_180', name: '180', family: 'spin', score: 250 },
   { id: 'spin_360', name: '360', family: 'spin', score: 400 },
