@@ -11,19 +11,18 @@ Claude: read this whole file at the start of every session, on either laptop. Fo
 
 Overwrite this section at the end of every session. It stands in for Claude's memory, which stays on the laptop where it was written.
 
-- **Updated:** 2026-12-15, laptop B
-- **Branch with the latest work:** `main`
-- **Live:** https://skate.var.it.com, gameplay from `48e6938` (14 riders, open world, geometry colliders)
+- **Updated:** 2026-12-16, laptop B
+- **Branch with the latest work:** `feat/bails` (includes `feat/trick-camera`, PR #3, which merges first)
+- **Live:** https://skate.var.it.com, gameplay from `48e6938` (14 riders, open world, geometry colliders). Ramp riding is merged to `main` but not on Vercel yet.
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done.
-- **In progress:** design talk on Anan's feel check, no code changed yet. Notes so far, confirmed by testing on laptop B:
-  - Trick camera: the swoop (`Camera.ts`) swings in within about 0.35 s, during the flip itself, and leaves when it ends, so the trick is hard to see.
-  - Walking off the board looks unnatural (`SkaterModel.walkFootLocal`: sliding sine feet, no heel-toe or hip motion; arms only twist).
-  - Bails: the body tips over stiff as one piece around the feet, lies frozen, then swings back up. Proposed: falls that match the cause and speed, keep momentum, arms and knees break the fall, get up through hands and knees.
-  - Ramps: one ground ray at the body centre and no slope tilt, so the board and legs sink into ramps. Off a lip the rider leaves with zero vertical speed and just drops. Ollies on a ramp get cancelled as the ground rises under the rider.
-  - Layouts: the skate park "quarter pipes" are flat wedges facing sideways with 2.5 m vertical backs. Anan wants all three zones rebuilt.
-  - Decided: both kinds of ramp. Curved quarter pipes (ride up, slow down, air straight up and land back on the face) and launch ramps that throw you forward.
-- **Next:** finish the questions (what made the layouts feel wrong is open), then write the design in `docs/superpowers/specs/` before building.
-- **Where to tune:** `LandingJudge.ts` (bail strictness), `src/player/tricks/catalog.ts` (trick timing), `src/player/anim/poses.ts` and `src/player/anim/tricks.ts` (poses). With `npm run dev` running, `/pose-lab.html` shows poses from four angles.
+- **Feel-check fixes, five pieces.** Designs and plans are in `docs/superpowers/`:
+  1. Ramps: merged (PR #2).
+  2. Trick camera: PR #3.
+  3. Bails and get-up: `feat/bails`. Nine falls in `src/player/bail/falls.ts`, the body's motion in `BailBody.ts`, posing in `FallPoser.ts`.
+  4. Walking off the board looks unnatural (`SkaterModel.walkFootLocal`: sliding sine feet, no heel-toe or hip motion; arms only twist). Not started.
+  5. Layouts of all three zones, from real spots: 7Hills Skatepark, Al-Thaqafeh Street in Shmeisani, the Al-Kalha stairs. Not started.
+- **Next:** piece 4, the walk.
+- **Where to tune:** `LandingJudge.ts` (bail strictness), `src/player/tricks/catalog.ts` (trick timing), `src/player/anim/poses.ts` and `src/player/anim/tricks.ts` (poses). With `npm run dev` running, `/pose-lab.html` shows poses from four angles, and `/pose-lab.html?s=fall&fall=all` shows every fall frame by frame (`&skin=alien`, `&view=front`, `&side=-1`).
 
 ## Set up laptop B (once)
 
