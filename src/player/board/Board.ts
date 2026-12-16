@@ -8,14 +8,14 @@ const SIDE_FRICTION = 6;        // across the board, wheels down: wheels don't s
 const SCRAPE_FRICTION = 3;      // upside down or on its side
 const SPIN_DAMPING = 2.5;
 const RESTITUTION = 0.4;
-/** Hits harder than this, m/s, set the board spinning */
-const SPIN_HIT = 0.5;
+/** Hits harder than this, m/s, bounce and spin the board; a softer one is it leaning on the wall */
+const BOUNCE_SPEED = 0.5;
 const SETTLE_SPEED = 0.05;
 /** Steeper than this the board rolls or scrapes down; gentler, it stops like on the flat, so streets keep it */
 const ROLL_SLOPE = THREE.MathUtils.degToRad(10);
 const TILT_RATE = 15;
-/** Moved less than this in STUCK_TIME while grounded: something holds it, so it has settled */
-const STUCK_DISTANCE = 0.02;
+/** Moved less than this in STUCK_TIME on a steep slope: a wall or ledge holds it, so it has settled */
+const STUCK_DISTANCE = 0.1;
 const STUCK_TIME = 1;
 
 /** The board on its own after a bail: slides, bounces off walls, rolls down slopes, settles */
@@ -68,10 +68,11 @@ export class Board {
     if (n) {
       const into = this.velocity.x * n.x + this.velocity.z * n.z;
       if (into < 0) {
-        this.velocity.x -= (1 + RESTITUTION) * into * n.x;
-        this.velocity.z -= (1 + RESTITUTION) * into * n.z;
-        // Leaning on a wall down a slope is not a hit
-        if (into < -SPIN_HIT) this.yawRate += into * 0.3;
+        const hit = into < -BOUNCE_SPEED;
+        const stop = hit ? 1 + RESTITUTION : 1;
+        this.velocity.x -= stop * into * n.x;
+        this.velocity.z -= stop * into * n.z;
+        if (hit) this.yawRate += into * 0.3;
       }
     }
     this.position.x += this.velocity.x * dt;
@@ -99,7 +100,7 @@ export class Board {
       }
       this.applyFriction(dt);
       const still = Math.hypot(this.velocity.x, this.velocity.z) < SETTLE_SPEED && this.velocity.y === 0;
-      if ((still && !steep) || this.held(dt)) {
+      if (steep ? this.held(dt) : still) {
         this.pitch = contact?.pitch ?? 0;
         this.roll = contact?.roll ?? 0;
         this.velocity.set(0, 0, 0);
