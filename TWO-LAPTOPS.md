@@ -12,12 +12,12 @@ Claude: read this whole file at the start of every session, on either laptop. Fo
 Overwrite this section at the end of every session. It stands in for Claude's memory, which stays on the laptop where it was written.
 
 - **Updated:** 2026-12-16, laptop B
-- **Branch with the latest work:** `feat/bails` (includes `feat/trick-camera`, PR #3, which merges first)
-- **Live:** https://skate.var.it.com, gameplay from `48e6938` (14 riders, open world, geometry colliders). Ramp riding is merged to `main` but not on Vercel yet.
+- **Branch with the latest work:** `feat/bails`
+- **Live:** https://skate.var.it.com, gameplay from `48e6938` (14 riders, open world, geometry colliders). Ramp riding and the trick camera are merged to `main` but not on Vercel yet.
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done.
 - **Feel-check fixes, five pieces.** Designs and plans are in `docs/superpowers/`:
   1. Ramps: merged (PR #2).
-  2. Trick camera: PR #3.
+  2. Trick camera: merged (PR #3).
   3. Bails and get-up: `feat/bails`. Nine falls in `src/player/bail/falls.ts`, the body's motion in `BailBody.ts`, posing in `FallPoser.ts`.
   4. Walking off the board looks unnatural (`SkaterModel.walkFootLocal`: sliding sine feet, no heel-toe or hip motion; arms only twist). Not started.
   5. Layouts of all three zones, from real spots: 7Hills Skatepark, Al-Thaqafeh Street in Shmeisani, the Al-Kalha stairs. Not started.
