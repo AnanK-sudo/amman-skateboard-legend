@@ -8,10 +8,10 @@ Anan asked for this while asleep: finish the tricks, review the whole game, buil
 
 - [x] `tricks/moves.ts` (K moves as data), `SpecialMeter.ts`, `anim/flipCurve.ts`, catalog (doubles, triples, 720, 900, moves, bluntslide, darkslide)
 - [x] `Skater.ts`: lip boost, floaty pipe air, 750 deg/s pipe spins that settle on half turns, J again adds a turn, K moves, handplant at the lip
-- [ ] `anim/tricks.ts`: share `flipCurve`, `FLIP_BODY` through `TRICKS[id].base`, poses for the K moves
-- [ ] `SkaterModel.ts`: turn rider and board with `bodyTurn()` about the body's centre, body varial turns the feet too, plant hand on the coping by IK, foot lifts along the board's up and not the world's, darkslide board upside down
-- [ ] `main.ts`: `presses.move`, J in the air adds a turn, meter (bank ids before `cashOut`, spend, bail, drain), `landClean(halfTurns + moveTurns)`, MORE AIR, HUD meter, trail colour
-- [ ] Trick list: K moves, J again, spins to 900
+- [x] `anim/tricks.ts`: share `flipCurve`, `FLIP_BODY` through `TRICKS[id].base`, poses for the K moves
+- [x] `SkaterModel.ts`: turn rider and board with `bodyTurn()` about the body's centre, body varial turns the feet too, plant hand on the coping by IK, foot lifts along the board's up and not the world's, darkslide board upside down
+- [x] `main.ts`: `presses.move`, J in the air adds a turn, meter (bank ids before `cashOut`, spend, bail, drain), `landClean(halfTurns + moveTurns)`, MORE AIR, HUD meter, trail colour
+- [x] Trick list: K moves, J again, spins to 900
 - [ ] Tests, pose strips looked at, real-game check: 1.1 s or more from a 20 m run-up, every move lands
 - [ ] Merge and deploy
 
