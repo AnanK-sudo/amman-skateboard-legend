@@ -159,14 +159,14 @@ describe('RiderMode bails from odd places', () => {
   /** Skater stand-in holding just what a bail reads */
   const from = (s: Partial<Record<'yaw' | 'spinAngle' | 'slopePitch' | 'slopeRoll' | 'verticalSpeed', number>> & { grindType?: string; isAirborne?: boolean; y?: number }) => {
     const skater = {
-      position: new THREE.Vector3(0, s.y ?? 0.9, 0), speed: 6, yaw: 0, spinAngle: 0, slopePitch: 0, slopeRoll: 0,
+      feet: new THREE.Vector3(0, (s.y ?? 0.9) - 0.9, 0), speed: 6, yaw: 0, spinAngle: 0, slopePitch: 0, slopeRoll: 0,
       verticalSpeed: 0, grindType: null, isAirborne: false, clearHeld() {}, ...s,
     } as unknown as Skater;
     return new RiderMode(skater, new Board(), new Walker(), () => 0.75);
   };
 
   it('starts a grind bail on the rail, and off to one side of it', () => {
-    const mode = from({ grindType: 'fifty_fifty', y: 0.6 });
+    const mode = from({ grindType: 'fifty_fifty', y: 1.5 });
     mode.bail('unfinished');
     expect(mode.riderFeet.y).toBeCloseTo(0.6);
     expect(mode.board.position.y).toBeCloseTo(0.6);

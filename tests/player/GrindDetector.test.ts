@@ -70,6 +70,27 @@ describe('GrindDetector', () => {
     expect(detector.isGrinding).toBe(false);
   });
 
+  it('does not hop back onto the end of a finished rail until F is let go', () => {
+    detector.register(makeRail(0, 0, 1, 0));
+    const atEnd = new THREE.Vector3(1.2, 0, 0.3);
+    detector.update(new THREE.Vector3(0.9, 0.5, 0), true, 1 / 60);
+    for (let i = 0; i < 120; i++) {
+      detector.update(atEnd, true, 1 / 60);
+      if (i > 5) expect(detector.isGrinding).toBe(false);
+    }
+    detector.update(atEnd, false, 1 / 60);
+    detector.update(atEnd, true, 1 / 60);
+    expect(detector.isGrinding).toBe(true);
+  });
+
+  it('runs from one rail onto the next with F held', () => {
+    detector.register(makeRail(0, 0, 1, 0));
+    detector.register(makeRail(4, 0, 6, 0));
+    detector.update(new THREE.Vector3(0.9, 0.5, 0), true, 1 / 60);
+    for (let i = 0; i < 30; i++) detector.update(new THREE.Vector3(1.2, 0, 0), true, 1 / 60);
+    expect(detector.update(new THREE.Vector3(3.5, 0, 0), true, 1 / 60)?.position.x).toBeCloseTo(4);
+  });
+
   it('clear() stops grinding and removes all rails', () => {
     detector.register(makeRail(-3, 0, 3, 0));
     detector.update(new THREE.Vector3(0, 0.5, 0), true, 1 / 60); // start

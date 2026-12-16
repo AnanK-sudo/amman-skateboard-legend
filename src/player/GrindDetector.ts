@@ -12,6 +12,7 @@ export class GrindDetector {
   readonly grindSpeed = 8; // meters per second along rail
   private snapDistance = 1.5; // how close to rail to start grinding
   private snapCooldown = 0; // prevents immediate re-snap after grind ends at rail tip
+  private finished: GrindableObject | null = null; // ridden to its end; F has to be let go before it catches again
 
   register(obj: GrindableObject): void {
     this.grindables.push(obj);
@@ -22,19 +23,21 @@ export class GrindDetector {
     this._isGrinding = false;
     this._grindTarget = null;
     this.snapCooldown = 0;
+    this.finished = null;
   }
 
   get isGrinding(): boolean { return this._isGrinding; }
   get grindProgress(): number { return this._grindProgress; }
 
-  // Call each frame with skater position and whether grind button (F) is held
+  // Call each frame with the skater's feet (the board touches the line, not the body's centre) and whether grind button (F) is held
   update(
-    skaterPos: THREE.Vector3,
+    feet: THREE.Vector3,
     grindInput: boolean,
     delta: number
   ): { position: THREE.Vector3; yaw: number } | null {
 
     if (this.snapCooldown > 0) this.snapCooldown -= delta;
+    if (!grindInput) this.finished = null;
 
     if (this._isGrinding && this._grindTarget) {
       // Continue grinding — move along rail
@@ -42,7 +45,10 @@ export class GrindDetector {
 
       if (this._grindProgress >= 1 || !grindInput) {
         // End grind — cooldown prevents immediate re-snap on the same rail
-        if (this._grindProgress >= 1) this.snapCooldown = 0.3;
+        if (this._grindProgress >= 1) {
+          this.snapCooldown = 0.3;
+          if (grindInput) this.finished = this._grindTarget;
+        }
         this._isGrinding = false;
         this._grindTarget = null;
         return null;
@@ -65,7 +71,8 @@ export class GrindDetector {
       let closestDist = this.snapDistance;
 
       for (const obj of this.grindables) {
-        const dist = this.distanceToRail(skaterPos, obj);
+        if (obj === this.finished) continue;
+        const dist = this.distanceToRail(feet, obj);
         if (dist < closestDist) {
           closestDist = dist;
           closest = obj;
@@ -75,7 +82,7 @@ export class GrindDetector {
       if (closest) {
         this._isGrinding = true;
         this._grindTarget = closest;
-        this._grindProgress = this.getClosestT(skaterPos, closest);
+        this._grindProgress = this.getClosestT(feet, closest);
         const pos = this.getPointOnRail(closest, this._grindProgress);
         const dir = new THREE.Vector3().subVectors(
           closest.grindPath.end,

@@ -55,6 +55,10 @@ const POP_GRACE = 0.1;
 /** Longest move per physics step, so a slow frame can't carry the rider through a ramp */
 const MAX_STEP_TRAVEL = 0.25;
 const MAX_SUBSTEPS = 8;
+/** A grind line with nothing to stand on this far either side of it is a rail, not a ledge */
+const RAIL_HALF_WIDTH = 0.12;
+/** Sideways speed that takes the rider clear of a rail they let go of */
+const RAIL_HOP_OFF = 1.5;
 
 export class Skater {
   readonly body: CANNON.Body;
@@ -83,6 +87,9 @@ export class Skater {
   private _slopePitch = 0;
   private _slopeRoll = 0;
   private popGrace = 0;
+  /** Sideways speed in the air after letting go of a rail */
+  private driftX = 0;
+  private driftZ = 0;
 
   private charge = 0;
   /** Which key is charging the pop: the first one held on the ground owns it, the other is ignored until release */
@@ -169,6 +176,12 @@ export class Skater {
     return this._positionVec.set(p.x, p.y, p.z);
   }
 
+  /** The point under the board: on the ground, a step above it, or on a grind line */
+  get feet(): THREE.Vector3 {
+    const p = this.body.position;
+    return new THREE.Vector3(p.x, p.y - HALF_HEIGHT, p.z);
+  }
+
   /** The trick the animation should show */
   get trick(): TrickAnim {
     if (this.manualId) return this.manualId;
@@ -228,6 +241,28 @@ export class Skater {
 
   setGrinding(type: string | null): void { this._grindType = type; }
 
+  /** Holds the board on a grind line; point is where it touches */
+  rideRail(point: { x: number; y: number; z: number }): void {
+    this.body.position.set(point.x, point.y + HALF_HEIGHT, point.z);
+  }
+
+  /** The grind is over. A ledge can be ridden on from here; a rail can't, so the rider hops off to the side they head for */
+  leaveRail(railYaw: number): void {
+    this._grindType = null;
+    const { x, y, z } = this.feet;
+    const ax = Math.cos(railYaw), az = -Math.sin(railYaw);
+    const standable = [-RAIL_HALF_WIDTH, RAIL_HALF_WIDTH].some((s) =>
+      y - (groundHit(this.world, x + ax * s, z + az * s, y + STEP_HEIGHT)?.y ?? 0) <= STEP_HEIGHT);
+    if (standable) return;
+    const side = Math.sin(this._yaw) * ax + Math.cos(this._yaw) * az < -1e-6 ? -1 : 1;
+    if (!this.airborne) this.leaveGround(0);
+    this.driftX = ax * side * RAIL_HOP_OFF;
+    this.driftZ = az * side * RAIL_HOP_OFF;
+    // Clear of the pipe, so the first frame of the fall doesn't land back on it
+    this.body.position.x += ax * side * RAIL_HALF_WIDTH / 2;
+    this.body.position.z += az * side * RAIL_HALF_WIDTH / 2;
+  }
+
   /** After a clean landing: a 180 or 540 rides out fakie */
   landClean(halfTurns: number): void {
     if (Math.abs(halfTurns) % 2 === 1) this._fakie = !this._fakie;
@@ -263,6 +298,7 @@ export class Skater {
     this.jPopped = false;
     this.flipPopPending = false;
     this._crouched = false;
+    this.driftX = this.driftZ = 0;
     this._spinAngle = 0;
     this.airTricks = [];
     this.grabTicksTotal = 0;
@@ -304,8 +340,8 @@ export class Skater {
     // ── Speed ──
     const onSurface = !this.airborne && this._grindType === null;
     const onSlope = onSurface && Math.abs(this.pitch) > SLOPE_MIN;
-    // Nobody can push up a transition
-    const wantPush = input.forward && !input.backward && !this.airborne && !inManual && !(onSurface && this.pitch > PUSH_MAX_PITCH);
+    // Nobody can push up a transition, or off a rail
+    const wantPush = input.forward && !input.backward && onSurface && !inManual && this.pitch <= PUSH_MAX_PITCH;
     const thrusting = this.push.update(delta, this._speed, wantPush, this._speed >= this.maxSpeed * 0.98);
     this.isPushing = this.push.phase !== 'none';
     if (thrusting) {
@@ -348,11 +384,18 @@ export class Skater {
     }
     this.body.position.x += dx;
     this.body.position.z += dz;
+    if (this.driftX !== 0 || this.driftZ !== 0) {
+      const [sx, sz] = resolveWalls(this.world, this.body.position.x, feetY, this.body.position.z, this.driftX * delta, this.driftZ * delta, RIDER_PROBE);
+      this.body.position.x += sx;
+      this.body.position.z += sz;
+    }
 
     // ── Ground ──
     const groundBefore = this.groundY;
-    const hit = sampleContact(this.world, this.body.position.x, this.body.position.z, this._yaw, this.body.position.y + 2);
-    this.groundY = hit?.y ?? 0;
+    const onRail = this._grindType !== null;
+    // The pipe is too thin to find by ray from a rider who has drifted off its line; a grind holds them on it anyway
+    const hit = onRail ? null : sampleContact(this.world, this.body.position.x, this.body.position.z, this._yaw, this.body.position.y + 2);
+    this.groundY = onRail ? feetY : hit?.y ?? 0;
     // A flat top more than a step above the feet is a ledge we clipped into, not ground to snap up onto.
     // If the ground under the old position is just as high we were already embedded (e.g. spawned
     // inside a platform), so let the snap lift us out instead of pinning us in place.
@@ -405,7 +448,7 @@ export class Skater {
     this.wasFlipHeld = jHeld;
 
     // ── Takeoff: only where the ground drops away (a lip, a ledge) or bends over hard (a coping) ──
-    if (!this.airborne && this._grindType === null) {
+    if (!this.airborne && !onRail) {
       const along = Math.hypot(dx, dz);
       const surfaceAhead = feetY + along * Math.tan(prevPitch);
       const dropped = surfaceAhead - this.groundY > STEP_HEIGHT;
@@ -432,7 +475,7 @@ export class Skater {
       if (this.popGrace > 0) {
         this.popGrace -= delta;
         if (this.body.position.y < feetHeight) this.body.position.y = feetHeight;
-      } else if (this.body.position.y <= feetHeight) {
+      } else if (onRail || this.body.position.y <= feetHeight) {
         this.body.position.y = feetHeight;
         this.touchDown(hit);
       }
@@ -540,6 +583,7 @@ export class Skater {
     };
     this.verticalVel = 0;
     this.airborne = false;
+    this.driftX = this.driftZ = 0;
     if (alongSurface < 0) {
       // Came back down a face we went up: now riding down it backward, which is fakie
       this._yaw += Math.PI;

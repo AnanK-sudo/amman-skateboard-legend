@@ -15,10 +15,13 @@ export interface WallProbe {
   ridesTransitions?: boolean;
 }
 
-export const RIDER_PROBE: WallProbe = { radius: 0.3, heights: [STEP_HEIGHT + 0.02, 0.9, 1.6], sides: [-1, -0.5, 0, 0.5, 1], ridesTransitions: true };
+/** Shin height: meets the bottom of a rail's collider (Rail.ts), which fallen bodies slide under */
+const SHIN = 0.4;
+
+export const RIDER_PROBE: WallProbe = { radius: 0.3, heights: [STEP_HEIGHT + 0.02, SHIN, 0.9, 1.6], sides: [-1, -0.5, 0, 0.5, 1], ridesTransitions: true };
 /** A face tilted back at least this much (its normal's up part) is a transition, not a vertical wall */
 const TRANSITION_NORMAL_Y = 0.05;
-export const WALKER_PROBE: WallProbe = { radius: 0.25, heights: [STEP_HEIGHT + 0.02, 0.9, 1.5], sides: [-1, 0, 1] };
+export const WALKER_PROBE: WallProbe = { radius: 0.25, heights: [STEP_HEIGHT + 0.02, SHIN, 0.9, 1.5], sides: [-1, 0, 1] };
 export const BOARD_PROBE: WallProbe = { radius: 0.42, heights: [0.06], sides: [-1, 0, 1] };
 /** A fallen body: longer than a standing one, and it slides back down transitions rather than stopping at them */
 export const BODY_PROBE: WallProbe = { radius: 0.5, heights: [STEP_HEIGHT + 0.02, 0.9], sides: [-1, -0.5, 0, 0.5, 1], ridesTransitions: true };
@@ -108,6 +111,16 @@ export function sampleContact(world: CANNON.World, x: number, z: number, yaw: nu
   nx /= len; ny /= len; nz /= len;
 
   return { y, pitch, roll, nx, ny, nz, frontOff: !frontOn, backOff: !backOn };
+}
+
+/**
+ * The surface under something lying or rolling on the ground. A flat top more than a step up is a rail or a ledge
+ * over it, not its ground, unless nothing lies below. fromY is where the first look down starts.
+ */
+export function contactUnder(world: CANNON.World, x: number, y: number, z: number, yaw: number, fromY: number): Contact | null {
+  const c = sampleContact(world, x, z, yaw, fromY);
+  if (c && c.ny > 0.95 && c.y - y > STEP_HEIGHT) return sampleContact(world, x, z, yaw, y + STEP_HEIGHT) ?? c;
+  return c;
 }
 
 /** Distance from one point to the first solid surface on the way to another, or null when the way is clear */

@@ -51,11 +51,9 @@ export class RiderMode {
   /** impactSpeed: the speed before a wall hit, when the hit has already taken it away */
   bail(reason: BailReason, impactSpeed = this.skater.speed): void {
     if (this._mode !== 'riding') return;
-    const feet = this.skater.position.clone();
+    const feet = this.skater.feet;
     const { slopePitch: pitch, slopeRoll: roll, spinAngle: spin } = this.skater;
-    // A grind holds the skater's centre on the rail line, so that is where the fall starts
     const offRail = this.skater.grindType !== null;
-    if (!offRail) feet.y -= 0.9;
     const speed = this.skater.speed;
     const yaw = this.skater.yaw;
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
@@ -140,8 +138,7 @@ export class RiderMode {
         return { feet: this.mountFrom.clone().lerp(this.board.position, t), yaw: this.walker.yaw + angleDiff(this.walker.yaw, this.mountYaw) * t, pitch: 0, roll: 0 };
       }
       default: {
-        const p = this.skater.position;
-        return { feet: new THREE.Vector3(p.x, p.y - 0.9, p.z), yaw: this.skater.yaw, pitch: this.skater.slopePitch, roll: this.skater.slopeRoll };
+        return { feet: this.skater.feet, yaw: this.skater.yaw, pitch: this.skater.slopePitch, roll: this.skater.slopeRoll };
       }
     }
   }

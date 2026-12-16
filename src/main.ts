@@ -85,6 +85,7 @@ const skaterModel = new SkaterModel(scene);
 
 // --- Grind Detector ---
 const grindDetector = new GrindDetector();
+let railYaw = 0;
 
 // --- Audio ---
 const audio = new AudioManager();
@@ -462,9 +463,10 @@ engine = new Engine({
 
       // --- Grinds: the direction held when locking on picks the grind ---
       const wasGrinding = grindDetector.isGrinding;
-      const grindResult = grindDetector.update(skater.position, input.isDown('KeyF'), delta);
+      const grindResult = grindDetector.update(skater.feet, input.isDown('KeyF'), delta);
       if (grindResult) {
-        skater.body.position.set(grindResult.position.x, grindResult.position.y, grindResult.position.z);
+        skater.rideRail(grindResult.position);
+        railYaw = grindResult.yaw;
         if (grindDetector.isGrinding) {
           grindDistanceAccum += grindDetector.grindSpeed * delta;
           sparks.emit(grindResult.position.x, grindResult.position.y, grindResult.position.z, 12);
@@ -480,7 +482,7 @@ engine = new Engine({
           challengeManager.onGrindDistance(grindDistanceAccum);
           grindDistanceAccum = 0;
         }
-        if (wasGrinding) skater.setGrinding(null);
+        if (wasGrinding) skater.leaveRail(railYaw);
         if (grindSound) { grindSound.stop(); grindSound = null; }
       }
 
