@@ -23,7 +23,10 @@ export interface FallFrame {
 const CLEARANCE: Record<string, number> = { Head: 0.1, Hips: 0.11, LeftArm: 0.09, RightArm: 0.09 };
 const JOINT_H = 0.05;
 const ANKLE_H = 0.05;
-const HAND_H = 0.03;
+const HAND_H = 0.04;
+const FINGER_H = 0.02;
+/** How much a knee also points to the head: up when sitting, forward on all fours, nothing when standing */
+const KNEE_UP = 0.8;
 /** Toes from the ankle in the character's rest pose, in leg lengths */
 const TOES = new THREE.Vector3(0, -0.06, 0.18);
 const TOE_H = 0.015;
@@ -87,6 +90,7 @@ export class FallPoser {
     const bodyQ = tilt.getWorldQuaternion(new THREE.Quaternion());
     const ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(bodyQ);
     const behind = ahead.clone().negate();
+    const kneeway = new THREE.Vector3(0, 1, 0).applyQuaternion(bodyQ).multiplyScalar(KNEE_UP * enter * (1 - stand)).add(ahead).normalize();
 
     for (const side of SIDES) {
       const near = (side === 'Left') === (view.side === 1) ? 0 : 1;
@@ -96,18 +100,20 @@ export class FallPoser {
       if (enter < 1) foot.lerpVectors(this.fromFeet[side], foot, enter);
       foot.y = Math.max(foot.y, ANKLE_H);
       const hipAt = rig.hipWorld(limb, new THREE.Vector3());
-      const leg = solveTwoBone(hipAt, group.localToWorld(foot), ahead, legs.upper, legs.lower);
+      const leg = solveTwoBone(hipAt, group.localToWorld(foot), kneeway, legs.upper, legs.lower);
       const knee = liftJoint(hipAt, leg.knee, leg.ankle, normal, ground + JOINT_H);
       const footQ = liftToes(bodyQ, leg.ankle, scale, normal, ground + TOE_H).multiply(
         bodyQ.clone().invert().multiply(rig.restFootWorld(limb, new THREE.Quaternion())));
-      rig.aimLeg(limb, knee, leg.ankle, ahead, footQ);
+      rig.aimLeg(limb, knee, leg.ankle, kneeway, footQ);
 
       const hand = key.hands[near].multiplyScalar(scale);
       hand.y = Math.max(hand.y, HAND_H);
       const shoulder = rig.shoulderWorld(limb, new THREE.Vector3());
       const arm = solveTwoBone(shoulder, group.localToWorld(hand), behind, arms.upper, arms.lower);
       const elbow = liftJoint(shoulder, arm.knee, arm.ankle, normal, ground + JOINT_H);
-      rig.aimArm(limb, elbow, arm.ankle, behind, enter * (1 - stand));
+      const reach = enter * (1 - stand);
+      rig.aimArm(limb, elbow, arm.ankle, behind, reach);
+      rig.layHand(limb, normal, ground + FINGER_H, reach);
     }
   }
 }

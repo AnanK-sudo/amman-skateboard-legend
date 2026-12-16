@@ -159,4 +159,31 @@ describe('FallPoser', () => {
     const big = new Run(rider(0.02));
     for (const fall of FALL_IDS) big.bail(fall, 1, () => expect(big.lowest()).toBeGreaterThan(-0.05));
   });
+
+  it('lays the palms on the ground rather than pushing the fingers into it', () => {
+    for (const fall of FALL_IDS) {
+      let worst = Infinity;
+      shared.bail(fall, 1, (v) => {
+        if (v.fallT < 0.5 && v.getupT === null) return;
+        worst = Math.min(worst, ...['Left', 'Right'].map((h) => shared.height(`${h}HandMiddle3`)));
+      });
+      expect(worst, fall).toBeGreaterThan(-0.01);
+    }
+  });
+
+  it('gets up from sitting with the knees up', () => {
+    let knees = 0;
+    shared.bail('sitBack', 1, (v) => {
+      if (v.getupT !== null && Math.abs(v.getupT - 0.35) < 0.02) knees = Math.min(shared.height('LeftLeg'), shared.height('RightLeg'));
+    });
+    expect(knees).toBeGreaterThan(0.25);
+  });
+
+  it('straightens the hands when a bail is cut short', () => {
+    const rest = new Run(rider());
+    shared.bail('stumble', 1, () => {}, {}, 0.8);
+    shared.step({});
+    const hand = (r: Run) => r.root.getObjectByName('mixamorigLeftHand')!.quaternion;
+    expect(hand(shared).angleTo(hand(rest))).toBeLessThan(1e-3);
+  });
 });
