@@ -190,14 +190,16 @@ export class SkaterModel {
   }
 
   update(delta: number, state: SkaterAnimState) {
+    const bail = state.mode === 'bailing' ? state.bail : null;
+    // Before the stance, which a landing can flip on the same frame
+    if (bail && !this.falling && this.rig) this.fallPoser.begin(this.fallFrame(this.rig, state));
+    this.falling = bail !== null;
+
     // Riding fakie looks exactly like the opposite stance
     const effective: Stance = state.fakie === (this.baseStance === 'regular') ? 'goofy' : 'regular';
     if (effective !== this.stance) this.applyStance(effective);
     const sign = stanceSign(this.stance);
     const riding = state.mode === 'riding';
-    const bail = state.mode === 'bailing' ? state.bail : null;
-    if (bail && !this.falling && this.rig) this.fallPoser.begin(this.fallFrame(this.rig, state));
-    this.falling = bail !== null;
 
     const f = this.machine.update(delta, {
       mode: state.mode, speed: state.speed, maxSpeed: state.maxSpeed, grounded: state.isGrounded,

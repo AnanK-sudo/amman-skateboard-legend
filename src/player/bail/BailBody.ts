@@ -16,6 +16,10 @@ export interface BailStart {
   /** Surface tilt on the bail frame, signed as in Skater.slopePitch and slopeRoll */
   pitch: number;
   roll: number;
+  /** Set when the bail starts off the ground: vertical speed, m/s */
+  air?: { rise: number };
+  /** Bailed out of a grind: the body goes off the rail on its fall side */
+  offRail?: boolean;
 }
 
 /** What the model needs to draw the fall */
@@ -32,6 +36,10 @@ const MAX_TIME = 4;
 /** Share of the riding speed the body keeps, and the share a wall throws back */
 const SLIDE_KEEP = 0.6;
 const BOUNCE_KEEP = 0.32;
+/** A wall throws a rider in the air back no faster than this: nothing slows them until they land */
+const AIR_BOUNCE = 1.3;
+/** Sideways speed that takes the body off a rail or a narrow ledge */
+const OFF_RAIL = 2.2;
 const FRICTION = 8;
 /** Over this the body slides downhill, on lighter friction so gravity wins */
 export const SLIDE_SLOPE = THREE.MathUtils.degToRad(10);
@@ -74,9 +82,12 @@ export class BailBody {
     this.yaw = s.yaw;
     this.pitch = s.pitch;
     this.roll = s.roll;
-    const keep = s.reason === 'wall' ? -BOUNCE_KEEP : SLIDE_KEEP;
-    const level = s.speed * keep * Math.cos(s.pitch);
-    this.velocity.set(Math.sin(s.yaw) * level, s.speed * keep * Math.sin(s.pitch), Math.cos(s.yaw) * level);
+    let along = s.speed * (s.reason === 'wall' ? -BOUNCE_KEEP : SLIDE_KEEP);
+    if (s.air && s.reason === 'wall') along = Math.max(along, -AIR_BOUNCE);
+    const level = along * Math.cos(s.pitch);
+    const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
+    const aside = s.offRail ? OFF_RAIL * s.side : 0;
+    this.velocity.set(fx * level + fz * aside, s.air ? s.air.rise : along * Math.sin(s.pitch), fz * level - fx * aside);
     this.grounded = false;
     this.fall = pickFall(s.reason, s.speed);
     this.side = s.side;
@@ -139,7 +150,10 @@ export class BailBody {
 
   /** The surface under the body; zone floors are level at 0 where the ray test misses them */
   private surface(world: CANNON.World): { y: number; pitch: number; roll: number; slope: number; normal: THREE.Vector3 } {
-    const c = sampleContact(world, this.position.x, this.position.z, this.yaw, this.position.y + 1);
+    const { x, y, z } = this.position;
+    let c = sampleContact(world, x, z, this.yaw, y + 1);
+    // A flat top more than a step up is a rail or a ledge over the body, not its ground, unless nothing lies below
+    if (c && c.ny > 0.95 && c.y - y > STEP_HEIGHT) c = sampleContact(world, x, z, this.yaw, y + STEP_HEIGHT) ?? c;
     if (!c) return { y: 0, pitch: 0, roll: 0, slope: 0, normal: _n.set(0, 1, 0) };
     return { y: c.y, pitch: c.pitch, roll: c.roll, slope: Math.acos(Math.min(1, c.ny)), normal: _n.set(c.nx, c.ny, c.nz) };
   }

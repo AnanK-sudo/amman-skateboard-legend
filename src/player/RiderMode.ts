@@ -52,7 +52,10 @@ export class RiderMode {
   bail(reason: BailReason, impactSpeed = this.skater.speed): void {
     if (this._mode !== 'riding') return;
     const feet = this.skater.position.clone();
-    feet.y -= 0.9;
+    const { slopePitch: pitch, slopeRoll: roll, spinAngle: spin } = this.skater;
+    // A grind holds the skater's centre on the rail line, so that is where the fall starts
+    const offRail = this.skater.grindType !== null;
+    if (!offRail) feet.y -= 0.9;
     const speed = this.skater.speed;
     const yaw = this.skater.yaw;
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
@@ -62,13 +65,15 @@ export class RiderMode {
     this.board.launch(
       feet,
       new THREE.Vector3(fx * speed * 1.1 + fz * side, Math.min(speed * 0.25, 2.5), fz * speed * 1.1 - fx * side),
-      yaw + this.skater.spinAngle,
+      yaw + spin,
       spinSign * (2 + this.random() * 4),
       this.random() < 0.3,
+      // The same slope, seen along a board that has turned under the rider
+      pitch * Math.cos(spin) + roll * Math.sin(spin), roll * Math.cos(spin) - pitch * Math.sin(spin),
     );
     this.body.start({
       feet, yaw, speed: impactSpeed, reason, side: this.random() < 0.5 ? -1 : 1,
-      pitch: this.skater.slopePitch, roll: this.skater.slopeRoll,
+      pitch, roll, offRail, air: this.skater.isAirborne ? { rise: this.skater.verticalSpeed } : undefined,
     });
     this.skater.clearHeld();
     this.enter('bailing');

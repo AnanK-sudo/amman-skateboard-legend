@@ -187,3 +187,31 @@ describe('FallPoser', () => {
     expect(hand(shared).angleTo(hand(rest))).toBeLessThan(1e-3);
   });
 });
+
+describe('FallPoser on a botched transition landing', () => {
+  const view: BailView = { fall: 'shoulderRoll', side: 1, fallT: 0, getupT: null };
+  const bailFrame = (before: Partial<SkaterAnimState>, after: Partial<SkaterAnimState>) => {
+    const r = new Run(rider());
+    r.step(before, 60);
+    const turn = r.turn(), hips = r.at('Hips');
+    r.step({ ...after, mode: 'bailing', bail: view });
+    return { turned: THREE.MathUtils.radToDeg(turn.angleTo(r.turn())), moved: hips.distanceTo(r.at('Hips')) };
+  };
+
+  it('does not spin round when the landing turns the heading and flips fakie in the same frame', () => {
+    const { turned, moved } = bailFrame({ yaw: 0.4 }, { yaw: 0.4 + Math.PI, fakie: true });
+    expect(turned).toBeLessThan(15);
+    expect(moved).toBeLessThan(0.1);
+  });
+
+  it('eases onto the face instead of snapping to its tilt', () => {
+    const { turned, moved } = bailFrame({}, { slopePitch: deg(45) });
+    expect(turned).toBeLessThan(15);
+    expect(moved).toBeLessThan(0.1);
+  });
+
+  it('carries the pose along with the rider: travel on the bail frame is not held back', () => {
+    const { moved } = bailFrame({}, { feet: new THREE.Vector3(0, 0, 0.2) });
+    expect(moved).toBeGreaterThan(0.15);
+  });
+});

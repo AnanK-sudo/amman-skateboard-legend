@@ -141,6 +141,8 @@ export class Skater {
   get speed(): number { return this._speed; }
   get isGrounded(): boolean { return !this.airborne; }
   get isAirborne(): boolean { return this.airborne; }
+  /** Metres per second up, while airborne */
+  get verticalSpeed(): number { return this.verticalVel; }
   get pushing(): boolean { return this.isPushing; }
   get pushState(): { phase: PushPhase; phaseT: number; contactTravel: number; stride: number } {
     return { phase: this.push.phase, phaseT: this.push.phaseT, contactTravel: this.push.contactTravel, stride: this.push.stride };

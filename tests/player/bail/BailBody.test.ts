@@ -126,12 +126,16 @@ describe('BailBody and walls', () => {
   it('stops in a corner without jittering, and gets up on time', () => {
     const w = box(box(flat(), 1, 2, 3), -20, 20, 3, 1, 2);
     const b = begin({ speed: 12, yaw: Math.PI / 4 });
-    const late: THREE.Vector3[] = [];
-    const total = run(b, w, (t) => { if (t > 1.5) late.push(b.position.clone()); });
+    const path: THREE.Vector3[] = [];
+    const total = run(b, w, () => path.push(b.position.clone()));
     expect(total).toBeLessThan(2.3);
     expect(b.position.x).toBeLessThan(1);
     expect(b.position.z).toBeLessThan(1);
-    for (const p of late) expect(p.distanceTo(late[0])).toBeLessThan(0.01);
+    // It only ever goes on into the corner: any step back out is jitter
+    for (let i = 1; i < path.length; i++) {
+      expect(path[i].x).toBeGreaterThan(path[i - 1].x - 0.001);
+      expect(path[i].z).toBeGreaterThan(path[i - 1].z - 0.001);
+    }
   });
 
   it('started touching a wall, slides along it and gets up', () => {
@@ -210,5 +214,54 @@ describe('BailBody on slopes', () => {
     const t = run(b, raise(slope(30), 100));
     expect(b.done).toBe(true);
     expect(t).toBeLessThanOrEqual(4.02);
+  });
+});
+
+describe('BailBody and rails', () => {
+  /** A bar across +X at x = 1, its top at the given height, with air under it */
+  const rail = (top: number): CANNON.World => {
+    const w = flat();
+    w.addBody(new CANNON.Body({
+      type: CANNON.Body.STATIC, shape: new CANNON.Box(new CANNON.Vec3(0.04, 0.04, 4)), position: new CANNON.Vec3(1, top - 0.04, 0),
+    }));
+    return ready(w);
+  };
+
+  it.each([0.45, 0.6, 0.72])('slides under a rail %f m up instead of jumping onto it', (top) => {
+    for (let x = 0; x < 0.12; x += 0.02) {
+      const b = begin({ speed: 12, feet: { x, y: 0, z: Z } });
+      run(b, rail(top), () => expect(b.position.y).toBeLessThan(0.05));
+      expect(b.position.x).toBeGreaterThan(1.2);
+    }
+  });
+
+  it('still climbs out when it starts inside something solid', () => {
+    const b = begin({ speed: 1, feet: { x: 0, y: -0.5, z: Z } });
+    run(b, box(flat(), -3, 3, 0.4));
+    expect(b.position.y).toBeCloseTo(0.4);
+  });
+
+  it.each([1, -1] as const)('thrown off a rail it ends on the ground, on its side %i', (side) => {
+    const w = flat();
+    w.addBody(new CANNON.Body({
+      type: CANNON.Body.STATIC, shape: new CANNON.Box(new CANNON.Vec3(4, 0.04, 0.04)), position: new CANNON.Vec3(0, 0.56, 0),
+    }));
+    const b = begin({ speed: 8, feet: { x: 0, y: 0.6, z: 0 }, side, offRail: true });
+    run(b, ready(w));
+    expect(b.position.y).toBeCloseTo(0);
+    // Heading +X, the left side is -Z
+    expect(b.position.z * side).toBeLessThan(-0.2);
+  });
+});
+
+describe('BailBody off a wall in the air', () => {
+  it.each([10, 12, 15])('lands 0.5 to 1.5 m back at %f m/s, 1.1 m up and still rising', (speed) => {
+    const b = begin({ speed, reason: 'wall', feet: { x: 0, y: 1.1, z: Z }, air: { rise: 2.4 } });
+    let top = 0;
+    run(b, box(flat(), 0.3, 1.3, 5), () => { top = Math.max(top, b.position.y); });
+    expect(top).toBeGreaterThan(1.2);
+    expect(-b.position.x).toBeGreaterThan(0.5);
+    expect(-b.position.x).toBeLessThan(1.5);
+    expect(b.position.y).toBeCloseTo(0);
   });
 });

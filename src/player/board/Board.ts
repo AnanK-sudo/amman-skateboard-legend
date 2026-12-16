@@ -36,7 +36,7 @@ export class Board {
 
   get lost(): boolean { return this.position.y < -10; }
 
-  launch(position: THREE.Vector3, velocity: THREE.Vector3, yaw: number, yawRate: number, wheelsUp: boolean): void {
+  launch(position: THREE.Vector3, velocity: THREE.Vector3, yaw: number, yawRate: number, wheelsUp: boolean, pitch = 0, roll = 0): void {
     this.position.copy(position);
     this.velocity.copy(velocity);
     this.yaw = yaw;
@@ -44,7 +44,8 @@ export class Board {
     this.wheelsUp = wheelsUp;
     this.settled = false;
     this.grounded = false;
-    this.pitch = this.roll = 0;
+    this.pitch = pitch;
+    this.roll = roll;
     this.heldAt.copy(position);
     this.heldFor = 0;
   }

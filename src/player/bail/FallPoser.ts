@@ -38,21 +38,35 @@ const limbOf = (s: Side, stance: Stance): Limb => ((s === 'Left') === (stance ==
 
 /** Puts a fall on the rider: the body turns about the hips, hands and feet reach for the ground */
 export class FallPoser {
+  /** The riding pose, in world space until the first apply puts it in the fallen group's */
+  private pending = false;
+  private readonly fromAt = new THREE.Vector3();
   private readonly fromHip = new THREE.Vector3();
   private readonly fromTurn = new THREE.Quaternion();
   private readonly fromFeet: Record<Side, THREE.Vector3> = { Left: new THREE.Vector3(), Right: new THREE.Vector3() };
 
-  /** Call on the first bailing frame before anything moves: remembers the riding pose to fall out of */
+  /** Call on the first bailing frame before anything moves or changes stance: remembers the riding pose to fall out of */
   begin({ group, tilt, rig }: FallFrame): void {
     group.updateMatrixWorld(true);
-    const at = new Map(rig.bodyPoints().map((p) => [p.name, group.worldToLocal(p.at)]));
+    const at = new Map(rig.bodyPoints().map((p) => [p.name, p.at]));
     this.fromHip.copy(at.get('Hips')!);
     for (const s of SIDES) this.fromFeet[s].copy(at.get(`${s}Foot`)!);
-    this.fromTurn.copy(group.getWorldQuaternion(new THREE.Quaternion()).invert()).multiply(tilt.getWorldQuaternion(new THREE.Quaternion()));
+    tilt.getWorldQuaternion(this.fromTurn);
+    group.getWorldPosition(this.fromAt);
+    this.pending = true;
+  }
+
+  /** The bail frame can turn the heading round, tilt onto a face or change height; only the travel along carries the pose */
+  private settle(group: THREE.Object3D): void {
+    this.pending = false;
+    const moved = group.getWorldPosition(new THREE.Vector3()).sub(this.fromAt).setY(0);
+    for (const p of [this.fromHip, this.fromFeet.Left, this.fromFeet.Right]) group.worldToLocal(p.add(moved));
+    this.fromTurn.premultiply(group.getWorldQuaternion(new THREE.Quaternion()).invert());
   }
 
   /** After the group is placed and the rig has its joint pose and hip drop for this frame */
   apply(view: BailView, { group, tilt, rig, stance, standFeet }: FallFrame): void {
+    if (this.pending) this.settle(group);
     const legs = rig.legLengths(), arms = rig.armLengths();
     const scale = legs.upper + legs.lower;
     const up = view.getupT === null ? null : sampleGetup(view.fall, view.getupT, view.side);
