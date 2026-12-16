@@ -1,6 +1,6 @@
 # Bails and get-up: design
 
-Status: fall style and approach settled with Anan 2026-12-16; awaiting his approval of this document.
+Status: fall style and approach settled with Anan 2026-12-16; document approved 2026-12-16.
 Piece 3 of the feel-check fixes. Branch `feat/bails`, started from `feat/trick-camera` (PR #3, not merged yet).
 
 ## Intent
