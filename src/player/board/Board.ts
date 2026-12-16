@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type * as CANNON from 'cannon-es';
-import { BOARD_PROBE, STEP_HEIGHT, findWall, sampleContact } from '../physicsRays';
+import { BOARD_PROBE, STEP_HEIGHT, contactUnder, findWall, sampleContact } from '../physicsRays';
 import { SLOPE_GRAVITY } from '../slope';
 
 const ROLL_FRICTION = 0.35;     // along the board, wheels down
@@ -81,7 +81,7 @@ export class Board {
     this.yaw += this.yawRate * dt;
 
     // Zone floors are planes at y = 0, which cannon's ray test misses away from the origin; the skater uses the same fallback
-    const contact = sampleContact(world, this.position.x, this.position.z, this.yaw, this.position.y + 0.5);
+    const contact = contactUnder(world, this.position.x, this.position.y, this.position.z, this.yaw, this.position.y + 0.5);
     const ground = contact?.y ?? 0;
     const steep = contact !== null && Math.acos(Math.min(1, contact.ny)) > ROLL_SLOPE;
     const wasGrounded = this.grounded;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type * as CANNON from 'cannon-es';
 import type { BailReason } from '../LandingJudge';
-import { BODY_PROBE, STEP_HEIGHT, resolveWalls, sampleContact } from '../physicsRays';
+import { BODY_PROBE, STEP_HEIGHT, contactUnder, resolveWalls } from '../physicsRays';
 import { SLOPE_GRAVITY } from '../slope';
 import { bailDuration, getupDuration, pickFall, type FallId } from './falls';
 
@@ -151,9 +151,7 @@ export class BailBody {
   /** The surface under the body; zone floors are level at 0 where the ray test misses them */
   private surface(world: CANNON.World): { y: number; pitch: number; roll: number; slope: number; normal: THREE.Vector3 } {
     const { x, y, z } = this.position;
-    let c = sampleContact(world, x, z, this.yaw, y + 1);
-    // A flat top more than a step up is a rail or a ledge over the body, not its ground, unless nothing lies below
-    if (c && c.ny > 0.95 && c.y - y > STEP_HEIGHT) c = sampleContact(world, x, z, this.yaw, y + STEP_HEIGHT) ?? c;
+    const c = contactUnder(world, x, y, z, this.yaw, y + 1);
     if (!c) return { y: 0, pitch: 0, roll: 0, slope: 0, normal: _n.set(0, 1, 0) };
     return { y: c.y, pitch: c.pitch, roll: c.roll, slope: Math.acos(Math.min(1, c.ny)), normal: _n.set(c.nx, c.ny, c.nz) };
   }

@@ -50,13 +50,13 @@ export class StreetSpot implements Zone {
     // 5-stair with handrail
     const stairs5 = new Stairs({ position: new THREE.Vector3(0, 0, -8), steps: 5, stepWidth: 5 }, world);
     scene.add(stairs5.group); this.objects.push(stairs5.group); this.bodies.push(...stairs5.bodies);
-    const handrail5 = new Rail({ position: new THREE.Vector3(2, 0.45, -9), length: 3, height: 0.7, rotation: 0.35 }, world);
+    const handrail5 = new Rail({ position: new THREE.Vector3(2, 0, -9), length: 3, height: 0.7, rotation: 0.35 }, world);
     scene.add(handrail5.mesh); this.objects.push(handrail5.mesh); this.bodies.push(handrail5.body);
 
     // 8-stair with handrail
     const stairs8 = new Stairs({ position: new THREE.Vector3(12, 0, -5), steps: 8, stepWidth: 6 }, world);
     scene.add(stairs8.group); this.objects.push(stairs8.group); this.bodies.push(...stairs8.bodies);
-    const handrail8 = new Rail({ position: new THREE.Vector3(15, 0.72, -7), length: 4.5, height: 0.8, rotation: 0.3 }, world);
+    const handrail8 = new Rail({ position: new THREE.Vector3(15, 0, -7), length: 4.5, height: 0.8, rotation: 0.3 }, world);
     scene.add(handrail8.mesh); this.objects.push(handrail8.mesh); this.bodies.push(handrail8.body);
 
     // Long ledge

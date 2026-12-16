@@ -258,10 +258,10 @@ export class SkatePark implements Zone {
     this.addMesh(scene, rail2.mesh);
     this.bodies.push(rail2.body);
 
-    // Down rail (from platform area)
+    // Down rail (from platform area): 0.6 above the bank, one post through it and one on the flat beside it
     const downRail = new Rail({
-      position: new THREE.Vector3(6, platHeight / 2, -12),
-      length: 5, height: 0.6,
+      position: new THREE.Vector3(6, 0, -12),
+      length: 5, height: 1.1,
       rotation: 0,
     }, world);
     this.addMesh(scene, downRail.mesh);

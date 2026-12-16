@@ -519,7 +519,8 @@ export class OldAmman implements Zone {
       this.bodies.push(l.body);
     }
 
-    const hubbaRail = new Rail({ position: new THREE.Vector3(12, 0.6, -4.5), length: 5, height: 0.5, rotation: 0 }, world);
+    // On the flat beside the platform, 0.5 above its deck
+    const hubbaRail = new Rail({ position: new THREE.Vector3(12, 0, -4.5), length: 5, height: 1.1, rotation: 0 }, world);
     this.addMesh(scene, hubbaRail.mesh);
     this.bodies.push(hubbaRail.body);
 
