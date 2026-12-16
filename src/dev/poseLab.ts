@@ -1,5 +1,6 @@
 // Dev-only pose viewer (not in the production build): /pose-lab.html?s=kickflip&t=0.5&stance=goofy&skin=teta
 // Fall strips, side view, ten frames a row: /pose-lab.html?s=fall&fall=all (or one fall: &fall=hipSlide&v=10&side=-1&view=front)
+// K move strips, as they fly off a pipe: /pose-lab.html?s=moves
 // Flip strips, side view, one row a flip: /pose-lab.html?s=flips&board=0&tuck=1
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
@@ -12,6 +13,7 @@ import { FALLS, type FallId } from '@/player/bail/falls';
 import { SKINS, SkinLoader, skinById } from '@/player/skins';
 import { library } from '@/world/assets/AssetLibrary';
 import { TRICKS } from '@/player/tricks/catalog';
+import { MOVES, moveTurned } from '@/player/tricks/moves';
 
 const q = new URLSearchParams(location.search);
 const s = q.get('s') ?? 'idle';
@@ -144,6 +146,40 @@ function flipStrips(ids: string[]): void {
   });
 }
 
+/** The K moves, one row each, start to end. The grid is the height of the lip */
+function moveStrips(): void {
+  const ids = [...Object.keys(MOVES), 'bluntslide', 'darkslide'];
+  const COLS = 10, w = innerWidth / COLS, h = innerHeight / ids.length;
+  const label = document.getElementById('label') as HTMLElement;
+  label.textContent = '';
+  const cam = new THREE.PerspectiveCamera(34, w / h, 0.05, 60);
+  ids.forEach((id, row) => {
+    const st = stateFor(), m = MOVES[id], grind = !m;
+    for (let i = 0; i < 60; i++) model.update(1 / 60, { ...st, speed: 6, isGrounded: grind, grinding: grind, grindType: grind ? 'fifty_fifty' : null });
+    const FRAMES = 60;
+    const pick = new Set(Array.from({ length: COLS }, (_, i) => Math.round((i / (COLS - 1)) * FRAMES)));
+    let col = 0;
+    for (let i = 0; i <= FRAMES; i++) {
+      const p = i / FRAMES, high = m && !m.plant && !m.bodyTurns ? 1.2 * Math.sin(Math.PI * p) : 0;
+      st.feet.set(0, high, 0);
+      model.update(1 / 60, grind ? { ...st, speed: 6, grinding: true, grindType: id } : { ...st, isGrounded: false, trick: id, trickProgress: p, airTuck: 1, spinAngle: Math.PI * (m.halfTurns ?? 0) * moveTurned(p) });
+      if (!pick.has(i)) continue;
+      cam.position.set(-4.6, high + 1.5, 1.6);
+      cam.lookAt(0, high + 0.95, 0);
+      renderer.setViewport(col * w, (ids.length - 1 - row) * h, w, h);
+      renderer.setScissor(col * w, (ids.length - 1 - row) * h, w, h);
+      renderer.render(scene, cam);
+      if (col === 0) {
+        const tag = document.createElement('div');
+        tag.textContent = id;
+        tag.style.cssText = `position:absolute;left:4px;top:${row * h}px`;
+        label.appendChild(tag);
+      }
+      col++;
+    }
+  });
+}
+
 const views: [string, THREE.Vector3][] = [
   ['behind', new THREE.Vector3(0, 1.3, -3.2)],
   ['chest side (right of travel)', new THREE.Vector3(-3.2, 1.2, 0)],
@@ -157,11 +193,13 @@ const cams = views.map(([, p]) => {
   c.lookAt(0, close ? 0.08 : 0.8, 0);
   return c;
 });
-if (s !== 'fall' && s !== 'flips') (document.getElementById('label') as HTMLElement).textContent = `${s} t=${t} ${stance} | ${views.map(v => v[0]).join(' / ')}`;
+if (s !== 'fall' && s !== 'flips' && s !== 'moves') (document.getElementById('label') as HTMLElement).textContent = `${s} t=${t} ${stance} | ${views.map(v => v[0]).join(' / ')}`;
 
 if (s === 'fall') {
   const id = q.get('fall') ?? 'all';
   fallStrips(id === 'all' ? (Object.keys(FALLS) as FallId[]) : [id as FallId]);
+} else if (s === 'moves') {
+  moveStrips();
 } else if (s === 'flips') {
   flipStrips(Object.values(TRICKS).filter((d) => d.family === 'flip').map((d) => d.id));
 } else {

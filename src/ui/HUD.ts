@@ -450,6 +450,30 @@ export class HUD {
     if (value !== null) this.balanceNeedle!.style.left = `${(Math.max(-1, Math.min(1, value)) * 0.5 + 0.5) * 216}px`;
   }
 
+  private specialEl: HTMLElement | null = null;
+  private specialFill!: HTMLElement;
+  private specialLabel!: HTMLElement;
+
+  /** Special meter, 0 to 1; ready: a signature move is waiting on K */
+  setSpecial(value: number, ready: boolean): void {
+    if (!this.specialEl) {
+      this.specialEl = document.createElement('div');
+      this.specialEl.className = 'hud-special';
+      this.specialLabel = document.createElement('div');
+      this.specialLabel.className = 'hud-special-label';
+      const bar = document.createElement('div');
+      bar.className = 'hud-special-bar';
+      this.specialFill = document.createElement('div');
+      this.specialFill.className = 'hud-special-fill';
+      bar.appendChild(this.specialFill);
+      this.specialEl.append(this.specialLabel, bar);
+      this.scoreValue.after(this.specialEl);
+    }
+    this.specialEl.classList.toggle('ready', ready);
+    this.specialLabel.textContent = ready ? 'SPECIAL: PRESS K' : 'SPECIAL';
+    this.specialFill.style.width = `${Math.round(value * 100)}%`;
+  }
+
   /** Short banner under the trick flash (FAKIE, deck unlocks) */
   flashTag(text: string): void {
     const el = document.createElement('div');

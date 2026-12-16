@@ -1,4 +1,4 @@
-export type Family = 'ollie' | 'flip' | 'grab' | 'grind' | 'manual' | 'revert' | 'spin';
+export type Family = 'ollie' | 'flip' | 'grab' | 'grind' | 'manual' | 'revert' | 'spin' | 'move';
 
 /** Direction held at the moment the trick button is pressed */
 export type Dir = 'none' | 'W' | 'S' | 'A' | 'D' | 'WA' | 'WD' | 'SA' | 'SD';
@@ -21,6 +21,8 @@ export interface GrindAngle {
   roll: number;
   /** Metres the board sits back along its own length, so its nose (+) or tail (-) is on the rail */
   slide: number;
+  /** Board upside down, the rider standing on its underside */
+  dark?: boolean;
 }
 
 export interface TrickDef {
@@ -30,6 +32,8 @@ export interface TrickDef {
   dir?: Dir;
   score: number;
   flip?: FlipMotion;
+  /** The single flip a double or triple is made of */
+  base?: string;
   grind?: GrindAngle;
   /** Which hand grabs and where, for the grab pose */
   grab?: { hand: 'front' | 'back'; spot: 'toe' | 'heel' | 'nose' | 'tail' };
@@ -41,6 +45,8 @@ const grab = (id: string, name: string, dir: Dir, score: number, hand: 'front' |
   ({ id, name, family: 'grab', dir, score, grab: { hand, spot } });
 const grind = (id: string, name: string, dir: Dir, score: number, g: Partial<GrindAngle>): TrickDef =>
   ({ id, name, family: 'grind', dir, score, grind: { yaw: 0, pitch: 0, roll: 0, slide: 0, ...g } });
+
+const move = (id: string, name: string, score: number): TrickDef => ({ id, name, family: 'move', score });
 
 const LIST: TrickDef[] = [
   { id: 'ollie', name: 'Ollie', family: 'ollie', score: 50 },
@@ -78,22 +84,54 @@ const LIST: TrickDef[] = [
   { id: 'spin_180', name: '180', family: 'spin', score: 250 },
   { id: 'spin_360', name: '360', family: 'spin', score: 400 },
   { id: 'spin_540', name: '540', family: 'spin', score: 600 },
+  { id: 'spin_720', name: '720', family: 'spin', score: 900 },
+  { id: 'spin_900', name: '900', family: 'spin', score: 1300 },
+
+  // K moves: see moves.ts
+  move('backflip', 'Backflip', 1000),
+  move('mctwist', 'McTwist', 1500),
+  move('handplant', 'Handplant', 800),
+  move('body_varial', 'Body Varial', 600),
+  { id: 'bluntslide', name: 'Bluntslide', family: 'grind', score: 800, grind: { yaw: 0.25, pitch: 0.62, roll: 0, slide: -0.3 } },
+  // Signature moves, from a full special meter
+  move('seven_hills', 'Seven Hills', 4000),
+  move('amman_900', 'Amman 900', 5000),
+  move('citadel_plant', 'Citadel Plant', 3500),
+  move('qahwa_flip', 'Qahwa Flip', 3000),
+  { id: 'darkslide', name: 'Downtown Darkslide', family: 'grind', score: 3500, grind: { yaw: 0.25, pitch: 0, roll: 0, slide: 0, dark: true } },
 ];
+
+/** J again in the middle of a flip adds a turn: worth more than the same flip twice, and slower */
+const MORE_TURNS: [turns: number, word: string, worth: number][] = [[2, 'Double', 2.25], [3, 'Triple', 4]];
+for (const t of LIST.filter((d) => d.family === 'flip')) {
+  for (const [n, word, worth] of MORE_TURNS) {
+    const m = t.flip!;
+    LIST.push({ id: `${t.id}_${n}`, name: `${word} ${t.name}`, family: 'flip', base: t.id, score: Math.round(t.score * worth / 50) * 50, flip: { flip: m.flip * n, shove: m.shove * n, wrap: m.wrap * n } });
+  }
+}
 
 export const TRICKS: Record<string, TrickDef> = Object.fromEntries(LIST.map(t => [t.id, t]));
 export const TRICK_LIST: readonly TrickDef[] = LIST;
+
+/** The same flip with one more turn, or null after three */
+export function withMoreTurns(id: string): string | null {
+  const next = /_2$/.test(id) ? id.replace(/_2$/, '_3') : `${id}_2`;
+  return TRICKS[next] ? next : null;
+}
 
 export function trickFor(family: Family, dir: Dir): TrickDef | null {
   return LIST.find(t => t.family === family && t.dir === dir) ?? null;
 }
 
-/** Spin ids by half turns; 4 or more still count as a 540 */
+const SPINS = ['', 'spin_180', 'spin_360', 'spin_540', 'spin_720', 'spin_900'];
+
+/** Spin ids by half turns; more than 5 still count as a 900 */
 export function spinTrick(halfTurns: number): TrickDef | null {
-  const n = Math.min(Math.abs(halfTurns), 3);
-  return n === 0 ? null : TRICKS[['', 'spin_180', 'spin_360', 'spin_540'][n]];
+  const n = Math.min(Math.abs(halfTurns), 5);
+  return n === 0 ? null : TRICKS[SPINS[n]];
 }
 
-export const SPIN_MULTIPLIER = [1, 1.5, 2, 3];
+export const SPIN_MULTIPLIER = [1, 1.5, 2, 3, 4, 5];
 
 /** Held grabs add this many points per tenth of a second */
 export const GRAB_TICK_POINTS = 50;

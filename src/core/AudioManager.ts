@@ -262,6 +262,24 @@ export class AudioManager {
     this.noise(0, 1.6, 1500, 0.6, 0.05);
   }
 
+  /** Rising chord: the special meter is full, or a signature move begins */
+  playSpecial(): void {
+    if (this.muted) return;
+    const ctx = this.getCtx(), t = ctx.currentTime;
+    [392, 494, 587, 784].forEach((pitch, i) => {
+      const osc = ctx.createOscillator(), gain = ctx.createGain(), at = t + i * 0.06;
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(pitch, at);
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(0.07, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + 0.5);
+      osc.connect(gain);
+      gain.connect(this.getOutput());
+      osc.start(at);
+      osc.stop(at + 0.5);
+    });
+  }
+
   /** The same crowd wincing at a fall */
   playGasp(): void {
     if (this.muted) return;

@@ -6,6 +6,8 @@ export class BoardTrail {
   private maxPoints = 60;
   private line: THREE.Line;
   private geometry: THREE.BufferGeometry;
+  /** Gold while a signature move is ready */
+  special = false;
   private colorAttr: THREE.BufferAttribute;
   private posAttr:   THREE.BufferAttribute;
 
@@ -53,9 +55,9 @@ export class BoardTrail {
 
       // Head: bright cyan (0.0, 1.0, 1.0) → tail: vivid purple (0.7, 0.0, 1.0)
       // Interpolate and scale by alpha so tail fades to black
-      const r = (0.0  + t * 0.7)  * alpha;
-      const g = (1.0  - t * 1.0)  * alpha;
-      const b = (1.0  + t * 0.0)  * alpha;
+      const r = (this.special ? 1.6 : t * 0.7) * alpha;
+      const g = (this.special ? 0.5 + t * 0.6 : 1 - t) * alpha;
+      const b = (this.special ? 0.1 : 1) * alpha;
 
       this.posAttr.setXYZ(i, this.points[i].pos.x, 0.06, this.points[i].pos.z);
       this.colorAttr.setXYZ(i, r, g, b);

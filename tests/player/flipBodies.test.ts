@@ -4,7 +4,7 @@ import { AnimStateMachine, type AnimInput } from '@/player/anim/AnimStateMachine
 import { TRICK_LIST } from '@/player/tricks/catalog';
 import { JOINTS } from '@/player/anim/mirror';
 
-const FLIPS = TRICK_LIST.filter((t) => t.family === 'flip').map((t) => t.id);
+const FLIPS = TRICK_LIST.filter((t) => t.family === 'flip' && !t.base).map((t) => t.id);
 const at = (id: string, t: number) => sampleTrick(animFor(id)!, t);
 
 describe('A body for each flip', () => {

@@ -8,6 +8,7 @@ import { FallPoser, type FallFrame } from './bail/FallPoser';
 import { AnimStateMachine, type PoseFrame } from './anim/AnimStateMachine';
 import { Rig } from './anim/Rig';
 import { solveTwoBone } from './anim/FootIK';
+import { bodyTurn } from './tricks/moves';
 import { STANCE_YAW, stanceSign, type Stance } from './anim/mirror';
 import { easeInOut } from './anim/tricks';
 import { WALK, walkFoot, type FootStep } from './anim/walkCycle';
@@ -56,6 +57,10 @@ const PLANT_SIDE  = 0.24;    // push foot lands this far out on the toe side
 const PLANT_AHEAD = 0.25;    // and just ahead of the front truck
 const HIP_WIDTH   = 0.1;
 const UP = new THREE.Vector3(0, 1, 0);
+/** Height a somersault turns about */
+const BODY_CENTRE = 0.85;
+/** The wrist sits this far above the coping */
+const HAND_ABOVE = 0.07;
 
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -103,6 +108,10 @@ export class SkaterModel {
   private frame: PoseFrame | null = null;
   private readonly fallPoser = new FallPoser();
   private falling = false;
+  /** Radians the rider has turned over the board */
+  private bodyYaw = 0;
+  /** Metres this rider needs to be higher in a handplant for their arm to be nearly straight */
+  private plantLift = 0;
   private _loaded = false;
 
   get loaded() { return this._loaded; }
@@ -118,6 +127,7 @@ export class SkaterModel {
 
     this.pivot = new THREE.Group();
     this.pivot.name = 'trickPivot';
+    this.pivot.rotation.order = 'YXZ';
     this.group.add(this.pivot);
 
     this.stanceRoot = new THREE.Group();
@@ -217,13 +227,20 @@ export class SkaterModel {
     this.group.position.copy(state.feet);
     // Local +Z is forward, so a nose-up pitch is a negative turn about X; local -X is the right side
     this.group.rotation.set(-state.slopePitch, state.yaw, state.slopeRoll);
-    this.pivot.rotation.y = riding ? state.spinAngle + f.grindYaw * Math.PI * 2 * sign : 0;
+    const turn = bodyTurn(riding ? state.trick : 'none', state.trickProgress);
+    const heading = riding ? state.spinAngle + f.grindYaw * Math.PI * 2 * sign : 0;
     // The nose points along the pivot's +Z
     const slide = riding ? -f.grindSlide : 0;
-    this.pivot.position.set(Math.sin(this.pivot.rotation.y) * slide, 0, Math.cos(this.pivot.rotation.y) * slide);
+    // Somersaults go about the middle of the body: the way it is heading for a flip, over its side for a lay-over
+    this.pivot.quaternion.setFromEuler(_e1.set(-turn.pitch, 0, turn.roll, 'XYZ')).multiply(_q1.setFromAxisAngle(UP, heading));
+    this.pivot.position.set(0, -BODY_CENTRE, 0).applyQuaternion(this.pivot.quaternion);
+    this.pivot.position.x += Math.sin(heading) * slide;
+    this.pivot.position.y += BODY_CENTRE + turn.raise + this.plantLift * turn.plant;
+    this.pivot.position.z += Math.cos(heading) * slide;
+    this.bodyYaw = turn.body * sign;
     // In a fall the poser turns the body from however it was riding
     const stand = bail ? 0 : f.stand;
-    this.stanceRoot.rotation.y = stand * (STANCE_YAW[this.stance] + f.bodyYaw * sign);
+    this.stanceRoot.rotation.y = stand * (STANCE_YAW[this.stance] + f.bodyYaw * sign) + this.bodyYaw;
     this.stanceRoot.position.y = BOARD.DECK_TOP * stand;
     this.bodyTilt.position.set(0, 0, 0);
     this.bodyTilt.quaternion.identity();
@@ -249,6 +266,20 @@ export class SkaterModel {
     }
     this.rideFoot('front', f, state);
     this.rideFoot('back', f, state);
+    if (turn.plant > 0) this.plantHand(state.feet, turn.plant, delta);
+    else this.plantLift = 0;
+  }
+
+  /** The back hand holds the coping, which is where the feet left it */
+  private plantHand(lip: THREE.Vector3, weight: number, delta: number): void {
+    const rig = this.rig!;
+    const shoulder = rig.shoulderWorld('back', new THREE.Vector3());
+    const { upper, lower } = rig.armLengths();
+    // Riders come in many sizes: settle onto the height that suits this arm
+    this.plantLift += (lip.y + HAND_ABOVE + (upper + lower) * 0.92 - shoulder.y) * Math.min(1, 10 * delta);
+    const pole = this.pole().negate();
+    const { knee: elbow, ankle: hand } = solveTwoBone(shoulder, lip.clone().addScaledVector(UP, HAND_ABOVE), pole, upper, lower);
+    rig.aimArm('back', elbow, hand, pole, weight);
   }
 
   private fallFrame(rig: Rig, state: SkaterAnimState): FallFrame {
@@ -282,7 +313,8 @@ export class SkaterModel {
     const pivotX = BOARD.TRUCK_X, pivotY = BOARD.DECK_TOP;
     this.boardFlip.position.set(pivotX - (pivotX * Math.cos(wrap) - pivotY * Math.sin(wrap)), pivotY - (pivotX * Math.sin(wrap) + pivotY * Math.cos(wrap)), 0);
     // Chest side is board local -Z for regular; a negative roll there drops the toe edge
-    this.boardFlip.rotation.set(f.board.flip * Math.PI * 2 * sign - f.board.roll * sign, f.board.shove * Math.PI * 2 * sign, wrap);
+    if (f.dark > 0) this.boardFlip.position.y += BOARD.DECK_TOP * f.dark;
+    this.boardFlip.rotation.set((f.board.flip + f.dark / 2) * Math.PI * 2 * sign - f.board.roll * sign, f.board.shove * Math.PI * 2 * sign, wrap);
     this.board.setSteer(f.board.roll * 0.5 * sign);
     this.board.setDip(state.mode === 'riding' ? state.shock * 0.008 : 0);
   }
@@ -305,8 +337,10 @@ export class SkaterModel {
     const lift = limb === 'front' ? f.frontLift : f.backLift;
     const kick = limb === 'front' ? f.frontKick : f.backKick;
     // The nose is the pivot's +Z and the toes are on the chest side
-    const target = marker.getWorldPosition(new THREE.Vector3()).addScaledVector(UP, lift)
-      .add(_v1.set(-stanceSign(this.stance) * kick[1], 0, kick[0]).applyQuaternion(this.pivot.getWorldQuaternion(_q2)));
+    // In the pivot's frame, so the feet stay with a rider who is leaning, upside down, or turning over the board
+    const local = this.pivot.worldToLocal(marker.getWorldPosition(new THREE.Vector3()));
+    if (this.bodyYaw !== 0) local.applyAxisAngle(UP, this.bodyYaw);
+    const target = this.pivot.localToWorld(local.add(_v1.set(-stanceSign(this.stance) * kick[1], lift, kick[0])));
     const footRot = this.rig!.restFootWorld(limb, new THREE.Quaternion());
 
     const push = state.pushState;

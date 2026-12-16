@@ -22,17 +22,28 @@ export class TrickListOverlay {
     const dirLabel = (d?: Dir) => (!d || d === 'none' ? '' : ` + ${d.split('').join('+')}`);
     const tricks: string[][] = [
       ['Space (hold, release)', 'Ollie', '50'],
-      ...TRICK_LIST.filter(t => BUTTON[t.family]).map(t => [`${BUTTON[t.family]}${dirLabel(t.dir)}`, t.name, String(t.score)]),
+      ...TRICK_LIST.filter(t => BUTTON[t.family] && !t.base && (t.family !== 'grind' || t.dir)).map(t => [`${BUTTON[t.family]}${dirLabel(t.dir)}`, t.name, String(t.score)]),
       ['Shift just before landing', 'Land in a manual', ''],
       ['Shift landing on a pipe', 'Revert', '100'],
-      ['Q / E (air)', 'Spin 180 / 360 / 540', 'x1.5 / x2 / x3'],
+      ['J again mid flip', 'Double, triple flip', 'x2.25 / x4'],
+      ['Q / E (air)', 'Spin 180 to 900', 'x1.5 to x5'],
+      ['K (quarter pipe air)', 'Backflip', '1000'],
+      ['K + A or D (pipe air)', 'McTwist', '1500'],
+      ['K riding up to the lip', 'Handplant', '800'],
+      ['K (grinding)', 'Bluntslide', '800'],
+      ['K (flat ollie)', 'Body Varial', '600'],
+      ['Full special: K (pipe air)', 'Seven Hills', '4000'],
+      ['Full special: K + A or D', 'Amman 900', '5000'],
+      ['Full special: K to the lip', 'Citadel Plant', '3500'],
+      ['Full special: K (grinding)', 'Downtown Darkslide', '3500'],
+      ['Full special: K (flat ollie)', 'Qahwa Flip', '3000'],
       ['Hold Space landing', 'Absorb a big drop', ''],
       ['E (on foot)', 'Hop back on', ''],
       ['Right mouse', 'Look around', ''],
     ];
 
     const table = document.createElement('div');
-    table.style.cssText = `display: grid; grid-template-columns: 170px 170px 110px; gap: 6px 16px; text-align: left; max-height: 70vh; overflow-y: auto; padding-right: 8px;`;
+    table.style.cssText = `display: grid; grid-template-columns: 270px 200px 120px; gap: 6px 16px; text-align: left; max-height: 70vh; overflow-y: auto; padding-right: 8px;`;
 
     // Header
     for (const h of ['KEY', 'TRICK', 'POINTS']) {

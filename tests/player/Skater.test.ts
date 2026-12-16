@@ -974,3 +974,127 @@ describe('Skater J charge', () => {
     expect([...cues]).toEqual(['none']);
   });
 });
+
+describe('K moves and big air', () => {
+  type Run = { signature?: boolean; twist?: number; press?: 'air' | 'climb' | 'late'; runUp?: number; pop?: boolean; does?: (s: Skater, t: number) => Partial<SkaterInput> };
+  /** Rides at a quarter pipe and pops near the lip; returns what happened up to the landing */
+  const pipeRun = ({ signature = false, twist = 0, press, runUp = 20, pop = true, does }: Run) => {
+    const { world, footZ } = qpWorld();
+    const s = new Skater(world, { x: TRACK_X, y: 0.9, z: footZ + runUp });
+    let air = 0, peak = 0, result: ReturnType<Skater['consumeMove']> = null, pressed = false;
+    for (let i = 0; i < 1500; i++) {
+      const high = feetY(s) > 1.2;
+      if (s.isAirborne && high) air += 1 / 60;
+      const due = press === 'climb' ? !s.isAirborne && feetY(s) > 0.8 : press === 'late' ? s.isAirborne && high && s.verticalSpeed < -5 : s.isAirborne && high && air > 0.1;
+      if (press && due && !pressed) { pressed = true; s.pressMove(signature, twist); }
+      // Crouch on the way up and let go close to the lip
+      const held = pop && !s.isAirborne && feetY(s) > 0.2 && feetY(s) < 1.9;
+      step(world, s, air === 0 ? { forward: true, ollieHeld: held } : does?.(s, air) ?? {});
+      peak = Math.max(peak, feetY(s));
+      result ??= s.consumeMove();
+      const landing = s.consumeLanding();
+      if (landing && air > 0) return { s, air, peak, result, landing, clean: judgeLanding(landing.snapshot).clean };
+    }
+    throw new Error('never landed');
+  };
+
+  it('gives at least 1.1 s of air from a 20 m run-up, back onto the pipe', () => {
+    const r = pipeRun({});
+    expect(r.air).toBeGreaterThan(1.1);
+    expect(r.clean).toBe(true);
+    r.s.landClean(0);
+    expect(r.s.onRamp).toBe(true);
+  });
+
+  it.each([
+    ['backflip', { press: 'air' }], ['mctwist', { press: 'air', twist: 1 }], ['handplant', { press: 'climb', pop: false }],
+    ['seven_hills', { press: 'air', signature: true }], ['amman_900', { press: 'air', twist: -1, signature: true }], ['citadel_plant', { press: 'climb', pop: false, signature: true }],
+  ] as [string, Run][])('lands a %s clean, back on the pipe', (id, run) => {
+    const r = pipeRun(run);
+    expect(r.result).toEqual({ id, signature: !!run.signature });
+    expect(r.landing.airTricks).toEqual([id]);
+    expect(r.landing.halfTurns).toBe(0);
+    expect(r.clean).toBe(true);
+    r.s.landClean(r.landing.halfTurns + r.landing.moveTurns);
+    expect(r.s.onRamp).toBe(true);
+    expect(r.s.spinAngle).toBe(0);
+  });
+
+  it('makes the lip for a handplant from any run-up that gets most of the way up', () => {
+    for (const runUp of [14, 17, 19, 22, 26, 30]) {
+      const r = pipeRun({ press: 'climb', pop: false, runUp });
+      expect(r.landing.airTricks).toEqual(['handplant']);
+      expect(r.clean).toBe(true);
+    }
+  });
+
+  it('refuses a move there is no air left for', () => {
+    const r = pipeRun({ press: 'late' });
+    expect(r.result).toBe('short');
+    expect(r.landing.airTricks).toEqual([]);
+    expect(r.clean).toBe(true);
+  });
+
+  it('spins 720 off a pipe, and settles onto the half turn when Q is let go', () => {
+    const r = pipeRun({ does: (_, t) => ({ spinLeft: t < 0.93 }) });
+    expect(Math.abs(r.landing.halfTurns)).toBe(4);
+    expect(Math.abs(r.landing.snapshot.spinResidualDeg)).toBeLessThan(2);
+  });
+
+  it('turns over the board on a flat ollie, with a K pressed just before the pop', () => {
+    for (const [signature, id] of [[false, 'body_varial'], [true, 'qahwa_flip']] as const) {
+      const world = makeWorld();
+      const s = new Skater(world, { x: 0, y: 0.9, z: 0 });
+      ride(world, s, 90);
+      for (let i = 0; i < 30; i++) step(world, s, { ollieHeld: true });
+      s.pressMove(signature, 0);
+      step(world, s);
+      while (s.isAirborne) step(world, s);
+      const landing = s.consumeLanding()!;
+      expect(landing.airTricks).toEqual([id]);
+      expect(judgeLanding(landing.snapshot).clean).toBe(true);
+    }
+  });
+
+  it('turns a grind into a bluntslide once', () => {
+    const s = new Skater(makeWorld(), { x: 0, y: 0.9, z: 0 });
+    s.setGrinding('fifty_fifty');
+    s.pressMove(false, 0);
+    s.pressMove(false, 0);
+    expect(s.grindType).toBe('bluntslide');
+    expect(s.consumeStarted()).toEqual(['bluntslide']);
+  });
+
+  it('adds turns to a flip with J, up to three, and they take longer', () => {
+    const flips = (extra: number) => {
+      const world = makeWorld();
+      const s = new Skater(world, { x: 0, y: 0.9, z: 0 });
+      ride(world, s, 90);
+      s.startFlip('kickflip', 7.5);
+      let n = 0, last = 0;
+      while (s.isAirborne) {
+        step(world, s);
+        if (n < extra && s.trickProgress > 0.25 && s.addFlipTurn()) n++;
+        else if (n === 0) expect(s.trickProgress === 0 || s.trickProgress >= last).toBe(true);
+        last = s.trickProgress;
+      }
+      const l = s.consumeLanding()!;
+      return { tricks: l.airTricks, clean: judgeLanding(l.snapshot).clean };
+    };
+    expect(flips(0)).toEqual({ tricks: ['kickflip'], clean: true });
+    expect(flips(1)).toEqual({ tricks: ['kickflip_2'], clean: true });
+    // Three on the flat is greedy
+    expect(flips(2)).toEqual({ tricks: ['kickflip_3'], clean: false });
+  });
+
+  it('forgets everything about a move after a bail', () => {
+    const world = makeWorld();
+    const s = new Skater(world, { x: 0, y: 0.9, z: 0 });
+    ride(world, s, 60);
+    s.pressMove(false, 0);
+    s.clearHeld();
+    for (let i = 0; i < 10; i++) step(world, s);
+    expect(s.trick).toBe('none');
+    expect(s.consumeMove()).toBeNull();
+  });
+});
