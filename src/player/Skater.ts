@@ -121,6 +121,8 @@ export class Skater {
   private grabReleaseTimer = -1;
   private manualId: string | null = null;
   private balance = new ManualBalance();
+  /** W and S only lean once they have been up since the manual began: W is usually still held from pushing */
+  private leanReady = { forward: false, backward: false };
   private _fakie = false;
   private _grindType: string | null = null;
 
@@ -236,6 +238,14 @@ export class Skater {
     if (this.airborne || this.manualId || this._speed < MANUAL_MIN_SPEED) return false;
     this.manualId = id;
     this.balance.start();
+    this.leanReady = { forward: false, backward: false };
+    return true;
+  }
+
+  /** Sets the wheels back down and rides on; false when there is no manual to end */
+  endManual(): boolean {
+    if (!this.manualId) return false;
+    this.manualId = null;
     return true;
   }
 
@@ -515,8 +525,11 @@ export class Skater {
       }
     }
     if (this.manualId) {
+      if (!input.forward) this.leanReady.forward = true;
+      if (!input.backward) this.leanReady.backward = true;
+      const lean = (input.forward && this.leanReady.forward ? 1 : 0) - (input.backward && this.leanReady.backward ? 1 : 0);
       if (this._speed < MANUAL_MIN_SPEED) this.manualId = null;
-      else if (this.balance.update(delta, (input.forward ? 1 : 0) - (input.backward ? 1 : 0))) {
+      else if (this.balance.update(delta, lean)) {
         this.manualId = null;
         this.manualFailed = true;
       }

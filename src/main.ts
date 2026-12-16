@@ -452,7 +452,8 @@ engine = new Engine({
       if (presses.flip && skater.isAirborne && skater.startFlip(presses.flip)) audio.playFlipSwoosh();
       if (presses.grab) skater.startGrab(presses.grab);
       if (presses.grabReleased) skater.releaseGrab();
-      if (presses.manual && skater.startManual(presses.manual)) {
+      // Shift lifts into a manual, and sets it down again
+      if (presses.manual && !skater.endManual() && skater.startManual(presses.manual)) {
         trickSystem.landTrick(presses.manual);
         wasManual = true;
       }

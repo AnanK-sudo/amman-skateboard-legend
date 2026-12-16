@@ -18,7 +18,7 @@ export class TrickListOverlay {
     title.style.cssText = `font-size: 36px; color: #ff6b35; letter-spacing: 4px; margin-bottom: 24px;`;
     this.overlay.appendChild(title);
 
-    const BUTTON: Partial<Record<Family, string>> = { flip: 'J (hold, release)', grab: 'L (air, hold)', grind: 'F (rail)', manual: 'Shift' };
+    const BUTTON: Partial<Record<Family, string>> = { flip: 'J (hold, release)', grab: 'L (air, hold)', grind: 'F (rail)', manual: 'Shift (W/S balance, Shift to end)' };
     const dirLabel = (d?: Dir) => (!d || d === 'none' ? '' : ` + ${d.split('').join('+')}`);
     const tricks: string[][] = [
       ['Space (hold, release)', 'Ollie', '50'],

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type * as CANNON from 'cannon-es';
+import { stepLength } from './anim/walkCycle';
 import { STEP_HEIGHT, WALKER_PROBE, groundHit, resolveWalls } from './physicsRays';
 
 export interface WalkInput {
@@ -15,7 +16,6 @@ const JOG_SPEED = 3;
 const ACCEL = 10;
 const TURN_RATE = 10;
 const GRAVITY = 9.82 * 2;
-const STRIDE = 0.7;
 
 /** On foot after a bail: walks back to the board */
 export class Walker {
@@ -60,7 +60,7 @@ export class Walker {
       const [dx, dz] = resolveWalls(world, this.position.x, this.position.y, this.position.z, dirX * this._speed * dt, dirZ * this._speed * dt, WALKER_PROBE);
       this.position.x += dx;
       this.position.z += dz;
-      this.stridePhase += (Math.hypot(dx, dz) / STRIDE) * Math.PI;
+      this.stridePhase += (Math.hypot(dx, dz) / stepLength(this._speed)) * Math.PI;
     }
 
     const ground = groundHit(world, this.position.x, this.position.z, this.position.y + STEP_HEIGHT + 0.05)?.y ?? 0;

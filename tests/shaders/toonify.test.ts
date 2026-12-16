@@ -41,3 +41,15 @@ describe('createTexturedToon', () => {
     expect(createTexturedToon('concrete_bare', 2, 0xff0000)).not.toBe(a);
   });
 });
+
+describe('materials exported with zero opacity', () => {
+  it('shows a cutout whose opacity would hide every pixel (street benches)', () => {
+    const src = new THREE.MeshStandardMaterial({ map: new THREE.Texture(), alphaTest: 0.5, opacity: 0 });
+    expect(toonify(src).opacity).toBe(1);
+  });
+
+  it('keeps the opacity of glass', () => {
+    const src = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.3 });
+    expect(toonify(src).opacity).toBe(0.3);
+  });
+});

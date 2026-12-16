@@ -431,6 +431,15 @@ export class HUD {
         position: 'absolute', top: '-5px', width: '4px', height: '20px', background: '#fff', borderRadius: '2px',
       });
       this.balanceEl.appendChild(this.balanceNeedle);
+      for (const [key, side] of [['S', 'left'], ['W', 'right']] as const) {
+        const el = document.createElement('div');
+        el.textContent = key;
+        Object.assign(el.style, {
+          position: 'absolute', top: '-8px', [side]: '-26px', color: '#fff', fontSize: '20px',
+          fontFamily: '"Impact", "Arial Black", sans-serif', textShadow: '2px 2px 0 rgba(0,0,0,0.6)',
+        });
+        this.balanceEl.appendChild(el);
+      }
       this.root.appendChild(this.balanceEl);
     }
     this.balanceEl.style.display = value === null ? 'none' : 'block';

@@ -6,6 +6,7 @@ import { sampleFall, sampleGetup } from '../bail/falls';
 import { TRICKS } from '../tricks/catalog';
 import { JOINTS, mirrorPose, type Joint, type JointPose, type Stance, type Vec3 } from './mirror';
 import { POSES, CARVE_TOE } from './poses';
+import { walkBody } from './walkCycle';
 import { animFor, sampleTrick, type BoardPose } from './tricks';
 
 export type BaseState =
@@ -100,6 +101,7 @@ export class AnimStateMachine {
   private pitch = 0;
   private pushWeight = 0;
   private stand = 1;
+  private walkWeight = 0;
 
   update(dt: number, inp: AnimInput): PoseFrame {
     this.time += dt;
@@ -146,10 +148,6 @@ export class AnimStateMachine {
     }
     if (state === 'idle') hipDrop += Math.sin(this.time * 1.4) * 0.01;
     if (state === 'walk' || state === 'getup' || state === 'mount' || state === 'bail') standTarget = 0;
-    if (state === 'walk') {
-      const swing = Math.sin(inp.stridePhase) * Math.min(inp.walkSpeed / 1.6, 1.4) * 22;
-      addInto(target, { frontArm: [0, swing, 0], backArm: [0, swing, 0], spine: [0, swing * 0.15, 0] });
-    }
     if (state === 'bail' || state === 'getup') {
       const { fall, side, fallT, getupT } = inp.bail!;
       const up = getupT === null ? null : sampleGetup(fall, getupT, side);
@@ -193,11 +191,15 @@ export class AnimStateMachine {
     board.roll += this.roll;
     board.pitch += this.pitch;
 
-    const joints: JointPose = { ...this.joints };
+    // Added after the smoothing, which would make the arms and hips trail the feet
+    this.walkWeight = approach(this.walkWeight, state === 'walk' ? 1 : 0, 10, dt);
+    const gait = walkBody(inp.stridePhase, inp.walkSpeed);
+    const joints = { ...this.joints };
+    addInto(joints, gait.joints, this.walkWeight);
     return {
       state,
       joints: inp.stance === 'regular' ? joints : mirrorPose(joints),
-      hipDrop: this.hipDrop,
+      hipDrop: this.hipDrop + gait.hipDrop * this.walkWeight,
       frontLift: this.frontLift,
       backLift: this.backLift,
       board,

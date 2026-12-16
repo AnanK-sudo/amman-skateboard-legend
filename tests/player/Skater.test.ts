@@ -329,6 +329,33 @@ describe('Manual', () => {
     expect(failed || skater.manualTrick === null).toBe(true);
   });
 
+  it('ignores a push key still held from before the manual', () => {
+    const world = makeWorld();
+    const skater = new Skater(world, { x: 0, y: 0.9, z: 0 });
+    ride(world, skater, 90);
+    skater.startManual('nose_manual');
+    for (let i = 0; i < 90; i++) skater.update(1 / 60, { ...baseInput, forward: true });
+    expect(skater.manualTrick).toBe('nose_manual');
+    // Let go once and W leans again
+    skater.update(1 / 60, baseInput);
+    const before = skater.manualBalance!;
+    for (let i = 0; i < 15; i++) skater.update(1 / 60, { ...baseInput, forward: true });
+    expect(skater.manualBalance! - before).toBeGreaterThan(0.15);
+  });
+
+  it('sets the board down safely', () => {
+    const world = makeWorld();
+    const skater = new Skater(world, { x: 0, y: 0.9, z: 0 });
+    ride(world, skater, 90);
+    expect(skater.endManual()).toBe(false);
+    skater.startManual('manual');
+    expect(skater.endManual()).toBe(true);
+    skater.update(1 / 60, baseInput);
+    expect(skater.manualTrick).toBeNull();
+    expect(skater.consumeManualFail()).toBe(false);
+    expect(skater.isGrounded).toBe(true);
+  });
+
   it('pops out of a manual with Space', () => {
     const world = makeWorld();
     const skater = new Skater(world, { x: 0, y: 0.9, z: 0 });

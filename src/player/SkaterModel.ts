@@ -10,6 +10,7 @@ import { Rig } from './anim/Rig';
 import { solveTwoBone } from './anim/FootIK';
 import { STANCE_YAW, stanceSign, type Stance } from './anim/mirror';
 import { easeInOut } from './anim/tricks';
+import { WALK, walkFoot, type FootStep } from './anim/walkCycle';
 import { BOARD, buildBoard, type BoardRig } from './board/BoardMesh';
 import { deckById } from '../world/decks';
 
@@ -47,12 +48,11 @@ export interface SkaterAnimState {
   board: { position: THREE.Vector3; yaw: number; pitch: number; roll: number; wheelsUp: boolean; speed: number };
 }
 
-const ANKLE_H     = 0.085;   // ankle bone above the sole
+const ANKLE_H     = WALK.ANKLE;   // ankle bone above the sole
 const HEEL_OFFSET = 0.04;    // ankle sits behind the toes, toward the heel edge
 const PLANT_SIDE  = 0.24;    // push foot lands this far out on the toe side
 const PLANT_AHEAD = 0.25;    // and just ahead of the front truck
 const HIP_WIDTH   = 0.1;
-const STEP_LIFT   = 0.09;
 const UP = new THREE.Vector3(0, 1, 0);
 
 const _v1 = new THREE.Vector3();
@@ -339,17 +339,24 @@ export class SkaterModel {
     out.copy(this.pivot.localToWorld(p));
   }
 
-  /** Walk cycle foot in the body frame (facing +Z): the stance foot slides back, the swing foot steps through */
+  private walkStep(limb: 'front' | 'back', state: SkaterAnimState): FootStep {
+    return walkFoot(state.stridePhase + (limb === 'front' ? 0 : Math.PI), state.walkSpeed);
+  }
+
+  /** Walk cycle ankle in the body frame (facing +Z) */
   private walkFootLocal(limb: 'front' | 'back', state: SkaterAnimState): THREE.Vector3 {
-    const stride = Math.min(state.walkSpeed / 1.6, 1.8) * 0.32;
-    const phase = state.stridePhase + (limb === 'front' ? 0 : Math.PI);
+    const step = this.walkStep(limb, state);
     const side = (limb === 'front' ? 1 : -1) * stanceSign(this.stance) * HIP_WIDTH;
-    return new THREE.Vector3(side, ANKLE_H + Math.max(0, Math.sin(phase)) * STEP_LIFT * (stride > 0.01 ? 1 : 0), Math.cos(phase) * stride);
+    return new THREE.Vector3(side, step.height, step.along);
   }
 
   private walkFoot(limb: 'front' | 'back', state: SkaterAnimState): void {
     const target = this.group.localToWorld(this.walkFootLocal(limb, state));
-    this.aim(limb, target, this.rig!.restFootWorld(limb, new THREE.Quaternion()));
+    const footRot = this.rig!.restFootWorld(limb, new THREE.Quaternion());
+    // Heel up is a turn about the body's own side axis
+    const side = _v1.set(1, 0, 0).applyQuaternion(this.group.getWorldQuaternion(_q2));
+    footRot.premultiply(_q1.setFromAxisAngle(side, this.walkStep(limb, state).pitch));
+    this.aim(limb, target, footRot);
   }
 
   /** Front foot steps onto its bolt in the first half, then the back foot hops on */
