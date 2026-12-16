@@ -20,6 +20,8 @@ export const RIDER_PROBE: WallProbe = { radius: 0.3, heights: [STEP_HEIGHT + 0.0
 const TRANSITION_NORMAL_Y = 0.05;
 export const WALKER_PROBE: WallProbe = { radius: 0.25, heights: [STEP_HEIGHT + 0.02, 0.9, 1.5], sides: [-1, 0, 1] };
 export const BOARD_PROBE: WallProbe = { radius: 0.42, heights: [0.06], sides: [-1, 0, 1] };
+/** A fallen body: longer than a standing one, and it slides back down transitions rather than stopping at them */
+export const BODY_PROBE: WallProbe = { radius: 0.5, heights: [STEP_HEIGHT + 0.02, 0.9], sides: [-1, -0.5, 0, 0.5, 1], ridesTransitions: true };
 
 export function groundHit(world: CANNON.World, x: number, z: number, fromY: number): { y: number; normalY: number } | null {
   const res = new CANNON.RaycastResult();
