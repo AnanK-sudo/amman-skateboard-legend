@@ -1,25 +1,38 @@
 import * as THREE from 'three';
 import type * as CANNON from 'cannon-es';
-import { BOARD_PROBE, findWall, groundHit } from '../physicsRays';
+import { BOARD_PROBE, STEP_HEIGHT, findWall, sampleContact } from '../physicsRays';
+import { SLOPE_GRAVITY } from '../slope';
 
-const GRAVITY = 9.82 * 2;
 const ROLL_FRICTION = 0.35;     // along the board, wheels down
 const SIDE_FRICTION = 6;        // across the board, wheels down: wheels don't slide sideways
 const SCRAPE_FRICTION = 3;      // upside down or on its side
 const SPIN_DAMPING = 2.5;
 const RESTITUTION = 0.4;
+/** Hits harder than this, m/s, set the board spinning */
+const SPIN_HIT = 0.5;
 const SETTLE_SPEED = 0.05;
+/** Steeper than this the board rolls or scrapes down; gentler, it stops like on the flat, so streets keep it */
+const ROLL_SLOPE = THREE.MathUtils.degToRad(10);
+const TILT_RATE = 15;
+/** Moved less than this in STUCK_TIME while grounded: something holds it, so it has settled */
+const STUCK_DISTANCE = 0.02;
+const STUCK_TIME = 1;
 
-/** The board on its own after a bail: slides, bounces off walls, settles */
+/** The board on its own after a bail: slides, bounces off walls, rolls down slopes, settles */
 export class Board {
   readonly position = new THREE.Vector3();
   readonly velocity = new THREE.Vector3();
   /** Heading of the nose, same convention as the skater's yaw */
   yaw = 0;
   yawRate = 0;
+  /** Tilt of the surface under it along and across its heading, signed as in sampleContact */
+  pitch = 0;
+  roll = 0;
   wheelsUp = false;
   settled = false;
   grounded = false;
+  private readonly heldAt = new THREE.Vector3();
+  private heldFor = 0;
 
   get lost(): boolean { return this.position.y < -10; }
 
@@ -31,13 +44,19 @@ export class Board {
     this.wheelsUp = wheelsUp;
     this.settled = false;
     this.grounded = false;
+    this.pitch = this.roll = 0;
+    this.heldAt.copy(position);
+    this.heldFor = 0;
   }
 
-  /** Put it down at rest, wheels down (respawn next to the walker) */
-  placeAt(position: THREE.Vector3, yaw: number): void {
+  /** Put it down at rest, wheels down (respawn next to the walker), lying along the ground when given the world */
+  placeAt(position: THREE.Vector3, yaw: number, world?: CANNON.World): void {
     this.launch(position, new THREE.Vector3(), yaw, 0, false);
     this.settled = true;
     this.grounded = true;
+    const ground = world ? sampleContact(world, position.x, position.z, yaw, position.y + 0.5) : null;
+    this.pitch = ground?.pitch ?? 0;
+    this.roll = ground?.roll ?? 0;
   }
 
   update(dt: number, world: CANNON.World): void {
@@ -51,7 +70,8 @@ export class Board {
       if (into < 0) {
         this.velocity.x -= (1 + RESTITUTION) * into * n.x;
         this.velocity.z -= (1 + RESTITUTION) * into * n.z;
-        this.yawRate += into * 0.3;
+        // Leaning on a wall down a slope is not a hit
+        if (into < -SPIN_HIT) this.yawRate += into * 0.3;
       }
     }
     this.position.x += this.velocity.x * dt;
@@ -59,20 +79,45 @@ export class Board {
     this.yaw += this.yawRate * dt;
 
     // Zone floors are planes at y = 0, which cannon's ray test misses away from the origin; the skater uses the same fallback
-    const ground = groundHit(world, this.position.x, this.position.z, this.position.y + 0.5)?.y ?? 0;
-    this.velocity.y -= GRAVITY * dt;
+    const contact = sampleContact(world, this.position.x, this.position.z, this.yaw, this.position.y + 0.5);
+    const ground = contact?.y ?? 0;
+    const steep = contact !== null && Math.acos(Math.min(1, contact.ny)) > ROLL_SLOPE;
+    const wasGrounded = this.grounded;
+    this.velocity.y -= SLOPE_GRAVITY * dt;
     this.position.y += this.velocity.y * dt;
-    this.grounded = this.position.y <= ground;
+    // Rolling down a face, the ground drops away under the board each frame; stay on it
+    this.grounded = this.position.y <= ground || (wasGrounded && steep && this.position.y - ground <= STEP_HEIGHT);
+    const k = 1 - Math.exp(-TILT_RATE * dt);
+    this.pitch += ((this.grounded && contact ? contact.pitch : 0) - this.pitch) * k;
+    this.roll += ((this.grounded && contact ? contact.roll : 0) - this.roll) * k;
     if (this.grounded) {
       this.position.y = ground;
       this.velocity.y = this.velocity.y < -3 ? -this.velocity.y * 0.25 : 0;
+      if (steep) {
+        this.velocity.x += SLOPE_GRAVITY * contact!.ny * contact!.nx * dt;
+        this.velocity.z += SLOPE_GRAVITY * contact!.ny * contact!.nz * dt;
+      }
       this.applyFriction(dt);
-      if (Math.hypot(this.velocity.x, this.velocity.z) < SETTLE_SPEED && this.velocity.y === 0) {
+      const still = Math.hypot(this.velocity.x, this.velocity.z) < SETTLE_SPEED && this.velocity.y === 0;
+      if ((still && !steep) || this.held(dt)) {
+        this.pitch = contact?.pitch ?? 0;
+        this.roll = contact?.roll ?? 0;
         this.velocity.set(0, 0, 0);
         this.yawRate = 0;
         this.settled = true;
       }
     }
+  }
+
+  /** Jammed against something, gravity keeps giving it speed it can't use */
+  private held(dt: number): boolean {
+    if (this.position.distanceTo(this.heldAt) > STUCK_DISTANCE) {
+      this.heldAt.copy(this.position);
+      this.heldFor = 0;
+      return false;
+    }
+    this.heldFor += dt;
+    return this.heldFor >= STUCK_TIME;
   }
 
   private applyFriction(dt: number): void {

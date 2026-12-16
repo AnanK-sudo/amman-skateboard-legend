@@ -539,7 +539,7 @@ engine = new Engine({
       slopePitch: pose.pitch, slopeRoll: pose.roll,
       bail: riderMode.bailView, mountProgress: riderMode.mountProgress,
       walkSpeed: walker.speed, stridePhase: walker.stridePhase,
-      board: { position: board.position, yaw: board.yaw, wheelsUp: board.wheelsUp, speed: Math.hypot(board.velocity.x, board.velocity.z) },
+      board: { position: board.position, yaw: board.yaw, pitch: board.pitch, roll: board.roll, wheelsUp: board.wheelsUp, speed: Math.hypot(board.velocity.x, board.velocity.z) },
     });
     physics.step(delta);
     const camMode = riding ? 'ride' : riderMode.mode === 'bailing' ? 'bail' : 'walk';

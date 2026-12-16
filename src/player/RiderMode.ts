@@ -102,7 +102,7 @@ export class RiderMode {
         this.respawnTimer = unreachable ? this.respawnTimer + dt : 0;
         if (this.respawnTimer >= RESPAWN_DELAY) {
           const ahead = new THREE.Vector3(Math.sin(this.walker.yaw), 0, Math.cos(this.walker.yaw)).multiplyScalar(0.8);
-          this.board.placeAt(this.walker.position.clone().add(ahead), this.walker.yaw);
+          this.board.placeAt(this.walker.position.clone().add(ahead), this.walker.yaw, world);
           this.respawnTimer = 0;
         }
         if (input.mount && this.canMount) {

@@ -21,7 +21,7 @@ const state: SkaterAnimState = {
   trick: 'none', trickProgress: 0, pushState: { phase: 'none', phaseT: 0, contactTravel: 0, stride: 0.6 },
   turn: 0, braking: false, grinding: false, grindType: null, crouch: 0, manualBalance: null, spinAngle: 0, fakie: false, slopePitch: 0, slopeRoll: 0,
   bail: null, mountProgress: 0, walkSpeed: 0, stridePhase: 0,
-  board: { position: new THREE.Vector3(2, 0, 3), yaw: 1, wheelsUp: false, speed: 0 },
+  board: { position: new THREE.Vector3(2, 0, 3), yaw: 1, pitch: 0, roll: 0, wheelsUp: false, speed: 0 },
 };
 
 let scene = new THREE.Scene();
@@ -177,5 +177,20 @@ describe('SkaterModel on slopes', () => {
     const m = make();
     m.update(1 / 60, { ...state, isGrounded: true, slopePitch: 0, slopeRoll: 0 });
     expect(Math.abs(heightAt(m, 1) - heightAt(m, -1))).toBeLessThan(1e-6);
+  });
+});
+
+describe('SkaterModel loose board', () => {
+  it.each([0, 1, 2.5])('lies along the surface at heading %f, either way up', (yaw) => {
+    for (const wheelsUp of [false, true]) {
+      const m = make();
+      m.update(1 / 60, { ...state, mode: 'walking', board: { ...state.board, yaw, pitch: 0.4, roll: 0, wheelsUp } });
+      const board = scene.getObjectByName('boardRoot')!;
+      board.updateMatrixWorld(true);
+      // The nose is local +Z, whichever way up
+      const nose = board.localToWorld(new THREE.Vector3(0, 0, 1)), tail = board.localToWorld(new THREE.Vector3(0, 0, -1));
+      expect(nose.y - tail.y).toBeCloseTo(2 * Math.sin(0.4), 2);
+      expect(Math.atan2(nose.x - tail.x, nose.z - tail.z)).toBeCloseTo(yaw, 2);
+    }
   });
 });

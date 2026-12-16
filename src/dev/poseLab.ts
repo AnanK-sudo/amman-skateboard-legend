@@ -45,7 +45,7 @@ function stateFor(): SkaterAnimState {
     trick: 'none', trickProgress: 0, pushState: { phase: 'none', phaseT: 0, contactTravel: 0, stride: 0.7 },
     turn: 0, braking: false, grinding: false, grindType: null, crouch: 0, manualBalance: null, spinAngle: 0, fakie: false, slopePitch: 0, slopeRoll: 0,
     bail: null, mountProgress: 0, walkSpeed: 0, stridePhase: 0,
-    board: { position: new THREE.Vector3(0.6, 0, 0.4), yaw: 0.5, wheelsUp: q.get('up') === '1', speed: 0 },
+    board: { position: new THREE.Vector3(0.6, 0, 0.4), yaw: 0.5, pitch: 0, roll: 0, wheelsUp: q.get('up') === '1', speed: 0 },
   };
   if (s in pushPhases) Object.assign(st, { speed: 4, pushState: { phase: pushPhases[s], phaseT: t, contactTravel: t * 0.7, stride: 0.7 } });
   if (s === 'ride') st.speed = 10;

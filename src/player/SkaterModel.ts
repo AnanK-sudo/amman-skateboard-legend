@@ -44,7 +44,7 @@ export interface SkaterAnimState {
   walkSpeed: number;
   stridePhase: number;
   /** The free board while not riding */
-  board: { position: THREE.Vector3; yaw: number; wheelsUp: boolean; speed: number };
+  board: { position: THREE.Vector3; yaw: number; pitch: number; roll: number; wheelsUp: boolean; speed: number };
 }
 
 const ANKLE_H     = 0.085;   // ankle bone above the sole
@@ -58,6 +58,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion();
+const _e1 = new THREE.Euler();
 const _q2 = new THREE.Quaternion();
 
 /** The original skater: FBX in centimetres, scaled to meters and stood on its soles */
@@ -126,6 +127,7 @@ export class SkaterModel {
 
     // Board frame: long axis is boardFlip local X with the nose at -X; boardRoot travels +Z
     this.boardRoot = new THREE.Group();
+    this.boardRoot.name = 'boardRoot';
     scene.add(this.boardRoot);
     this.boardGroup = new THREE.Group();
     this.boardGroup.rotation.y = Math.PI / 2;
@@ -259,9 +261,10 @@ export class SkaterModel {
       const b = state.board;
       // A wheels-up board flips back over during the first part of the hop on
       const upside = b.wheelsUp ? (state.mode === 'mounting' ? 1 - Math.min(state.mountProgress / 0.4, 1) : 1) : 0;
-      this.boardRoot.position.copy(b.position);
-      this.boardRoot.position.y += upside * (BOARD.DECK_TOP + 0.03);
-      this.boardRoot.quaternion.setFromAxisAngle(UP, b.yaw).multiply(_q1.setFromAxisAngle(new THREE.Vector3(0, 0, 1), upside * Math.PI));
+      // Lies along the surface: heading, then slope, as for the rider
+      this.boardRoot.quaternion.setFromEuler(_e1.set(-b.pitch, b.yaw, b.roll, 'YXZ'));
+      this.boardRoot.position.copy(b.position).addScaledVector(_v1.copy(UP).applyQuaternion(this.boardRoot.quaternion), upside * (BOARD.DECK_TOP + 0.03));
+      this.boardRoot.quaternion.multiply(_q1.setFromAxisAngle(new THREE.Vector3(0, 0, 1), upside * Math.PI));
       this.board.roll(b.speed * delta);
     }
 

@@ -26,7 +26,7 @@ const RIDE: SkaterAnimState = {
   trick: 'none', trickProgress: 0, pushState: { phase: 'none', phaseT: 0, contactTravel: 0, stride: 0.6 },
   turn: 0, braking: false, grinding: false, grindType: null, crouch: 0, manualBalance: null, spinAngle: 0, fakie: false, slopePitch: 0, slopeRoll: 0,
   bail: null, mountProgress: 0, walkSpeed: 0, stridePhase: 0,
-  board: { position: new THREE.Vector3(2, 0, 3), yaw: 1, wheelsUp: false, speed: 0 },
+  board: { position: new THREE.Vector3(2, 0, 3), yaw: 1, pitch: 0, roll: 0, wheelsUp: false, speed: 0 },
 };
 
 class Run {
