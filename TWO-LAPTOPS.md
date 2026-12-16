@@ -13,7 +13,7 @@ Overwrite this section at the end of every session. It stands in for Claude's me
 
 - **Updated:** 2026-12-17, laptop B
 - **Branch with the latest work:** `main`
-- **Live:** https://skate.var.it.com, gameplay from `ca2250f` (ramp riding, the trick camera and bails, deployed 2026-12-16).
+- **Live:** https://skate.var.it.com, gameplay from `d9f3a75` (walk, manual, grinds, Flow and Impact, deployed 2026-12-17).
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done. Deploying from it needs the two Windows fixes under "Deploy".
 - **Feel-check fixes, five pieces.** Designs and plans are in `docs/superpowers/`:
   1. Ramps: merged (PR #2), live.
@@ -166,7 +166,7 @@ Never use plain `vercel --prod`: it uploads the source files, including the lice
 - **Run `npm run assets` on laptop A only.** It needs the source packs, and if it runs without the people models it removes all the people from `catalog.gen.ts`.
 - After converting new models on laptop A, commit the kits and `catalog.gen.ts`, push, and deploy straight away. Laptop B then repeats setup step 5. If the number of people changed, update every 132 in this file.
 - Never commit `public/assets/people/` or `assets-src/`, and never force them in with `git add -f`.
-- Before merging a pull request on GitHub, turn on "Keep my email addresses private" in GitHub Settings, Emails. Otherwise GitHub puts the account's email in the public merge commit, whatever the laptop's git settings say.
+- Before merging a pull request on GitHub, turn on "Keep my email addresses private" in GitHub Settings, Emails. Otherwise GitHub puts the account's email in the public merge commit, whatever the laptop's git settings say. While it is off, merge on a laptop instead (`git merge --no-ff`, then push `main`): GitHub still marks the pull request as merged.
 - Never run `git push --all`, `--mirror` or `--force`.
 - Put decisions and designs in `docs/superpowers/`, not only in a chat, so the other laptop has them.
 
