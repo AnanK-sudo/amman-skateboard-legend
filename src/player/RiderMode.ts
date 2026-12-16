@@ -4,7 +4,7 @@ import type { Skater } from './Skater';
 import type { Board } from './board/Board';
 import type { Walker, WalkInput } from './Walker';
 import type { BailReason } from './LandingJudge';
-import { groundBelow } from './physicsRays';
+import { BailBody, type BailView } from './bail/BailBody';
 
 export type Mode = 'riding' | 'bailing' | 'walking' | 'mounting';
 
@@ -14,22 +14,17 @@ export interface ModeInput {
   mount: boolean;
 }
 
-const BAIL_TIME = 1.6;
 const MOUNT_TIME = 0.5;
 const MOUNT_RADIUS = 1.2;
 const RESPAWN_DELAY = 3;
 const OUT_OF_REACH = 1.5;
-const SLIDE_FRICTION = 3;
 
 /** Who drives the body: the skater, the bail fall, the walker, or the hop back on */
 export class RiderMode {
   private _mode: Mode = 'riding';
   private timer = 0;
   private _bailReason: BailReason | null = null;
-  /** Rider feet and heading while not riding */
-  readonly riderFeet = new THREE.Vector3();
-  riderYaw = 0;
-  private riderVel = new THREE.Vector3();
+  private readonly body = new BailBody();
   private respawnTimer = 0;
   private mountYaw = 0;
   private mountFrom = new THREE.Vector3();
@@ -43,7 +38,15 @@ export class RiderMode {
 
   get mode(): Mode { return this._mode; }
   get bailReason(): BailReason | null { return this._bailReason; }
-  get bailProgress(): number { return this._mode === 'bailing' ? Math.min(this.timer / BAIL_TIME, 1) : 0; }
+  get bailProgress(): number {
+    const v = this.bailView;
+    if (!v) return 0;
+    return v.getupT === null ? v.fallT * 0.62 : 0.625 + v.getupT * 0.375;
+  }
+  /** The fall to draw; null unless bailing */
+  get bailView(): BailView | null { return this._mode === 'bailing' ? this.body.view : null; }
+  /** Where the fallen body is (its feet point on the surface) */
+  get riderFeet(): THREE.Vector3 { return this.body.position; }
   get mountProgress(): number { return this._mode === 'mounting' ? Math.min(this.timer / MOUNT_TIME, 1) : 0; }
   get canMount(): boolean {
     if (this._mode !== 'walking') return false;
@@ -52,7 +55,8 @@ export class RiderMode {
     return d <= MOUNT_RADIUS && slow && Math.abs(this.board.position.y - this.walker.position.y) < 0.5;
   }
 
-  bail(reason: BailReason): void {
+  /** impactSpeed: the speed before a wall hit, when the hit has already taken it away */
+  bail(reason: BailReason, impactSpeed = this.skater.speed): void {
     if (this._mode !== 'riding') return;
     const feet = this.skater.position.clone();
     feet.y -= 0.9;
@@ -62,9 +66,6 @@ export class RiderMode {
     const side = (this.random() - 0.5) * 4;
     const spinSign = this.random() < 0.5 ? -1 : 1;
 
-    this.riderFeet.copy(feet);
-    this.riderYaw = yaw;
-    this.riderVel.set(fx * speed * 0.5, 0, fz * speed * 0.5);
     this.board.launch(
       feet,
       new THREE.Vector3(fx * speed * 1.1 + fz * side, Math.min(speed * 0.25, 2.5), fz * speed * 1.1 - fx * side),
@@ -72,6 +73,10 @@ export class RiderMode {
       spinSign * (2 + this.random() * 4),
       this.random() < 0.3,
     );
+    this.body.start({
+      feet, yaw, speed: impactSpeed, reason, side: this.random() < 0.5 ? -1 : 1,
+      pitch: this.skater.slopePitch, roll: this.skater.slopeRoll,
+    });
     this.skater.clearHeld();
     this._bailReason = reason;
     this.enter('bailing');
@@ -91,11 +96,9 @@ export class RiderMode {
 
       case 'bailing': {
         this.board.update(dt, world);
-        this.riderFeet.addScaledVector(this.riderVel, dt);
-        this.riderVel.multiplyScalar(Math.exp(-SLIDE_FRICTION * dt));
-        this.riderFeet.y = groundBelow(world, this.riderFeet.x, this.riderFeet.z, this.riderFeet.y + 0.5) ?? 0;
-        if (this.timer >= BAIL_TIME) {
-          this.walker.place(this.riderFeet, this.riderYaw);
+        this.body.update(dt, world);
+        if (this.body.done) {
+          this.walker.place(this.body.position, this.body.yaw);
           this.enter('walking');
         }
         return;
@@ -131,18 +134,18 @@ export class RiderMode {
     }
   }
 
-  /** Feet and heading of the body for the model while not riding */
-  pose(): { feet: THREE.Vector3; yaw: number } {
+  /** Feet, heading and surface tilt of the body for the model */
+  pose(): { feet: THREE.Vector3; yaw: number; pitch: number; roll: number } {
     switch (this._mode) {
-      case 'bailing': return { feet: this.riderFeet, yaw: this.riderYaw };
-      case 'walking': return { feet: this.walker.position, yaw: this.walker.yaw };
+      case 'bailing': return { feet: this.body.position, yaw: this.body.yaw, pitch: this.body.pitch, roll: this.body.roll };
+      case 'walking': return { feet: this.walker.position, yaw: this.walker.yaw, pitch: 0, roll: 0 };
       case 'mounting': {
         const t = this.mountProgress;
-        return { feet: this.mountFrom.clone().lerp(this.board.position, t), yaw: this.walker.yaw + angleDiff(this.walker.yaw, this.mountYaw) * t };
+        return { feet: this.mountFrom.clone().lerp(this.board.position, t), yaw: this.walker.yaw + angleDiff(this.walker.yaw, this.mountYaw) * t, pitch: 0, roll: 0 };
       }
       default: {
         const p = this.skater.position;
-        return { feet: new THREE.Vector3(p.x, p.y - 0.9, p.z), yaw: this.skater.yaw };
+        return { feet: new THREE.Vector3(p.x, p.y - 0.9, p.z), yaw: this.skater.yaw, pitch: this.skater.slopePitch, roll: this.skater.slopeRoll };
       }
     }
   }

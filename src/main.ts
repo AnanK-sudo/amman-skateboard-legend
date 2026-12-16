@@ -335,9 +335,9 @@ document.addEventListener('keydown', (e) => {
 
 let wasManual = false;
 
-/** Rider and board separate; the combo is lost */
-function bail(reason: BailReason): void {
-  riderMode.bail(reason);
+/** Rider and board separate; the combo is lost. A wall hit passes the speed it was hit at */
+function bail(reason: BailReason, impactSpeed?: number): void {
+  riderMode.bail(reason, impactSpeed);
   skater.setGrinding(null);
   wasManual = false;
   trickSystem.bail();
@@ -487,7 +487,7 @@ engine = new Engine({
       // --- Bails: botched landings, hard wall hits, lost manuals ---
       const wallHit = skater.consumeWallHit();
       const wallBail = wallHit ? judgeWallHit(wallHit.before, wallHit.after) : null;
-      if (wallBail) bail(wallBail);
+      if (wallHit && wallBail) bail(wallBail, wallHit.before);
       else if (skater.consumeManualFail()) bail('manual');
       else {
         const landing = skater.consumeLanding();
@@ -536,7 +536,7 @@ engine = new Engine({
       turn: skater.turnInput, braking: skater.braking,
       grinding: riding && grindDetector.isGrinding, grindType: skater.grindType,
       crouch: skater.crouch, manualBalance: skater.manualBalance, spinAngle: skater.spinAngle, fakie: skater.fakie,
-      slopePitch: riding ? skater.slopePitch : 0, slopeRoll: riding ? skater.slopeRoll : 0,
+      slopePitch: pose.pitch, slopeRoll: pose.roll,
       bailReason: riderMode.bailReason, bailProgress: riderMode.bailProgress, mountProgress: riderMode.mountProgress,
       walkSpeed: walker.speed, stridePhase: walker.stridePhase,
       board: { position: board.position, yaw: board.yaw, wheelsUp: board.wheelsUp, speed: Math.hypot(board.velocity.x, board.velocity.z) },
