@@ -717,6 +717,8 @@ window.addEventListener('resize', () => {
 
 // Debug readout: dev server only
 if (import.meta.env.DEV) {
+  // For the browser console and the scripts in tools/
+  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud } });
   const debugEl = document.createElement('div');
   Object.assign(debugEl.style, {
     position: 'absolute', bottom: '50px', left: '16px',
