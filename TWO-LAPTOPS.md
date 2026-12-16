@@ -11,8 +11,8 @@ Claude: read this whole file at the start of every session, on either laptop. Fo
 
 Overwrite this section at the end of every session. It stands in for Claude's memory, which stays on the laptop where it was written.
 
-- **Updated:** 2026-12-16, laptop B
-- **Branch with the latest work:** `fix/walk-manual-benches`
+- **Updated:** 2026-12-17, laptop B
+- **Branch with the latest work:** `feat/tricks` (the trick design, on top of `fix/walk-manual-benches`)
 - **Live:** https://skate.var.it.com, gameplay from `ca2250f` (ramp riding, the trick camera and bails, deployed 2026-12-16).
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done. Deploying from it needs the two Windows fixes under "Deploy".
 - **Feel-check fixes, five pieces.** Designs and plans are in `docs/superpowers/`:
@@ -24,7 +24,7 @@ Overwrite this section at the end of every session. It stands in for Claude's me
 - **Manual:** same branch. Shift starts it and sets it down; W and S only lean after being released once; slower needle (`ManualBalance.ts`).
 - **Grind heights:** merged (PR #5), not live yet. A rail's `position.y` is what its posts stand on, and `height` is from there to the top of the pipe. `Skater.rideRail` puts the feet on the line. Rails are solid now: rolling into one without F is a wall hit.
 - **Known problems, grinds and props:** a grind always runs from the line's start to its end at 8 m/s, whatever the rider's heading and speed, and the speed they ride off with fades during it. The invisible street benches are fixed on `fix/walk-manual-benches` (`toonify`). Old Amman's `addBank` wedges slope a quarter turn off; fix them in piece 5.
-- **Next:** Anan plays `fix/walk-manual-benches`. Then a trick design in `docs/superpowers/specs/` for him to approve: linked combos, a special meter with signature moves, and more impact first.
+- **Next:** Anan plays `fix/walk-manual-benches` and approves or corrects `docs/superpowers/specs/2026-12-17-tricks-design.md`. Then a plan for its first piece, linked combos and grinds.
 - **Where to tune:** `LandingJudge.ts` (bail strictness), `src/player/tricks/catalog.ts` (trick timing), `src/player/anim/poses.ts` and `src/player/anim/tricks.ts` (poses). With `npm run dev` running, `/pose-lab.html` shows poses from four angles, and `/pose-lab.html?s=fall&fall=all` shows every fall frame by frame (`&skin=alien`, `&view=front`, `&side=-1`).
 
 ## Set up laptop B (once)
