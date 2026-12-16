@@ -21,11 +21,12 @@ const SWING_SIDE_RATE = 4;
 const OCCLUDED_GAP = 0.25;
 const OCCLUDED_MIN = 0.8;
 
-/** Big moves: the camera drops below the rider, backs off and widens */
-const HERO_PITCH = -0.3;
-const HERO_BACK = 0.9;
-const HERO_FOV = 14;
-const HERO_RATE = 7;
+/** Big moves: the camera drops below the rider and comes in close with a wide view, so they fill it against the sky */
+const HERO_PITCH = -0.5;
+const HERO_DISTANCE = 2.3;
+const HERO_FOV = 10;
+// Quick: it runs in slow motion, so on screen it takes twice as long
+const HERO_RATE = 16;
 /** Degrees the view tightens on a hard landing, and how fast it lets go, per second */
 const KICK_FOV = 5;
 const KICK_RATE = 9;
@@ -137,7 +138,8 @@ export class FollowCamera {
 
     const chaseDist = mode === 'walk' ? WALK_DISTANCE : this.baseDistance + speedRatio * 1.5;
     if (mode !== 'bail') this.distance += (chaseDist - this.distance) * (1 - Math.exp(-3 * delta));
-    const distance = this.distance + (SWOOP_DISTANCE - this.distance) * f + HERO_BACK * this.heroAt;
+    const framed = this.distance + (SWOOP_DISTANCE - this.distance) * f;
+    const distance = framed + (HERO_DISTANCE - framed) * this.heroAt;
 
     const targetFov = this.baseFov + speedRatio * 10;
     this.fov += (targetFov - this.fov) * (1 - Math.exp(-4 * delta));

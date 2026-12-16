@@ -146,7 +146,7 @@ export class Pedestrians {
       },
       flinch: {
         spine: [-12, 0, 0], head: [12, 0, 0],
-        frontArm: [0, -52, 2], frontForeArm: [0, -118, 0], backArm: [0, 52, -2], backForeArm: [0, 118, 0],
+        frontArm: [0, -40, 34], frontForeArm: [0, -100, 62], backArm: [0, 40, -34], backForeArm: [0, 100, -62],
       },
     };
     for (const [joint, to] of Object.entries(poses[p.reaction!]) as [keyof JointPose, [number, number, number]][]) {

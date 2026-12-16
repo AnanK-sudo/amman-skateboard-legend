@@ -12,7 +12,7 @@ Claude: read this whole file at the start of every session, on either laptop. Fo
 Overwrite this section at the end of every session. It stands in for Claude's memory, which stays on the laptop where it was written.
 
 - **Updated:** 2026-12-17, laptop B
-- **Branch with the latest work:** `feat/flow` (trick piece 1, on top of `feat/tricks` and `fix/walk-manual-benches`)
+- **Branch with the latest work:** `feat/impact` (trick piece 2, on top of `feat/flow`, `feat/tricks` and `fix/walk-manual-benches`)
 - **Live:** https://skate.var.it.com, gameplay from `ca2250f` (ramp riding, the trick camera and bails, deployed 2026-12-16).
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done. Deploying from it needs the two Windows fixes under "Deploy".
 - **Feel-check fixes, five pieces.** Designs and plans are in `docs/superpowers/`:
@@ -24,8 +24,8 @@ Overwrite this section at the end of every session. It stands in for Claude's me
 - **Manual:** same branch. Shift starts it and sets it down; W and S only lean after being released once; slower needle (`ManualBalance.ts`).
 - **Grind heights:** merged (PR #5), not live yet. A rail's `position.y` is what its posts stand on, and `height` is from there to the top of the pipe. `Skater.rideRail` puts the feet on the line. Rails are solid now: rolling into one without F is a wall hit.
 - **Known problems, grinds and props:** fixed on `feat/flow`: grinds follow the rider's heading and speed, and are balanced with A and D. The invisible street benches are fixed on `fix/walk-manual-benches` (`toonify`). Old Amman's `addBank` wedges slope a quarter turn off; fix them in piece 5.
-- **Trick pieces** (`docs/superpowers/specs/2026-12-17-tricks-design.md`, approved): 1 Flow is built on `feat/flow`, not merged. 2 Impact, 3 Air and 4 Special are not started. Combos now stay open 0.8 s after a landing (`ComboWindow.ts`) and only a bail loses them. Slow motion has no trigger until Impact.
-- **Next:** Anan plays `feat/flow`. Then Impact.
+- **Trick pieces** (`docs/superpowers/specs/2026-12-17-tricks-design.md`, approved): 1 Flow is built on `feat/flow`, not merged. 2 Impact is built on `feat/impact`, not merged. 3 Air and 4 Special are not started. Combos now stay open 0.8 s after a landing (`ComboWindow.ts`) and only a bail loses them. Effect levels are in `src/effects/Impact.ts`; until Air lands, a spinning flip or grab off a quarter pipe is the only big move. Flip strips: `pose-lab.html?s=flips&board=0`.
+- **Next:** Anan plays `feat/impact`. Then Air.
 - **Where to tune:** `LandingJudge.ts` (bail strictness), `src/player/tricks/catalog.ts` (trick timing), `src/player/anim/poses.ts` and `src/player/anim/tricks.ts` (poses). With `npm run dev` running, `/pose-lab.html` shows poses from four angles, and `/pose-lab.html?s=fall&fall=all` shows every fall frame by frame (`&skin=alien`, `&view=front`, `&side=-1`).
 
 ## Set up laptop B (once)

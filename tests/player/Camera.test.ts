@@ -189,3 +189,34 @@ describe('FollowCamera never cuts', () => {
     expect(Math.abs(cam.camera.position.y - y)).toBeLessThan(0.05);
   });
 });
+
+describe('FollowCamera in big moments', () => {
+  const at = new THREE.Vector3(0, 5, 0);
+  const run = (cam: FollowCamera, frames: number) => { for (let i = 0; i < frames; i++) cam.update(1 / 60, at, 0, 15, 0, 1); };
+
+  it('drops below the rider and comes closer for a big move, then goes back', () => {
+    const cam = new FollowCamera(1.6);
+    run(cam, 120);
+    const before = cam.camera.position.clone(), fov = cam.camera.fov;
+    cam.hero = true;
+    run(cam, 20);
+    expect(before.y).toBeGreaterThan(at.y);
+    expect(cam.camera.position.y).toBeLessThan(at.y);
+    expect(cam.camera.position.distanceTo(at)).toBeLessThan(before.distanceTo(at));
+    expect(cam.camera.fov).toBeGreaterThan(fov + 8);
+    cam.hero = false;
+    run(cam, 60);
+    expect(cam.camera.position.distanceTo(before)).toBeLessThan(0.05);
+  });
+
+  it('pushes in on a hard landing and is back within half a second', () => {
+    const cam = new FollowCamera(1.6);
+    run(cam, 60);
+    const fov = cam.camera.fov;
+    cam.kick();
+    run(cam, 1);
+    expect(cam.camera.fov).toBeLessThan(fov - 3);
+    run(cam, 30);
+    expect(cam.camera.fov).toBeCloseTo(fov, 0);
+  });
+});
