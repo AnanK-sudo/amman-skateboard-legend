@@ -71,6 +71,7 @@ const BIG_AIR = 0.8;
 const MOVE_EARLY = 0.3;
 /** On a face steeper than this K waits for the lip: a handplant */
 const PLANT_PITCH = THREE.MathUtils.degToRad(20);
+const PLANT_CLIMB = 0.6;
 /** How far the body levels out in the middle of a pipe air, and how long it takes */
 const PIPE_LEVEL = 0.8;
 const PIPE_LEVEL_TIME = 0.45;
@@ -609,7 +610,8 @@ export class Skater {
       this._speed *= (1 - (this.isPushing || input.forward || inManual || onSlope ? 0.3 : 2) * delta);
       if (this._speed < 0.01 && !onSlope) this._speed = 0;
     }
-    if (onSurface) this._speed += slopeAccel(this.pitch) * delta;
+    // With K pressed for a handplant the climb is easier, so an ordinary run-up makes the lip
+    if (onSurface) this._speed += slopeAccel(this.pitch) * (this.queuedMove?.plant ? PLANT_CLIMB : 1) * delta;
     if (this._speed < 0) {
       if (onSlope) {
         // Out of speed on a slope: roll back down it, riding backward, which is fakie
@@ -745,7 +747,9 @@ export class Skater {
       const showing = this.moveId !== null || (this.airTricks.length > 0 && Math.abs(this._spinAngle) > Math.PI * 1.25);
       if (this.bigMoment === 'waiting' && showing && this.verticalVel < TOP_RISE && this.verticalVel > TOP_FALL) this.bigMoment = 'ready';
       if (this.queuedShift && (this.queuedShift.left -= delta) < 0) this.queuedShift = null;
-      if (this.popGrace > 0) {
+      if (this.plantY !== null) {
+        // Held on the coping, at the height of the face: not a landing
+      } else if (this.popGrace > 0) {
         this.popGrace -= delta;
         if (this.body.position.y < feetHeight) this.body.position.y = feetHeight;
       } else if (onRail || this.body.position.y <= feetHeight) {

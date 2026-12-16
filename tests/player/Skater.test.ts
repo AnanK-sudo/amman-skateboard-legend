@@ -1020,6 +1020,14 @@ describe('K moves and big air', () => {
     expect(r.s.spinAngle).toBe(0);
   });
 
+  it('makes the lip for a handplant from any run-up that gets most of the way up', () => {
+    for (const runUp of [14, 17, 19, 22, 26, 30]) {
+      const r = pipeRun({ press: 'climb', pop: false, runUp });
+      expect(r.landing.airTricks).toEqual(['handplant']);
+      expect(r.clean).toBe(true);
+    }
+  });
+
   it('refuses a move there is no air left for', () => {
     const r = pipeRun({ press: 'late' });
     expect(r.result).toBe('short');
