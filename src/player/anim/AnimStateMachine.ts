@@ -63,6 +63,8 @@ export interface PoseFrame {
   grindYaw: number;
   /** Metres the rider and board sit back along the board while grinding (nose and tail slides) */
   grindSlide: number;
+  /** 0 to 1: the board turned over for a darkslide */
+  dark: number;
   cameraMoment: boolean;
   /** 0 to 1, how far the body has turned toward the push stance */
   pushWeight: number;
@@ -116,6 +118,7 @@ export class AnimStateMachine {
   private pushWeight = 0;
   private stand = 1;
   private walkWeight = 0;
+  private dark = 0;
 
   update(dt: number, inp: AnimInput): PoseFrame {
     this.time += dt;
@@ -188,11 +191,14 @@ export class AnimStateMachine {
       Object.assign(board, trickDef.board(inp.trickProgress));
       if (!inp.grounded) board.lift += TUCK_LIFT * (inp.airTuck ?? 0) * Math.sin(Math.PI * Math.min(inp.trickProgress, 1));
     }
-    let grindYaw = 0, grindSlide = 0;
+    let grindYaw = 0, grindSlide = 0, dark = 0;
     if (state === 'grind' && inp.grindType) {
       const g = TRICKS[inp.grindType]?.grind;
-      if (g) { board.pitch += g.pitch; board.roll += g.roll; grindYaw = g.yaw; grindSlide = g.slide; }
+      if (g) { board.pitch += g.pitch; board.roll += g.roll; grindYaw = g.yaw; grindSlide = g.slide; dark = g.dark ? 1 : 0; }
     }
+
+    this.dark = approach(this.dark, dark, 14, dt);
+    if (this.dark < 0.01) this.dark = 0;
 
     // ── Smooth toward target ──
     const fast = trickDef || state === 'pop' || state === 'land' || state === 'bail' || state === 'charge';
@@ -232,6 +238,7 @@ export class AnimStateMachine {
       board,
       grindYaw,
       grindSlide,
+      dark: this.dark,
       cameraMoment: riding && (inp.grinding || (trickDef?.cameraMoment ?? false)),
       pushWeight: this.pushWeight,
       bodyYaw: this.pushWeight * PUSH_BODY_YAW,

@@ -68,8 +68,15 @@ describe('landingLevel', () => {
     expect(landingLevel(l(['kickflip']), 4)).toBe('medium');
   });
 
-  it('makes a spinning flip or grab off a pipe big', () => {
-    expect(landingLevel(l(['indy'], 1, true), 1)).toBe('big');
-    expect(landingLevel(l(['tre_flip'], -2, true), 1)).toBe('big');
+  it('makes doubles and a body varial medium', () => {
+    expect(landingLevel(l(['kickflip_2']), 1)).toBe('medium');
+    expect(landingLevel(l(['body_varial']), 1)).toBe('medium');
+  });
+
+  it('makes a K move, or a 540 with a trick off a pipe, big', () => {
+    expect(landingLevel(l(['backflip'], 0, true), 1)).toBe('big');
+    expect(landingLevel(l(['qahwa_flip']), 1)).toBe('big');
+    expect(landingLevel(l(['indy'], -3, true), 1)).toBe('big');
+    expect(landingLevel(l(['indy'], 2, true), 1)).toBe('medium');
   });
 });

@@ -1,5 +1,6 @@
 import { TRICKS, type TrickDef } from '../tricks/catalog';
 import type { JointPose, Joint } from './mirror';
+import { CATCH, POP_END, flipTurned } from './flipCurve';
 
 /** Board motion for regular stance; the model flips signs for goofy */
 export interface BoardPose {
@@ -40,16 +41,7 @@ export interface TrickAnimDef {
 export const easeInOut = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 const clamp01 = (t: number): number => Math.min(Math.max(t, 0), 1);
 const arc = (t: number): number => Math.sin(Math.PI * clamp01(t));
-const easeOutCubic = (t: number): number => 1 - Math.pow(1 - clamp01(t), 3);
 
-// Flip phases over the trick's progress
-const POP_END = 0.18;
-const CATCH = 0.8;
-
-/** Board rotation share: nothing during the pop, fast out of it, easing into the catch, locked after */
-function rotation(t: number): number {
-  return easeOutCubic((t - POP_END) / (CATCH - POP_END));
-}
 
 /** What the rider's own body does in each flip, at its widest. Readable with the board hidden */
 interface FlipBody {
@@ -83,9 +75,9 @@ const kick = (k: Kick, s: number): Kick => [k[0] * s, k[1] * s];
 
 function flipAnim(def: TrickDef): TrickAnimDef {
   const m = def.flip!;
-  const b = FLIP_BODY[def.id];
-  // Shove-its counter-rotate the shoulders against the board
-  const shoulders = -m.shove * 18;
+  const b = FLIP_BODY[def.base ?? def.id];
+  // Shove-its counter-rotate the shoulders against the board; a double does not wind up any further
+  const shoulders = -Math.max(-1, Math.min(1, m.shove)) * 18;
   return {
     cameraMoment: true,
     keys: [
@@ -103,9 +95,9 @@ function flipAnim(def: TrickDef): TrickAnimDef {
       { t: 1, hipDrop: 0.06 },
     ],
     board: t => ({
-      flip: m.flip * rotation(t),
-      shove: m.shove * rotation(t),
-      wrap: m.wrap * rotation(t),
+      flip: m.flip * flipTurned(t),
+      shove: m.shove * flipTurned(t),
+      wrap: m.wrap * flipTurned(t),
       pitch: 0.42 * arc(t / (POP_END * 2)),
       lift: 0.14 * arc((t - 0.08) / 0.8),
     }),
@@ -141,7 +133,39 @@ function grabAnim(def: TrickDef): TrickAnimDef {
   };
 }
 
+/** A pose held from a fifth of the way in to four fifths, with the board tucked up under the rider */
+function heldMove(joints: JointPose, lift: number, board: (t: number) => Partial<BoardPose> = () => ({})): TrickAnimDef {
+  return {
+    cameraMoment: true,
+    keys: [{ t: 0, hipDrop: 0.06 }, { t: 0.2, joints }, { t: 0.74, joints }, { t: 0.9, hipDrop: 0.04, joints: { spine: [8, 0, 0] } }, { t: 1, hipDrop: 0.06 }],
+    board: t => ({ lift: lift * Math.min(1, arc(t) * 1.6), ...board(t) }),
+  };
+}
+
+/** Back arm straight up past the head, which is down onto the coping; the front hand holds the board */
+const PLANTED: JointPose = { spine: [-10, 0, 0], backArm: [0, 0, -84], frontArm: [0, 44, -60], frontForeArm: [0, 10, 0], head: [-24, 0, 0], neck: [-10, 0, 0] };
+/** Both feet jump clear so the board can work underneath */
+const jumpClear = (lift: number, joints: JointPose, board: (t: number) => Partial<BoardPose>): TrickAnimDef => ({
+  cameraMoment: true,
+  keys: [
+    { t: 0, hipDrop: 0.08 }, { t: 0.2, frontLift: lift, backLift: lift, joints }, { t: 0.7, frontLift: lift, backLift: lift, joints },
+    { t: 0.88, frontLift: 0.02, backLift: 0.02, hipDrop: 0.04 }, { t: 1, hipDrop: 0.06 },
+  ],
+  board,
+});
+
 const ANIMS: Record<string, TrickAnimDef> = {
+  // Tight, chin in, back hand on the board
+  backflip: heldMove({ ...GRAB_REACH['back:toe'], frontArm: [0, 0, 30], head: [-20, 0, 0] }, 0.36),
+  // Front hand on the heel edge, looking over the shoulder into the spin
+  mctwist: heldMove({ ...GRAB_REACH['front:heel'], backArm: [0, -20, -30], head: [4, 40, 0], neck: [0, 18, 0] }, 0.34, t => ({ roll: -0.25 * arc(t) })),
+  // Both hands in, as small as it goes
+  seven_hills: heldMove({ spine: [34, 0, 0], spine1: [14, 0, 0], frontArm: [0, 48, -66], frontForeArm: [0, 20, 0], backArm: [0, 56, 70], backForeArm: [0, 10, 0], head: [10, 0, 0] }, 0.42),
+  amman_900: heldMove({ ...GRAB_REACH['back:toe'], frontArm: [0, 40, -40], frontForeArm: [0, 50, 0], head: [10, 46, 0], neck: [0, 18, 0] }, 0.38),
+  handplant: heldMove(PLANTED, 0.26),
+  citadel_plant: heldMove({ ...PLANTED, spine: [-16, 0, -14], frontArm: [0, 0, 20], frontForeArm: [0, 0, 0] }, 0.1, t => ({ pitch: 0.35 * arc(t) })),
+  body_varial: jumpClear(0.3, { frontArm: [0, 40, -30], backArm: [0, 40, 30], spine: [4, 20, 0], head: [10, 24, 0] }, t => ({ lift: 0.08 * arc(t) })),
+  qahwa_flip: jumpClear(0.36, { frontArm: [0, 50, -20], backArm: [0, 50, 20], spine: [8, 24, 0], head: [14, 30, 0] }, t => ({ flip: 3 * flipTurned(t), lift: 0.12 * arc(t), pitch: 0.3 * arc(t / 0.36) })),
   ollie: {
     cameraMoment: false,
     keys: [

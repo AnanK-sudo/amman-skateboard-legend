@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import '@/ui/ui.css';
 import { createSky, createLights, createComposer } from '@/core/environment';
 import { Engine } from '@/core/Engine';
 import { InputManager } from '@/core/InputManager';
@@ -15,6 +16,8 @@ import { FollowCamera } from '@/player/Camera';
 import { TrickFraming } from '@/player/TrickFraming';
 import { firstHit } from '@/player/physicsRays';
 import { TrickSystem } from '@/player/TrickSystem';
+import { SpecialMeter } from '@/player/SpecialMeter';
+import { isSignature } from '@/player/tricks/moves';
 import type { Region } from '@/world/OpenWorld';
 import { buildOpenWorld, WORLD_LIMITS } from '@/world/worldLayout';
 import { HUD } from '@/ui/HUD';
@@ -203,6 +206,7 @@ function getSkaterInput(flipHeld: string | null): SkaterInput {
 
 // --- Trick System ---
 const trickSystem = new TrickSystem();
+const special = new SpecialMeter();
 
 // --- Progression: Save, Challenges, Unlocks ---
 const CHALLENGES: Challenge[] = [
@@ -351,6 +355,7 @@ function bail(reason: BailReason, impactSpeed?: number): void {
   riderMode.bail(reason, impactSpeed);
   endGrind();
   trickSystem.bail();
+  special.bail();
   hud.updateCombo([], 0, 0);
   hud.flashTrick('BAIL', 0);
   audio.playBail();
@@ -407,6 +412,10 @@ function checkDecks(): void {
 function cashOut(): void {
   if (!trickSystem.comboActive) return;
   const links = trickSystem.comboChain.length;
+  const wasReady = special.ready;
+  // A signature move does not pay for the next one
+  special.bank(trickSystem.comboIds.filter((id) => !isSignature(id)));
+  if (special.ready && !wasReady) { hud.flashTag('SPECIAL READY: K'); audio.playSpecial(); }
   const comboScore = trickSystem.cashOut();
   if (comboScore <= 0) return;
   totalScore += comboScore;
@@ -478,7 +487,9 @@ engine = new Engine({
     if (riding) {
       const presses = readTricks(input);
       // On the ground J charges and flips on release (in Skater); in the air it flips at once
-      if (presses.flip && skater.isAirborne && skater.startFlip(presses.flip)) audio.playFlipSwoosh();
+      // J again in the middle of a flip adds a turn
+      if (presses.flip && skater.isAirborne && (skater.startFlip(presses.flip) || skater.addFlipTurn())) audio.playFlipSwoosh();
+      if (presses.move) skater.pressMove(special.ready, presses.move.twist);
       if (presses.grab) skater.startGrab(presses.grab);
       if (presses.grabReleased) skater.releaseGrab();
       // Shift lifts into a manual and sets it down again, or reverts on a quarter pipe
@@ -488,6 +499,13 @@ engine = new Engine({
       skater.update(delta, getSkaterInput(presses.flipHeld));
       if (skater.consumeFlipPop()) { audio.playOlliePop(); audio.playFlipSwoosh(); }
       if (wasGrounded && skater.isAirborne && input.justReleased('Space')) audio.playOlliePop();
+
+      const move = skater.consumeMove();
+      if (move === 'short') hud.flashTag('MORE AIR');
+      else if (move) {
+        audio.playFlipSwoosh();
+        if (move.signature) { special.spend(); audio.playSpecial(); }
+      }
 
       // --- Catches and big moments ---
       const caught = skater.consumeCatch();
@@ -536,7 +554,7 @@ engine = new Engine({
           else {
             const fakieBefore = skater.fakie;
             trickSystem.landAir(landing, fakieBefore);
-            skater.landClean(landing.halfTurns);
+            skater.landClean(landing.halfTurns + landing.moveTurns);
             const level = landingLevel(landing, trickSystem.comboMultiplier);
             landWith(level);
             if (level === 'big') reportLanded(true);
@@ -549,6 +567,7 @@ engine = new Engine({
       // Only plain riding runs the combo down, and then it is banked
       const linking = skater.isAirborne || skater.grindType !== null || skater.manualTrick !== null || skater.onRamp;
       if (comboWindow.update(delta, trickSystem.comboActive, linking)) cashOut();
+      special.update(delta, trickSystem.comboActive);
     } else {
       riderMode.update(delta, {
         walk: {
@@ -606,7 +625,9 @@ engine = new Engine({
     speedLinesEl.style.opacity = speedRatio > 0.5 ? String((speedRatio - 0.5) * 2 * 0.6) : '0';
 
     // Board trail
+    boardTrail.special = special.ready;
     boardTrail.update(focus, riding ? skater.speed : 0);
+    hud.setSpecial(special.value, special.ready);
 
     // Minimap
     minimap.update(focus.x, focus.z, pose.yaw);
