@@ -1,10 +1,8 @@
+/** The bar for the combo window (see ComboWindow) */
 export class ComboTimer {
   private bar: HTMLDivElement;
   private fill: HTMLDivElement;
   private container: HTMLDivElement;
-  private maxTime = 3; // seconds before combo auto-expires
-  private _timeLeft = 0;
-  private _active = false;
 
   constructor() {
     this.container = document.createElement('div');
@@ -41,28 +39,10 @@ export class ComboTimer {
     if (hud) hud.appendChild(this.container);
   }
 
-  start(): void {
-    this._timeLeft = this.maxTime;
-    this._active = true;
-    this.container.style.display = 'block';
-  }
-
-  extend(seconds = 1.5): void {
-    this._timeLeft = Math.min(this._timeLeft + seconds, this.maxTime);
-  }
-
-  stop(): void {
-    this._active = false;
-    this.container.style.display = 'none';
-  }
-
-  get active(): boolean { return this._active; }
-  get expired(): boolean { return this._active && this._timeLeft <= 0; }
-
-  update(delta: number): void {
-    if (!this._active) return;
-    this._timeLeft -= delta;
-    const ratio = Math.max(0, this._timeLeft / this.maxTime);
+  /** Time left to link the next trick, 1 to 0; null hides the bar */
+  show(ratio: number | null): void {
+    this.container.style.display = ratio === null ? 'none' : 'block';
+    if (ratio === null) return;
     this.fill.style.width = `${ratio * 100}%`;
 
     // Color shift as time runs out

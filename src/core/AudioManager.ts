@@ -232,6 +232,91 @@ export class AudioManager {
     src.start(ctx.currentTime + 0.05);
   }
 
+  // Feet catching the board — a dry click with a little wood in it
+  playCatch(): void {
+    if (this.muted) return;
+    const ctx = this.getCtx(), t = ctx.currentTime;
+    this.noise(0, 0.03, 3200, 0.8, 0.22);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, t);
+    osc.frequency.exponentialRampToValueAtTime(260, t + 0.05);
+    gain.gain.setValueAtTime(0.28, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    osc.connect(gain);
+    gain.connect(this.getOutput());
+    osc.start(t);
+    osc.stop(t + 0.07);
+  }
+
+  /** A street crowd going up; size 0 to 1 adds voices */
+  playCheer(size = 1): void {
+    if (this.muted) return;
+    const voices = 4 + Math.round(6 * Math.min(1, Math.max(0, size)));
+    for (let i = 0; i < voices; i++) {
+      const low = i % 2 === 0;
+      const pitch = (low ? 150 : 270) * (0.85 + Math.random() * 0.35);
+      this.voice(Math.random() * 0.22, 0.9 + Math.random() * 0.5, pitch, pitch * 1.45, low ? 700 : 1050, 0.3 / voices);
+    }
+    this.noise(0, 1.6, 1500, 0.6, 0.05);
+  }
+
+  /** The same crowd wincing at a fall */
+  playGasp(): void {
+    if (this.muted) return;
+    for (let i = 0; i < 5; i++) {
+      const pitch = (i % 2 === 0 ? 170 : 290) * (0.9 + Math.random() * 0.25);
+      this.voice(Math.random() * 0.08, 0.4 + Math.random() * 0.12, pitch * 1.25, pitch * 0.7, 520, 0.055);
+    }
+    this.noise(0, 0.45, 900, 0.8, 0.05);
+  }
+
+  /** One person's open vowel, sliding between two pitches, fading in and out */
+  private voice(delay: number, length: number, from: number, to: number, vowel: number, level: number): void {
+    const ctx = this.getCtx(), t = ctx.currentTime + delay, end = t + length;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.linearRampToValueAtTime(to, t + length * 0.35);
+    osc.frequency.linearRampToValueAtTime(to * 0.92, end);
+    const mouth = ctx.createBiquadFilter();
+    mouth.type = 'bandpass';
+    mouth.frequency.value = vowel;
+    mouth.Q.value = 2.5;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(level * 2, t + length * 0.2);
+    gain.gain.linearRampToValueAtTime(level * 1.4, t + length * 0.6);
+    gain.gain.linearRampToValueAtTime(0.0001, end);
+    osc.connect(mouth);
+    mouth.connect(gain);
+    gain.connect(this.getOutput());
+    osc.start(t);
+    osc.stop(end);
+  }
+
+  /** Filtered noise with soft ends */
+  private noise(delay: number, length: number, centre: number, q: number, level: number): void {
+    const ctx = this.getCtx(), t = ctx.currentTime + delay;
+    const count = Math.round(ctx.sampleRate * length);
+    const buffer = ctx.createBuffer(1, count, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < count; i++) data[i] = (Math.random() * 2 - 1) * Math.min(1, (i / count) * 20) * (1 - i / count);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = centre;
+    filter.Q.value = q;
+    const gain = ctx.createGain();
+    gain.gain.value = level;
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.getOutput());
+    source.start(t);
+  }
+
   // Score ding — cash out combo
   playScoreDing(): void {
     if (this.muted) return;

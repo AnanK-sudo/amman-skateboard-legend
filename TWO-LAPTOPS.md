@@ -11,7 +11,7 @@ Claude: read this whole file at the start of every session, on either laptop. Fo
 
 Overwrite this section at the end of every session. It stands in for Claude's memory, which stays on the laptop where it was written.
 
-- **Updated:** 2026-12-16, laptop B
+- **Updated:** 2026-12-17, laptop B
 - **Branch with the latest work:** `main`
 - **Live:** https://skate.var.it.com, gameplay from `ca2250f` (ramp riding, the trick camera and bails, deployed 2026-12-16).
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done. Deploying from it needs the two Windows fixes under "Deploy".
@@ -19,11 +19,13 @@ Overwrite this section at the end of every session. It stands in for Claude's me
   1. Ramps: merged (PR #2), live.
   2. Trick camera: merged (PR #3), live.
   3. Bails and get-up: merged (PR #4), live. Nine falls in `src/player/bail/falls.ts`, the body's motion in `BailBody.ts`, posing in `FallPoser.ts`.
-  4. Walking off the board looks unnatural (`SkaterModel.walkFootLocal`: sliding sine feet, no heel-toe or hip motion; arms only twist). Not started.
+  4. Walk: merged. The cycle is `src/player/anim/walkCycle.ts` (the old one ran backwards).
   5. Layouts of all three zones, from real spots: 7Hills Skatepark, Al-Thaqafeh Street in Shmeisani, the Al-Kalha stairs. Not started.
-- **Grind heights:** fixed in PR #5, not live yet. A rail's `position.y` is what its posts stand on, and `height` is from there to the top of the pipe. `Skater.rideRail` puts the feet on the line. Rails are solid now: rolling into one without F is a wall hit.
-- **Known problems, grinds and props:** a grind always runs from the line's start to its end at 8 m/s, whatever the rider's heading and speed, and the speed they ride off with fades during it. Every `cityprops/StreetBench` is invisible (its material has opacity 0) but solid and grindable. Old Amman's `addBank` wedges slope a quarter turn off; fix them in piece 5.
-- **Next:** piece 4, the walk.
+- **Manual:** merged. Shift starts it and sets it down; W and S only lean after being released once; slower needle (`ManualBalance.ts`).
+- **Grind heights:** merged (PR #5). A rail's `position.y` is what its posts stand on, and `height` is from there to the top of the pipe. `Skater.rideRail` puts the feet on the line. Rails are solid now: rolling into one without F is a wall hit.
+- **Known problems, grinds and props:** fixed: grinds follow the rider's heading and speed, and are balanced with A and D. The invisible street benches are fixed (`toonify`). Old Amman's `addBank` wedges slope a quarter turn off; fix them in piece 5.
+- **Trick pieces** (`docs/superpowers/specs/2026-12-17-tricks-design.md`, approved): 1 Flow and 2 Impact are merged. 3 Air and 4 Special are not started. Combos now stay open 0.8 s after a landing (`ComboWindow.ts`) and only a bail loses them. Effect levels are in `src/effects/Impact.ts`; until Air lands, a spinning flip or grab off a quarter pipe is the only big move. Flip strips: `pose-lab.html?s=flips&board=0`.
+- **Next:** trick piece 3, Air.
 - **Where to tune:** `LandingJudge.ts` (bail strictness), `src/player/tricks/catalog.ts` (trick timing), `src/player/anim/poses.ts` and `src/player/anim/tricks.ts` (poses). With `npm run dev` running, `/pose-lab.html` shows poses from four angles, and `/pose-lab.html?s=fall&fall=all` shows every fall frame by frame (`&skin=alien`, `&view=front`, `&side=-1`).
 
 ## Set up laptop B (once)

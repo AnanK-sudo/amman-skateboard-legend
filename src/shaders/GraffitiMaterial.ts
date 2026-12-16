@@ -29,14 +29,16 @@ export function toonify(src: THREE.Material, ramp: THREE.DataTexture = ramp3): T
   if (hit) return hit;
   const m = src as MaterialLike;
   const cutout = src.transparent && !!m.map;
+  const alphaTest = src.alphaTest || (cutout ? 0.5 : 0);
   const out = new THREE.MeshToonMaterial({
     name: src.name,
     color: m.color ? m.color.clone() : new THREE.Color(0xffffff),
     map: m.map ?? null,
     gradientMap: ramp,
-    alphaTest: src.alphaTest || (cutout ? 0.5 : 0),
+    alphaTest,
     transparent: src.transparent && !cutout,
-    opacity: src.opacity,
+    // Some kits export cutouts with opacity 0, which hides every pixel but still casts a shadow
+    opacity: src.opacity < alphaTest ? 1 : src.opacity,
     side: src.side,
     vertexColors: src.vertexColors,
   });

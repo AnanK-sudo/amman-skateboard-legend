@@ -6,7 +6,8 @@ import { sampleFall, sampleGetup } from '../bail/falls';
 import { TRICKS } from '../tricks/catalog';
 import { JOINTS, mirrorPose, type Joint, type JointPose, type Stance, type Vec3 } from './mirror';
 import { POSES, CARVE_TOE } from './poses';
-import { animFor, sampleTrick, type BoardPose } from './tricks';
+import { walkBody } from './walkCycle';
+import { animFor, sampleTrick, type BoardPose, type Kick } from './tricks';
 
 export type BaseState =
   | 'idle' | 'charge' | 'push' | 'ride' | 'carve' | 'brake' | 'pop' | 'air' | 'land'
@@ -35,8 +36,12 @@ export interface AnimInput {
   shock: number;
   /** Space held: 0 to 1 */
   crouch: number;
+  /** How high this air goes, 0 a small hop to 1 a big one: the knees come up with it */
+  airTuck?: number;
   /** Manual needle -1 (back) to 1 (front), or null */
   manualBalance: number | null;
+  /** Grind needle -1 (left) to 1 (right), or null */
+  grindBalance?: number | null;
   /** Effective stance: fakie riding passes the mirrored stance */
   stance: Stance;
 }
@@ -50,9 +55,14 @@ export interface PoseFrame {
   frontLift: number;
   backLift: number;
   /** Authored for regular; the model applies the stance sign */
+  /** Metres off each foot's place on the board: toward the nose, toward the toe side */
+  frontKick: Kick;
+  backKick: Kick;
   board: BoardPose;
   /** Turns of body and board around the vertical while grinding (boardslides) */
   grindYaw: number;
+  /** Metres the rider and board sit back along the board while grinding (nose and tail slides) */
+  grindSlide: number;
   cameraMoment: boolean;
   /** 0 to 1, how far the body has turned toward the push stance */
   pushWeight: number;
@@ -80,6 +90,9 @@ function addInto(out: Record<Joint, Vec3>, pose: JointPose, weight = 1): void {
   }
 }
 
+/** Metres the board and feet come up toward the hips at the top of a big air */
+const TUCK_LIFT = 0.16;
+
 function zeroPose(): Record<Joint, Vec3> {
   const p = {} as Record<Joint, Vec3>;
   for (const j of JOINTS) p[j] = [0, 0, 0];
@@ -96,10 +109,13 @@ export class AnimStateMachine {
   private hipDrop = POSES.idle.hipDrop;
   private frontLift = 0;
   private backLift = 0;
+  private frontKick: Kick = [0, 0];
+  private backKick: Kick = [0, 0];
   private roll = 0;
   private pitch = 0;
   private pushWeight = 0;
   private stand = 1;
+  private walkWeight = 0;
 
   update(dt: number, inp: AnimInput): PoseFrame {
     this.time += dt;
@@ -124,11 +140,12 @@ export class AnimStateMachine {
     addInto(target, POSES[baseKey].joints);
     let hipDrop = POSES[baseKey].hipDrop;
     let frontLift = 0, backLift = 0;
+    let frontKick: Kick = [0, 0], backKick: Kick = [0, 0];
     let standTarget = 1;
 
     if (state === 'ride' || state === 'carve' || state === 'idle') hipDrop += speedRatio * 0.08;
     if (state === 'carve') addInto(target, CARVE_TOE, toeSide);
-    if (state === 'land') hipDrop += inp.shock * 0.12;
+    if (state === 'land') hipDrop += inp.shock * 0.22;
     if (state === 'charge') hipDrop = 0.12 + 0.22 * inp.crouch;
     if (state === 'push') {
       // Arms counter-swing against the pushing leg
@@ -136,8 +153,12 @@ export class AnimStateMachine {
       addInto(target, { frontArm: [0, -24 * swing, 0], backArm: [0, -24 * swing, 0], spine: [4 * swing, 0, 0] });
     }
     if (state === 'grind') {
-      const sway = Math.sin(this.time * 3.1) * 6;
+      const sway = Math.sin(this.time * 3.1) * 3;
       addInto(target, { spine: [0, 0, sway], frontArm: [0, 0, sway * 1.5], backArm: [0, 0, sway * 1.5] });
+      // Falling to the chest side folds the rider forward, to the back side straightens them; the arms swing against it
+      const toe = (inp.grindBalance ?? 0) * (inp.stance === 'regular' ? 1 : -1);
+      addInto(target, { hips: [toe * 10, 0, 0], spine: [toe * 14, 0, 0], frontArm: [toe * 30, 0, -10 * Math.abs(toe)], backArm: [toe * 30, 0, 10 * Math.abs(toe)] });
+      hipDrop += 0.14 * inp.crouch;
     }
     if (state === 'manual') {
       // The body leans with the balance needle, arms flail against it
@@ -146,10 +167,6 @@ export class AnimStateMachine {
     }
     if (state === 'idle') hipDrop += Math.sin(this.time * 1.4) * 0.01;
     if (state === 'walk' || state === 'getup' || state === 'mount' || state === 'bail') standTarget = 0;
-    if (state === 'walk') {
-      const swing = Math.sin(inp.stridePhase) * Math.min(inp.walkSpeed / 1.6, 1.4) * 22;
-      addInto(target, { frontArm: [0, swing, 0], backArm: [0, swing, 0], spine: [0, swing * 0.15, 0] });
-    }
     if (state === 'bail' || state === 'getup') {
       const { fall, side, fallT, getupT } = inp.bail!;
       const up = getupT === null ? null : sampleGetup(fall, getupT, side);
@@ -165,13 +182,16 @@ export class AnimStateMachine {
       addInto(target, s.joints);
       frontLift += s.frontLift;
       backLift += s.backLift;
+      frontKick = s.frontKick;
+      backKick = s.backKick;
       hipDrop += s.hipDrop;
       Object.assign(board, trickDef.board(inp.trickProgress));
+      if (!inp.grounded) board.lift += TUCK_LIFT * (inp.airTuck ?? 0) * Math.sin(Math.PI * Math.min(inp.trickProgress, 1));
     }
-    let grindYaw = 0;
+    let grindYaw = 0, grindSlide = 0;
     if (state === 'grind' && inp.grindType) {
       const g = TRICKS[inp.grindType]?.grind;
-      if (g) { board.pitch += g.pitch; board.roll += g.roll; grindYaw = g.yaw; }
+      if (g) { board.pitch += g.pitch; board.roll += g.roll; grindYaw = g.yaw; grindSlide = g.slide; }
     }
 
     // ── Smooth toward target ──
@@ -184,6 +204,9 @@ export class AnimStateMachine {
     this.hipDrop   = approach(this.hipDrop, hipDrop, rate, dt);
     this.frontLift = approach(this.frontLift, frontLift, 20, dt);
     this.backLift  = approach(this.backLift, backLift, 20, dt);
+    const glide = (c: Kick, t: Kick): Kick => [approach(c[0], t[0], 20, dt), approach(c[1], t[1], 20, dt)];
+    this.frontKick = glide(this.frontKick, frontKick);
+    this.backKick  = glide(this.backKick, backKick);
     this.roll      = approach(this.roll, state === 'carve' ? toeSide * 0.18 : 0, 8, dt);
     this.pitch     = approach(this.pitch, state === 'brake' ? -0.08 : 0, 8, dt);
     // The turn toward travel builds while the foot reaches, and the pivot back to sideways takes about 0.3 s
@@ -193,15 +216,22 @@ export class AnimStateMachine {
     board.roll += this.roll;
     board.pitch += this.pitch;
 
-    const joints: JointPose = { ...this.joints };
+    // Added after the smoothing, which would make the arms and hips trail the feet
+    this.walkWeight = approach(this.walkWeight, state === 'walk' ? 1 : 0, 10, dt);
+    const gait = walkBody(inp.stridePhase, inp.walkSpeed);
+    const joints = { ...this.joints };
+    addInto(joints, gait.joints, this.walkWeight);
     return {
       state,
       joints: inp.stance === 'regular' ? joints : mirrorPose(joints),
-      hipDrop: this.hipDrop,
+      hipDrop: this.hipDrop + gait.hipDrop * this.walkWeight,
       frontLift: this.frontLift,
       backLift: this.backLift,
+      frontKick: this.frontKick,
+      backKick: this.backKick,
       board,
       grindYaw,
+      grindSlide,
       cameraMoment: riding && (inp.grinding || (trickDef?.cameraMoment ?? false)),
       pushWeight: this.pushWeight,
       bodyYaw: this.pushWeight * PUSH_BODY_YAW,

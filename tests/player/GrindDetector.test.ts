@@ -1,107 +1,96 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { GrindDetector } from '@/player/GrindDetector';
+import { GrindDetector, type GrindRider } from '@/player/GrindDetector';
 import * as THREE from 'three';
 
+const DT = 1 / 60;
+const EAST = Math.PI / 2;
+const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const rider = (over: Partial<GrindRider> = {}): GrindRider => ({ yaw: EAST, speed: 8, ready: true, ...over });
+
 function makeRail(sx: number, sz: number, ex: number, ez: number, y = 0.5) {
-  return {
-    grindPath: {
-      start: new THREE.Vector3(sx, y, sz),
-      end: new THREE.Vector3(ex, y, ez),
-    },
-  };
+  return { grindPath: { start: v(sx, y, sz), end: v(ex, y, ez) } };
 }
 
 describe('GrindDetector', () => {
   let detector: GrindDetector;
+  beforeEach(() => { detector = new GrindDetector(); });
 
-  beforeEach(() => {
-    detector = new GrindDetector();
-  });
-
-  it('starts not grinding', () => {
-    expect(detector.isGrinding).toBe(false);
-  });
-
-  it('does not start grind without input', () => {
+  it('needs F, and to be close enough', () => {
     detector.register(makeRail(-3, 0, 3, 0));
-    const result = detector.update(new THREE.Vector3(0, 0.5, 0), false, 1 / 60);
-    expect(result).toBeNull();
     expect(detector.isGrinding).toBe(false);
-  });
-
-  it('snaps to rail when close enough with input', () => {
-    detector.register(makeRail(-3, 0, 3, 0));
-    const skaterPos = new THREE.Vector3(0, 0.5, 0.8); // 0.8m from rail — within 1.5m snap
-    const result = detector.update(skaterPos, true, 1 / 60);
-    expect(result).not.toBeNull();
+    expect(detector.update(v(0, 0.5, 0), false, DT, rider())).toBeNull();
+    expect(detector.update(v(0, 0.5, 2), true, DT, rider())).toBeNull();
+    expect(detector.isGrinding).toBe(false);
+    expect(detector.update(v(0, 0.5, 0.8), true, DT, rider())).not.toBeNull();
     expect(detector.isGrinding).toBe(true);
   });
 
-  it('does not snap when too far', () => {
+  it.each([[EAST, 1], [-EAST, -1], [EAST + 1.2, 1], [-EAST - 1.2, -1]])('goes the way the rider was heading (%f)', (yaw, way) => {
     detector.register(makeRail(-3, 0, 3, 0));
-    const skaterPos = new THREE.Vector3(0, 0.5, 2.0); // 2m away — beyond 1.5m snap
-    const result = detector.update(skaterPos, true, 1 / 60);
-    expect(result).toBeNull();
-    expect(detector.isGrinding).toBe(false);
+    const first = detector.update(v(0, 0.5, 0), true, DT, rider({ yaw }))!;
+    const next = detector.update(v(0, 0.5, 0), true, 0.25, rider({ yaw: first.yaw, speed: 6 }))!;
+    expect(next.position.x).toBeCloseTo(way * 1.5);
+    expect(Math.sin(next.yaw)).toBeCloseTo(way);
   });
 
-  it('advances progress along the rail each frame', () => {
-    detector.register(makeRail(-3, 0, 3, 0)); // 6m rail
-    detector.update(new THREE.Vector3(0, 0.5, 0), true, 1 / 60); // snap
-    const progressBefore = detector.grindProgress;
-    detector.update(new THREE.Vector3(0, 0.5, 0), true, 1 / 60); // advance
-    expect(detector.grindProgress).toBeGreaterThan(progressBefore);
-  });
-
-  it('ends grind when input released', () => {
+  it('goes the longer way when met square on', () => {
     detector.register(makeRail(-3, 0, 3, 0));
-    detector.update(new THREE.Vector3(0, 0.5, 0), true, 1 / 60); // start
-    expect(detector.isGrinding).toBe(true);
-    detector.update(new THREE.Vector3(0, 0.5, 0), false, 1 / 60); // release F
-    expect(detector.isGrinding).toBe(false);
+    expect(Math.sin(detector.update(v(1, 0.5, 0.3), true, DT, rider({ yaw: 0 }))!.yaw)).toBeCloseTo(-1);
+    detector.clear();
+    detector.register(makeRail(-3, 0, 3, 0));
+    expect(Math.sin(detector.update(v(-1, 0.5, 0.3), true, DT, rider({ yaw: 0 }))!.yaw)).toBeCloseTo(1);
   });
 
-  it('ends grind at end of rail', () => {
-    detector.register(makeRail(0, 0, 0.1, 0)); // very short rail (0.1m)
-    detector.update(new THREE.Vector3(0, 0.5, 0), true, 1 / 60); // snap to start
-    // One big step advances well past the end (8 m/s * 0.5s / 0.1m rail = 40x over)
-    const result = detector.update(new THREE.Vector3(0, 0.5, 0), true, 0.5);
-    expect(result).toBeNull();
-    expect(detector.isGrinding).toBe(false);
+  it('does not jump back to the tip of a rail already passed', () => {
+    detector.register(makeRail(-3, 0, 3, 0));
+    expect(detector.update(v(3.5, 0.5, 0), true, DT, rider())).toBeNull();
+    expect(detector.update(v(3.5, 0.5, 0), true, DT, rider({ yaw: -EAST }))).not.toBeNull();
   });
 
-  it('does not hop back onto the end of a finished rail until F is let go', () => {
-    detector.register(makeRail(0, 0, 1, 0));
-    const atEnd = new THREE.Vector3(1.2, 0, 0.3);
-    detector.update(new THREE.Vector3(0.9, 0.5, 0), true, 1 / 60);
-    for (let i = 0; i < 120; i++) {
-      detector.update(atEnd, true, 1 / 60);
-      if (i > 5) expect(detector.isGrinding).toBe(false);
+  it('waits until the rider is ready to land', () => {
+    detector.register(makeRail(-3, 0, 3, 0));
+    expect(detector.update(v(0, 0.5, 0), true, DT, rider({ ready: false }))).toBeNull();
+    expect(detector.update(v(0, 0.5, 0), true, DT, rider())).not.toBeNull();
+  });
+
+  it('ends when F is let go, and at either end of the line', () => {
+    for (const yaw of [EAST, -EAST]) {
+      detector.clear();
+      detector.register(makeRail(-3, 0, 3, 0));
+      detector.update(v(0, 0.5, 0), true, DT, rider({ yaw }));
+      expect(detector.update(v(0, 0.5, 0), true, 0.5, rider({ yaw }))).toBeNull();
+      expect(detector.isGrinding).toBe(false);
     }
-    detector.update(atEnd, false, 1 / 60);
-    detector.update(atEnd, true, 1 / 60);
-    expect(detector.isGrinding).toBe(true);
+    detector.clear();
+    detector.register(makeRail(-3, 0, 3, 0));
+    detector.update(v(0, 0.5, 0), true, DT, rider());
+    detector.update(v(0, 0.5, 0), false, DT, rider());
+    expect(detector.isGrinding).toBe(false);
+  });
+
+  it.each(['ridden to its end', 'popped off'])('does not catch a rail again until F is let go, once %s', (how) => {
+    detector.register(makeRail(0, 0, 4, 0));
+    detector.update(v(2, 0.5, 0), true, DT, rider());
+    if (how === 'popped off') detector.release();
+    else detector.update(v(2, 0.5, 0), true, 1, rider());
+    for (let i = 0; i < 120; i++) expect(detector.update(v(2, 0.8, 0), true, DT, rider())).toBeNull();
+    detector.update(v(2, 0.8, 0), false, DT, rider());
+    expect(detector.update(v(2, 0.8, 0), true, DT, rider())).not.toBeNull();
   });
 
   it('runs from one rail onto the next with F held', () => {
     detector.register(makeRail(0, 0, 1, 0));
     detector.register(makeRail(4, 0, 6, 0));
-    detector.update(new THREE.Vector3(0.9, 0.5, 0), true, 1 / 60);
-    for (let i = 0; i < 30; i++) detector.update(new THREE.Vector3(1.2, 0, 0), true, 1 / 60);
-    expect(detector.update(new THREE.Vector3(3.5, 0, 0), true, 1 / 60)?.position.x).toBeCloseTo(4);
+    detector.update(v(0.5, 0.5, 0), true, DT, rider());
+    for (let i = 0; i < 30; i++) detector.update(v(1.2, 0, 0), true, DT, rider());
+    expect(detector.update(v(3.5, 0, 0), true, DT, rider())?.position.x).toBeCloseTo(4);
   });
 
   it('clear() stops grinding and removes all rails', () => {
     detector.register(makeRail(-3, 0, 3, 0));
-    detector.update(new THREE.Vector3(0, 0.5, 0), true, 1 / 60); // start
+    detector.update(v(0, 0.5, 0), true, DT, rider());
     detector.clear();
     expect(detector.isGrinding).toBe(false);
-    // After clear, same position + input should not snap (no rails registered)
-    const result = detector.update(new THREE.Vector3(0, 0.5, 0), true, 1 / 60);
-    expect(result).toBeNull();
-  });
-
-  it('grindSpeed property is accessible for distance tracking', () => {
-    expect(detector.grindSpeed).toBeGreaterThan(0);
+    expect(detector.update(v(0, 0.5, 0), true, DT, rider())).toBeNull();
   });
 });

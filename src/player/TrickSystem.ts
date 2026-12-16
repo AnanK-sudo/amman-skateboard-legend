@@ -19,13 +19,17 @@ export class TrickSystem {
   private landed: LandedTrick[] = [];
 
   get comboActive(): boolean { return this.chain.length > 0; }
-  get comboMultiplier(): number { return this.chain.length; }
+  /** Different tricks, so repeating one trick never raises it */
+  get comboMultiplier(): number { return new Set(this.chain.map(t => t.ids[0])).size; }
+  /** What the multiplier would be with this trick landed too */
+  multiplierWith(id: string): number { return new Set([...this.chain.map(t => t.ids[0]), id]).size; }
+  get manualsInCombo(): number { return this.chain.filter(t => TRICKS[t.ids[0]]?.family === 'manual').length; }
   get comboScore(): number { return this.chain.reduce((s, t) => s + t.points, 0) * this.comboMultiplier; }
   get comboChain(): string[] { return this.chain.map(t => t.name); }
 
   getBaseScore(id: string): number { return TRICKS[id]?.score ?? 0; }
 
-  /** Adds a trick to the combo; a trick repeated in the same combo scores half each time */
+  /** Adds a trick to the combo; a trick repeated in the same combo scores half each time and does not raise the multiplier */
   landTrick(id: string, opts: { name?: string; points?: number; extraIds?: string[] } = {}): LandedTrick {
     const repeats = this.chain.filter(t => t.ids[0] === id).length;
     const base = opts.points ?? this.getBaseScore(id);

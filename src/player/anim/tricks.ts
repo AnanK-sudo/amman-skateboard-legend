@@ -1,5 +1,5 @@
 import { TRICKS, type TrickDef } from '../tricks/catalog';
-import type { JointPose, Joint, Vec3 } from './mirror';
+import type { JointPose, Joint } from './mirror';
 
 /** Board motion for regular stance; the model flips signs for goofy */
 export interface BoardPose {
@@ -24,7 +24,12 @@ export interface TrickKey {
   frontLift?: number;
   backLift?: number;
   hipDrop?: number;
+  /** Metres each foot moves off its place on the board: toward the nose, toward the toe side */
+  frontKick?: Kick;
+  backKick?: Kick;
 }
+
+export type Kick = [nose: number, toe: number];
 
 export interface TrickAnimDef {
   keys: TrickKey[];
@@ -46,12 +51,41 @@ function rotation(t: number): number {
   return easeOutCubic((t - POP_END) / (CATCH - POP_END));
 }
 
+/** What the rider's own body does in each flip, at its widest. Readable with the board hidden */
+interface FlipBody {
+  front: Kick; back: Kick;
+  frontLift: number; backLift: number;
+  joints: JointPose;
+}
+
+const FLIP_BODY: Record<string, FlipBody> = {
+  // Front foot flicks off the heel edge, back knee tucks, weight a little back
+  kickflip: { front: [0.14, -0.26], back: [0, 0.02], frontLift: 0.18, backLift: 0.28, joints: { spine: [6, 0, 4], frontArm: [0, 14, 26], backArm: [0, 0, 18], head: [20, -10, 0], neck: [8, 0, 0] } },
+  // Front foot kicks out past the toes, body leans back over the heels, arms come forward
+  heelflip: { front: [0.1, 0.34], back: [0, -0.04], frontLift: 0.16, backLift: 0.24, joints: { hips: [-10, 0, 0], spine: [-12, 0, 0], frontArm: [0, -44, 4], backArm: [0, 34, -8], head: [24, -6, 0], neck: [8, 0, 0] } },
+  // Back foot sweeps the tail away behind, front foot floats, shoulders open the other way
+  pop_shove_it: { front: [0, 0.04], back: [-0.1, -0.28], frontLift: 0.28, backLift: 0.1, joints: { spine: [2, 24, 0], frontArm: [0, 20, 6], backArm: [0, -10, -10], head: [22, -14, 0] } },
+  // The same sweep wound up much further, arms wide
+  shove_it_360: { front: [0.06, 0.1], back: [-0.2, -0.4], frontLift: 0.34, backLift: 0.16, joints: { hips: [0, -14, 0], spine: [10, 42, 0], spine1: [0, 14, 0], frontArm: [0, 34, 24], backArm: [0, -30, -26], head: [20, -26, 0] } },
+  // Flick and sweep together: both feet off the heel edge, chest low
+  varial_flip: { front: [0.16, -0.2], back: [-0.12, -0.22], frontLift: 0.2, backLift: 0.16, joints: { hips: [10, 0, 0], spine: [22, 14, 0], frontArm: [0, -10, -12], backArm: [0, 8, -30], head: [12, -10, 0] } },
+  // Back foot scoops, front leg reaches off the nose, body tall and tilted back to the tail
+  tre_flip: { front: [0.34, -0.06], back: [-0.14, 0.2], frontLift: 0.2, backLift: 0.2, joints: { hips: [-4, 0, 10], spine: [-6, 12, 18], frontArm: [0, -10, 40], backArm: [0, 10, 22], head: [26, -8, -8] } },
+  // Board comes up between the legs: front knee to the chest, back leg out
+  hardflip: { front: [0.1, 0.12], back: [-0.26, 0.08], frontLift: 0.46, backLift: 0.1, joints: { hips: [4, 0, 14], spine: [10, 0, 14], frontArm: [0, 0, 44], backArm: [0, -14, -34], head: [18, -10, -6] } },
+  // Back leg carries the board over: back knee high, front leg out of the way, folded toward the nose
+  impossible: { front: [0.26, 0.2], back: [0.04, 0.12], frontLift: 0.12, backLift: 0.46, joints: { hips: [8, 0, -12], spine: [14, 0, -18], frontArm: [0, -20, -40], backArm: [0, 10, -44], head: [14, -4, 10] } },
+};
+
+const scaled = (p: JointPose, k: number): JointPose =>
+  Object.fromEntries(Object.entries(p).map(([j, v]) => [j, v.map(x => x * k)])) as JointPose;
+const kick = (k: Kick, s: number): Kick => [k[0] * s, k[1] * s];
+
 function flipAnim(def: TrickDef): TrickAnimDef {
   const m = def.flip!;
-  const lift = 0.22 + 0.04 * (Math.abs(m.flip) + Math.abs(m.shove) + m.wrap);
+  const b = FLIP_BODY[def.id];
   // Shove-its counter-rotate the shoulders against the board
   const shoulders = -m.shove * 18;
-  const kickArm: Vec3 = m.flip < 0 ? [0, 10, 18] : [0, -10, 18];
   return {
     cameraMoment: true,
     keys: [
@@ -59,9 +93,11 @@ function flipAnim(def: TrickDef): TrickAnimDef {
       { t: 0, hipDrop: 0.08, joints: { spine: [6, -shoulders * 0.5, 0] } },
       // Pop: tail snaps, front foot slides up the board, body extends
       { t: 0.12, frontLift: 0.1, hipDrop: -0.04, joints: { spine: [-4, 0, 0], frontArm: [0, 0, 14], backArm: [0, 0, -14] } },
-      // Trick: feet clear of the board, head watches it, shoulders counter the shove
-      { t: 0.3, frontLift: lift, backLift: lift * 0.85, hipDrop: 0.06, joints: { spine: [12, shoulders, 0], frontArm: kickArm, head: [26, -10, 0], neck: [10, 0, 0] } },
-      { t: 0.7, frontLift: lift * 0.9, backLift: lift * 0.8, hipDrop: 0.06, joints: { spine: [10, shoulders * 0.6, 0], head: [22, -8, 0], neck: [8, 0, 0] } },
+      // Trick: the feet do what that flip needs, and the body goes with them
+      { t: 0.32, frontLift: b.frontLift, backLift: b.backLift, frontKick: b.front, backKick: b.back, joints: b.joints },
+      { t: 0.5, frontLift: b.frontLift, backLift: b.backLift, frontKick: b.front, backKick: b.back, joints: b.joints },
+      // Gathers over the board
+      { t: 0.68, frontLift: 0.24, backLift: 0.24, frontKick: kick(b.front, 0.35), backKick: kick(b.back, 0.35), joints: scaled(b.joints, 0.5) },
       // Catch: legs reach down to meet the board
       { t: CATCH, frontLift: 0.02, backLift: 0.02, hipDrop: 0.02, joints: { spine: [8, 0, 0], head: [6, 0, 0] } },
       { t: 1, hipDrop: 0.06 },
@@ -142,6 +178,8 @@ export interface TrickSample {
   frontLift: number;
   backLift: number;
   hipDrop: number;
+  frontKick: Kick;
+  backKick: Kick;
 }
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
@@ -161,5 +199,9 @@ export function sampleTrick(def: TrickAnimDef, t: number): TrickSample {
     const jb = b.joints?.[j] ?? [0, 0, 0];
     joints[j] = [mix(ja[0], jb[0]), mix(ja[1], jb[1]), mix(ja[2], jb[2])];
   }
-  return { joints, frontLift: mix(a.frontLift, b.frontLift), backLift: mix(a.backLift, b.backLift), hipDrop: mix(a.hipDrop, b.hipDrop) };
+  const foot = (x: Kick = [0, 0], y: Kick = [0, 0]): Kick => [mix(x[0], y[0]), mix(x[1], y[1])];
+  return {
+    joints, frontLift: mix(a.frontLift, b.frontLift), backLift: mix(a.backLift, b.backLift), hipDrop: mix(a.hipDrop, b.hipDrop),
+    frontKick: foot(a.frontKick, b.frontKick), backKick: foot(a.backKick, b.backKick),
+  };
 }

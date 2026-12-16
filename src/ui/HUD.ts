@@ -330,7 +330,9 @@ export class HUD {
       .join('');
   }
 
-  flashTrick(name: string, points: number): void {
+  /** big: a larger name that stays longer */
+  flashTrick(name: string, points: number, big = false): void {
+    this.trickFlash.style.scale = big ? '1.5' : '1';
     const nameEl = this.trickFlash.querySelector<HTMLElement>('.trick-flash-name');
     const ptsEl  = this.trickFlash.querySelector<HTMLElement>('.trick-flash-points');
 
@@ -354,7 +356,7 @@ export class HUD {
       this.trickFlash.style.transition = 'opacity 0.4s ease';
       this.trickFlash.style.opacity = '0';
       this.trickFlashTimer = null;
-    }, 800);
+    }, big ? 1500 : 800);
   }
 
   updateSpeed(ratio: number): void {
@@ -401,6 +403,7 @@ export class HUD {
   private promptEl: HTMLElement | null = null;
   private balanceEl: HTMLElement | null = null;
   private balanceNeedle: HTMLElement | null = null;
+  private balanceKeys: HTMLElement[] = [];
 
   /** Centre-bottom hint such as "E: hop on"; null hides it */
   setPrompt(text: string | null): void {
@@ -417,12 +420,12 @@ export class HUD {
     this.promptEl.style.display = text ? 'block' : 'none';
   }
 
-  /** Manual balance needle, -1 back to 1 front; null hides the bar */
-  setBalance(value: number | null): void {
+  /** Balance needle, -1 to 1, with the key that moves it each way; null hides the bar */
+  setBalance(value: number | null, keys: readonly [string, string] = ['S', 'W']): void {
     if (!this.balanceEl) {
       this.balanceEl = document.createElement('div');
       Object.assign(this.balanceEl.style, {
-        position: 'absolute', bottom: '30%', left: '50%', width: '220px', height: '10px', marginLeft: '-110px',
+        position: 'absolute', bottom: '16%', left: '50%', width: '220px', height: '10px', marginLeft: '-110px',
         background: 'linear-gradient(90deg, #e63946, #ffd166 30%, #3fb950 45%, #3fb950 55%, #ffd166 70%, #e63946)',
         borderRadius: '5px', pointerEvents: 'none', zIndex: '40',
       });
@@ -431,9 +434,19 @@ export class HUD {
         position: 'absolute', top: '-5px', width: '4px', height: '20px', background: '#fff', borderRadius: '2px',
       });
       this.balanceEl.appendChild(this.balanceNeedle);
+      for (const side of ['left', 'right'] as const) {
+        const el = document.createElement('div');
+        Object.assign(el.style, {
+          position: 'absolute', top: '-8px', [side]: '-26px', color: '#fff', fontSize: '20px',
+          fontFamily: '"Impact", "Arial Black", sans-serif', textShadow: '2px 2px 0 rgba(0,0,0,0.6)',
+        });
+        this.balanceEl.appendChild(el);
+        this.balanceKeys.push(el);
+      }
       this.root.appendChild(this.balanceEl);
     }
     this.balanceEl.style.display = value === null ? 'none' : 'block';
+    this.balanceKeys.forEach((el, i) => { el.textContent = keys[i]; });
     if (value !== null) this.balanceNeedle!.style.left = `${(Math.max(-1, Math.min(1, value)) * 0.5 + 0.5) * 216}px`;
   }
 

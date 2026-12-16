@@ -132,10 +132,11 @@ describe('Push stance', () => {
 
 describe('Walking, bails and mounting', () => {
   it('faces the way it walks and swings the arms with the stride', () => {
-    const a = settle({ mode: 'walking', walkSpeed: 1.6, stridePhase: Math.PI / 2 });
-    const b = settle({ mode: 'walking', walkSpeed: 1.6, stridePhase: -Math.PI / 2 });
+    const a = settle({ mode: 'walking', walkSpeed: 1.6, stridePhase: 0 });
+    const b = settle({ mode: 'walking', walkSpeed: 1.6, stridePhase: Math.PI });
     expect(a.stand).toBeLessThan(0.05);
-    expect(Math.sign(a.joints.frontArm![1])).toBe(-Math.sign(b.joints.frontArm![1]));
+    expect(a.joints.frontArm![0]).toBeGreaterThan(10);
+    expect(b.joints.frontArm![0]).toBeLessThan(-10);
   });
 
   it('bends the spine to the fall side in both stances, and straightens for the walk', () => {

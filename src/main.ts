@@ -29,8 +29,10 @@ import { AudioManager } from '@/core/AudioManager';
 import { SparkSystem } from '@/effects/SparkSystem';
 import { CameraShake } from '@/effects/CameraShake';
 // SpeedLines uses CSS overlay instead of shader
-import { SlowMo } from '@/effects/SlowMo';
+import { TimeWarp } from '@/effects/TimeWarp';
+import { HARD_COMBO, landingLevel, type ImpactLevel } from '@/effects/Impact';
 import { ComboTimer } from '@/ui/ComboTimer';
+import { ComboWindow } from '@/player/ComboWindow';
 import { Customization } from '@/player/Customization';
 import { CustomizeMenu } from '@/ui/CustomizeMenu';
 import { StatsTracker } from '@/progression/StatsTracker';
@@ -42,7 +44,7 @@ import { library } from '@/world/assets/AssetLibrary';
 import { TrickListOverlay } from '@/ui/TrickListOverlay';
 import { Minimap } from '@/ui/Minimap';
 import { ZoneTransition } from '@/effects/ZoneTransition';
-import { Pedestrians } from '@/world/people/Pedestrians';
+import { Pedestrians, type Reaction } from '@/world/people/Pedestrians';
 import { Collectibles } from '@/progression/Collectibles';
 
 // --- Renderer ---
@@ -85,7 +87,6 @@ const skaterModel = new SkaterModel(scene);
 
 // --- Grind Detector ---
 const grindDetector = new GrindDetector();
-let railYaw = 0;
 
 // --- Audio ---
 const audio = new AudioManager();
@@ -95,8 +96,9 @@ let grindSound: ReturnType<typeof audio.playGrindLoop> = null;
 // --- Effects ---
 const sparks = new SparkSystem(scene);
 const cameraShake = new CameraShake();
-const slowMo = new SlowMo();
+const timeWarp = new TimeWarp();
 const comboTimer = new ComboTimer();
+const comboWindow = new ComboWindow();
 
 // Speed lines (CSS-based overlay for simplicity)
 const speedLinesEl = document.createElement('div');
@@ -255,6 +257,8 @@ hud.updateScore(totalScore);
 let ollieTime = 0;
 let didOllie = false;
 let spinRegistered = false;
+/** The last flip was caught with a freeze */
+let hardCatch = false;
 let grindDistanceAccum = 0; // meters ground during current grind, for challenge tracking
 
 // --- Engine (declared early so menus can reference it) ---
@@ -334,33 +338,56 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-let wasManual = false;
+/** Lets go of any grind line, after a bail or a zone switch */
+function endGrind(): void {
+  skater.setGrinding(null);
+  grindDetector.release();
+  grindDistanceAccum = 0;
+  if (grindSound) { grindSound.stop(); grindSound = null; }
+}
 
 /** Rider and board separate; the combo is lost. A wall hit passes the speed it was hit at */
 function bail(reason: BailReason, impactSpeed?: number): void {
   riderMode.bail(reason, impactSpeed);
-  skater.setGrinding(null);
-  wasManual = false;
+  endGrind();
   trickSystem.bail();
   hud.updateCombo([], 0, 0);
   hud.flashTrick('BAIL', 0);
   audio.playBail();
   cameraShake.trigger(0.4);
+  timeWarp.cancel();
+  followCam.hero = false;
+  hardCatch = false;
+  if (crowd('flinch') > 0) audio.playGasp();
   stats.onBail();
-  comboTimer.stop();
-  if (grindSound) { grindSound.stop(); grindSound = null; }
 }
 
-/** Challenges, stats, the trick flash and the combo timer for every newly landed trick */
-function reportLanded(): void {
+/** People near the rider react; returns how many */
+function crowd(kind: Reaction): number {
+  return population.reduce((n, p) => n + p.people.react(kind, _local.copy(skater.position).sub(p.region.offset)), 0);
+}
+
+/** The weight of a clean landing: every level adds to the one below */
+function landWith(level: ImpactLevel): void {
+  audio.playLand(level === 'small' ? 0.35 + 0.4 * skater.shock : level === 'medium' ? 1 : 1.3);
+  cameraShake.trigger(level === 'small' ? 0.04 + 0.1 * skater.shock : 0.22);
+  for (let i = level === 'small' ? 1 : 4; i > 0; i--) emitDust(skater.position.x, skater.position.y - 0.85, skater.position.z);
+  if (level === 'small') return;
+  followCam.kick();
+  // Not twice in one air: a hard catch already had its freeze
+  if (!hardCatch) timeWarp.freeze();
+  if (level === 'big') { crowd('cheer'); audio.playCheer(); }
+  else crowd('watch');
+}
+
+/** Challenges, stats and the trick flash for every newly landed trick */
+function reportLanded(big = false): void {
   for (const t of trickSystem.consumeLanded()) {
     for (const id of t.ids) {
       challengeManager.onTrickLanded(id);
       stats.onTrickLanded(id);
     }
-    hud.flashTrick(t.name, t.points);
-    if (!comboTimer.active) comboTimer.start();
-    else comboTimer.extend(1.5);
+    hud.flashTrick(t.name, t.points, big);
   }
 }
 
@@ -385,12 +412,11 @@ function cashOut(): void {
   totalScore += comboScore;
   hud.updateScore(totalScore);
   hud.updateCombo([], 0, 0);
-  comboTimer.stop();
+  if (links > 1) hud.flashTrick(`${links} trick combo`, comboScore);
   challengeManager.onComboCashed(comboScore);
   stats.onComboCashed(comboScore, links);
   audio.playScoreDing();
   cameraShake.trigger(0.08);
-  if (comboScore >= 3000) slowMo.trigger(0.6);
   const zoneId = zoneIds[currentZoneIndex];
   if (stats.checkZoneBest(zoneId, totalScore, comboScore, 0)) hud.flashNewBest();
   save.highScore = Math.max(save.highScore, totalScore);
@@ -404,9 +430,9 @@ function cashOut(): void {
 
 engine = new Engine({
   update: (rawDelta) => {
-    // Apply slow-mo time scale
-    slowMo.update(rawDelta);
-    const delta = rawDelta * slowMo.timeScale;
+    // Freezes and slow motion
+    timeWarp.update(rawDelta);
+    const delta = rawDelta * timeWarp.timeScale;
     // --- Pause toggle ---
     if (input.justPressed('Escape')) {
       if (pauseMenu.isVisible) {
@@ -435,11 +461,14 @@ engine = new Engine({
     // --- Zone switching (Tab) — all zones open ---
     if (input.justPressed('Tab')) {
       const next = regionOf(zoneIds[(currentZoneIndex + 1) % zoneIds.length]);
+      cashOut();
       engine.pause();
       zoneTransition.play(next.zone.config.name, async () => {
         const spawn = openWorld.spawnOf(next);
         riderMode.resetToSpawn({ x: spawn.x, y: spawn.y - 0.9, z: spawn.z }, Math.PI);
-        skater.setGrinding(null);
+        endGrind();
+        timeWarp.cancel();
+        followCam.hero = false;
       }).then(() => engine.resume());
     }
 
@@ -452,69 +481,74 @@ engine = new Engine({
       if (presses.flip && skater.isAirborne && skater.startFlip(presses.flip)) audio.playFlipSwoosh();
       if (presses.grab) skater.startGrab(presses.grab);
       if (presses.grabReleased) skater.releaseGrab();
-      if (presses.manual && skater.startManual(presses.manual)) {
-        trickSystem.landTrick(presses.manual);
-        wasManual = true;
-      }
+      // Shift lifts into a manual and sets it down again, or reverts on a quarter pipe
+      skater.manualLevel = trickSystem.manualsInCombo;
+      if (presses.manual) skater.pressShift(presses.manual);
       const wasGrounded = skater.isGrounded;
       skater.update(delta, getSkaterInput(presses.flipHeld));
       if (skater.consumeFlipPop()) { audio.playOlliePop(); audio.playFlipSwoosh(); }
       if (wasGrounded && skater.isAirborne && input.justReleased('Space')) audio.playOlliePop();
 
+      // --- Catches and big moments ---
+      const caught = skater.consumeCatch();
+      if (caught) {
+        audio.playCatch();
+        hardCatch = trickSystem.multiplierWith(caught) >= HARD_COMBO;
+        if (hardCatch) timeWarp.freeze();
+      }
+      if (skater.consumeBigMoment() && timeWarp.slow()) {
+        followCam.hero = true;
+        crowd('watch');
+      }
+      if (skater.isGrounded) followCam.hero = false;
+
       // --- Grinds: the direction held when locking on picks the grind ---
       const wasGrinding = grindDetector.isGrinding;
-      const grindResult = grindDetector.update(skater.feet, input.isDown('KeyF'), delta);
+      // Popped off the rail with Space or J
+      if (wasGrinding && skater.grindType === null) grindDetector.release();
+      const grindResult = grindDetector.update(skater.feet, input.isDown('KeyF'), delta, { yaw: skater.yaw, speed: skater.speed, ready: skater.readyToGrind });
       if (grindResult) {
-        skater.rideRail(grindResult.position);
-        railYaw = grindResult.yaw;
-        if (grindDetector.isGrinding) {
-          grindDistanceAccum += grindDetector.grindSpeed * delta;
-          sparks.emit(grindResult.position.x, grindResult.position.y, grindResult.position.z, 12);
-          if (!grindSound) grindSound = audio.playGrindLoop();
-          if (!wasGrinding) {
-            const type = presses.grind ?? 'fifty_fifty';
-            trickSystem.landTrick(type);
-            skater.setGrinding(type);
-          }
-        }
+        if (wasGrinding) skater.rideRail(grindResult.position);
+        else skater.startGrind(presses.grind ?? 'fifty_fifty', grindResult);
+        grindDistanceAccum += skater.speed * delta;
+        sparks.emit(grindResult.position.x, grindResult.position.y, grindResult.position.z, 12);
+        if (!grindSound) grindSound = audio.playGrindLoop();
       } else {
         if (wasGrinding && grindDistanceAccum > 0) {
           challengeManager.onGrindDistance(grindDistanceAccum);
           grindDistanceAccum = 0;
         }
-        if (wasGrinding) skater.leaveRail(railYaw);
+        if (skater.grindType !== null) skater.leaveRail();
         if (grindSound) { grindSound.stop(); grindSound = null; }
       }
 
-      // --- Bails: botched landings, hard wall hits, lost manuals ---
+      // --- Bails: botched landings, hard wall hits, lost balance ---
       const wallHit = skater.consumeWallHit();
       const wallBail = wallHit ? judgeWallHit(wallHit.before, wallHit.after) : null;
       if (wallHit && wallBail) bail(wallBail, wallHit.before);
       else if (skater.consumeManualFail()) bail('manual');
+      else if (skater.consumeGrindFail()) bail('crooked');
       else {
         const landing = skater.consumeLanding();
         if (landing) {
-          audio.playLand(0.5);
-          cameraShake.trigger(0.15);
-          emitDust(skater.position.x, skater.position.y - 0.85, skater.position.z);
           const verdict = judgeLanding(landing.snapshot);
           if (!verdict.clean) bail(verdict.reason);
           else {
             const fakieBefore = skater.fakie;
             trickSystem.landAir(landing, fakieBefore);
             skater.landClean(landing.halfTurns);
+            const level = landingLevel(landing, trickSystem.comboMultiplier);
+            landWith(level);
+            if (level === 'big') reportLanded(true);
+            hardCatch = false;
             if (skater.fakie !== fakieBefore) hud.flashTag(skater.fakie ? 'FAKIE' : 'REGULAR');
-            reportLanded();
-            cashOut();
           }
         }
-        // A manual ridden out cleanly banks its combo
-        if (wasManual && skater.manualTrick === null && skater.isGrounded) {
-          wasManual = false;
-          reportLanded();
-          cashOut();
-        }
+        for (const id of skater.consumeStarted()) trickSystem.landTrick(id);
       }
+      // Only plain riding runs the combo down, and then it is banked
+      const linking = skater.isAirborne || skater.grindType !== null || skater.manualTrick !== null || skater.onRamp;
+      if (comboWindow.update(delta, trickSystem.comboActive, linking)) cashOut();
     } else {
       riderMode.update(delta, {
         walk: {
@@ -527,7 +561,8 @@ engine = new Engine({
     }
     reportLanded();
     hud.setPrompt(riderMode.canMount ? 'E: HOP ON' : null);
-    hud.setBalance(riderMode.mode === 'riding' ? skater.manualBalance : null);
+    const rail = skater.grindBalance;
+    hud.setBalance(riderMode.mode === 'riding' ? rail ?? skater.manualBalance : null, rail === null ? ['S', 'W'] : ['A', 'D']);
 
     const pose = riderMode.pose();
     const focus = new THREE.Vector3(pose.feet.x, pose.feet.y + 0.9, pose.feet.z);
@@ -537,7 +572,7 @@ engine = new Engine({
       trick: skater.trick, trickProgress: skater.trickProgress, pushState: skater.pushState,
       turn: skater.turnInput, braking: skater.braking,
       grinding: riding && grindDetector.isGrinding, grindType: skater.grindType,
-      crouch: skater.crouch, manualBalance: skater.manualBalance, spinAngle: skater.spinAngle, fakie: skater.fakie,
+      crouch: skater.crouch, airTuck: skater.airTuck, manualBalance: skater.manualBalance, grindBalance: skater.grindBalance, spinAngle: skater.spinAngle, fakie: skater.fakie,
       slopePitch: pose.pitch, slopeRoll: pose.roll,
       bail: riderMode.bailView, mountProgress: riderMode.mountProgress,
       walkSpeed: walker.speed, stridePhase: walker.stridePhase,
@@ -547,14 +582,8 @@ engine = new Engine({
     const camMode = riding ? 'ride' : riderMode.mode === 'bailing' ? 'bail' : 'walk';
     followCam.update(delta, focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, trickFraming.update(delta, riding ? skater.framingCue : 'off'), skaterModel.chestSide, camMode);
 
-    // --- Combo timer ---
-    comboTimer.update(delta);
-    if (comboTimer.expired && trickSystem.comboActive) {
-      trickSystem.bail();
-      hud.updateCombo([], 0, 0);
-      hud.flashTrick('TIMEOUT', 0);
-      comboTimer.stop();
-    }
+    // --- Combo window ---
+    comboTimer.show(trickSystem.comboActive ? comboWindow.ratio : null);
     if (trickSystem.comboActive) {
       hud.updateCombo(trickSystem.comboChain, trickSystem.comboMultiplier, trickSystem.comboScore);
     }
