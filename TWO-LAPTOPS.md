@@ -13,12 +13,12 @@ Overwrite this section at the end of every session. It stands in for Claude's me
 
 - **Updated:** 2026-12-16, laptop B
 - **Branch with the latest work:** `main`
-- **Live:** https://skate.var.it.com, gameplay from `5d7ff88` (ramp riding and the trick camera, deployed 2026-12-16). Bails are merged to `main` but not on Vercel yet.
+- **Live:** https://skate.var.it.com, gameplay from `ca2250f` (ramp riding, the trick camera and bails, deployed 2026-12-16).
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done. Deploying from it needs the two Windows fixes under "Deploy".
 - **Feel-check fixes, five pieces.** Designs and plans are in `docs/superpowers/`:
   1. Ramps: merged (PR #2), live.
   2. Trick camera: merged (PR #3), live.
-  3. Bails and get-up: merged (PR #4), not live yet. Nine falls in `src/player/bail/falls.ts`, the body's motion in `BailBody.ts`, posing in `FallPoser.ts`.
+  3. Bails and get-up: merged (PR #4), live. Nine falls in `src/player/bail/falls.ts`, the body's motion in `BailBody.ts`, posing in `FallPoser.ts`.
   4. Walking off the board looks unnatural (`SkaterModel.walkFootLocal`: sliding sine feet, no heel-toe or hip motion; arms only twist). Not started.
   5. Layouts of all three zones, from real spots: 7Hills Skatepark, Al-Thaqafeh Street in Shmeisani, the Al-Kalha stairs. Not started.
 - **Known problem, rails:** `objects/Rail.ts` puts the rail and its collider at `position.y` but the grind line `height` above it, and `main.ts` puts the rider's centre, not their feet, on that line, so grinding sinks the rider 0.9 m. Fix both together; `RiderMode.bail` relies on the second one for grind bails.
