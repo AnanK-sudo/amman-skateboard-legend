@@ -46,6 +46,11 @@ export function legBoneNames(limb: 'front' | 'back', stance: Stance): { upper: s
   return { upper: `mixamorig${s}UpLeg`, lower: `mixamorig${s}Leg`, foot: `mixamorig${s}Foot` };
 }
 
+export function armBoneNames(limb: 'front' | 'back', stance: Stance): { upper: string; lower: string; hand: string } {
+  const s = side(limb, stance);
+  return { upper: `mixamorig${s}Arm`, lower: `mixamorig${s}ForeArm`, hand: `mixamorig${s}Hand` };
+}
+
 /** Mirror across the body's sagittal plane; front/back joints already swap sides through boneName */
 export function mirrorPose(pose: JointPose): JointPose {
   const out: JointPose = {};
