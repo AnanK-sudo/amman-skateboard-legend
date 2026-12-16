@@ -21,6 +21,15 @@ const SWING_SIDE_RATE = 4;
 const OCCLUDED_GAP = 0.25;
 const OCCLUDED_MIN = 0.8;
 
+/** Big moves: the camera drops below the rider, backs off and widens */
+const HERO_PITCH = -0.3;
+const HERO_BACK = 0.9;
+const HERO_FOV = 14;
+const HERO_RATE = 7;
+/** Degrees the view tightens on a hard landing, and how fast it lets go, per second */
+const KICK_FOV = 5;
+const KICK_RATE = 9;
+
 export class FollowCamera {
   readonly camera: THREE.PerspectiveCamera;
   // Target is the body centre (0.9 m above the feet); look at hip height so the whole body is framed
@@ -50,10 +59,18 @@ export class FollowCamera {
   private lastFraming = 0;
   private currentLookTarget = new THREE.Vector3();
   private baseFov = 60;
+  private fov = 60;
+  /** Low and wide while a big move is in the air */
+  hero = false;
+  private heroAt = 0;
+  private kicked = 0;
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 1000);
   }
+
+  /** A short push in on a hard landing */
+  kick(): void { this.kicked = KICK_FOV; }
 
   /** Hold-to-look (right mouse). The mouse never steers the camera otherwise */
   freeLook(active: boolean, dx: number, dy: number): void {
@@ -115,16 +132,20 @@ export class FollowCamera {
       this.pitch += (pitchTarget - this.pitch) * (1 - Math.exp(-10 * delta));
     }
 
+    this.heroAt += ((this.hero && mode === 'ride' ? 1 : 0) - this.heroAt) * (1 - Math.exp(-HERO_RATE * delta));
+    this.kicked *= Math.exp(-KICK_RATE * delta);
+
     const chaseDist = mode === 'walk' ? WALK_DISTANCE : this.baseDistance + speedRatio * 1.5;
     if (mode !== 'bail') this.distance += (chaseDist - this.distance) * (1 - Math.exp(-3 * delta));
-    const distance = this.distance + (SWOOP_DISTANCE - this.distance) * f;
+    const distance = this.distance + (SWOOP_DISTANCE - this.distance) * f + HERO_BACK * this.heroAt;
 
     const targetFov = this.baseFov + speedRatio * 10;
-    this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-4 * delta));
+    this.fov += (targetFov - this.fov) * (1 - Math.exp(-4 * delta));
+    this.camera.fov = this.fov + HERO_FOV * this.heroAt - this.kicked;
     this.camera.updateProjectionMatrix();
 
     const yaw = this.cameraYaw + this.swingYaw + this.lookYaw;
-    const pitch = this.pitch + this.lookPitch;
+    const pitch = this.pitch + this.lookPitch + HERO_PITCH * this.heroAt;
     this.camera.position.set(
       target.x + Math.sin(yaw) * Math.cos(pitch) * distance,
       target.y + Math.sin(pitch) * distance,

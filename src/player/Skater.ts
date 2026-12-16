@@ -34,6 +34,8 @@ export interface LandingEvent {
   grabTicks: number;
   /** True when the air started with a plain ollie */
   ollied: boolean;
+  /** True when the air started off the face of a quarter pipe */
+  offPipe: boolean;
 }
 
 const GRAVITY = 9.82 * 2;
@@ -59,6 +61,11 @@ const MAX_SUBSTEPS = 8;
 const RAIL_HALF_WIDTH = 0.12;
 /** Sideways speed that takes the rider clear of a rail they let go of */
 const RAIL_HOP_OFF = 1.5;
+/** Share of a flip after which the feet are back on the board */
+const FLIP_CATCH = 0.8;
+/** The top of a big air: rising no faster than this, falling no faster than that */
+const TOP_RISE = 1.5;
+const TOP_FALL = -4;
 const GRIND_MIN_ENTRY = 4;
 const GRIND_MIN_SPEED = 3;
 /** Share of the speed a grind takes each second */
@@ -120,6 +127,11 @@ export class Skater {
   private _spinAngle = 0;
   private airTricks: string[] = [];
   private ollied = false;
+  private offPipe = false;
+  private _airTuck = 0;
+  private caught: string | null = null;
+  /** The big moment of this air: waiting, ready for main to take, or gone */
+  private bigMoment: 'waiting' | 'ready' | 'gone' = 'gone';
   private grabTicksTotal = 0;
 
   // Animation-facing trick state
@@ -192,6 +204,8 @@ export class Skater {
   get crouched(): boolean { return this._crouched; }
   /** Signed radians of spin this air; left is positive */
   get spinAngle(): number { return this._spinAngle + this.revertSpin; }
+  /** 0 a small hop to 1 a big air, from the speed this air started with */
+  get airTuck(): number { return this.airborne ? this._airTuck : 0; }
   get fakie(): boolean { return this._fakie; }
   get grabHeld(): boolean { return this.grabHeldNow; }
   get manualBalance(): number | null { return this.manualId ? this.balance.value : null; }
@@ -402,8 +416,14 @@ export class Skater {
     this.revertLeft = 0;
     this.revertTimer = -1;
     this.started = [];
+    this.caught = null;
+    this.bigMoment = 'gone';
   }
 
+  /** The flip whose board the feet just caught, once */
+  consumeCatch(): string | null { const c = this.caught; this.caught = null; return c; }
+  /** True once, at the top of a spinning flip or grab off a quarter pipe */
+  consumeBigMoment(): boolean { const r = this.bigMoment === 'ready'; if (r) this.bigMoment = 'gone'; return r; }
   consumeLanding(): LandingEvent | null { const e = this.pendingLanding; this.pendingLanding = null; return e; }
   consumeWallHit(): { before: number; after: number } | null { const e = this.pendingWallHit; this.pendingWallHit = null; return e; }
   /** True once, on the frame a J release popped a flip off the ground (pop sound and swoosh) */
@@ -566,6 +586,7 @@ export class Skater {
         this.leaveGround(v.vertical);
         this._speed = v.horizontal;
         if (prevPitch > VERT_PITCH) {
+          this.leftPipe();
           // Vert air: stay over the face, so the rider comes back down onto it and not onto the deck
           this.body.position.x -= dx;
           this.body.position.z -= dz;
@@ -580,6 +601,8 @@ export class Skater {
       this.body.position.y += this.verticalVel * delta;
       this.peakFeetY = Math.max(this.peakFeetY, this.body.position.y - HALF_HEIGHT);
       this._spinAngle += ((input.spinLeft ? 1 : 0) - (input.spinRight ? 1 : 0)) * SPIN_RATE * delta;
+      if (this.bigMoment === 'waiting' && this.airTricks.length > 0 && Math.abs(this._spinAngle) > Math.PI / 2
+        && this.verticalVel < TOP_RISE && this.verticalVel > TOP_FALL) this.bigMoment = 'ready';
       if (this.queuedShift && (this.queuedShift.left -= delta) < 0) this.queuedShift = null;
       if (this.popGrace > 0) {
         this.popGrace -= delta;
@@ -607,7 +630,10 @@ export class Skater {
 
     // ── Trick timers ──
     if (this.flipId) {
+      const before = this.flipTimer;
       this.flipTimer += delta;
+      const at = this.flipDuration * FLIP_CATCH;
+      if (before < at && this.flipTimer >= at) this.caught = this.flipId;
       if (this.flipTimer >= this.flipDuration) this.flipId = null;
     }
     if (this.ollieTimer >= 0) {
@@ -657,6 +683,7 @@ export class Skater {
     this.leaveGround(this._speed * Math.sin(p) + velocity * Math.cos(p));
     // On vert the push off the wall would throw the rider out over the flat: keep them over the face
     this._speed = p > VERT_PITCH ? 0 : Math.max(0, horizontal);
+    if (p > VERT_PITCH) this.leftPipe();
     if (this._grindType !== null) this.leaveRail();
     this.popGrace = POP_GRACE;
     this.ollied = ollie;
@@ -664,7 +691,18 @@ export class Skater {
     this.ollieDuration = this.stretchedDuration();
   }
 
+  /** Vert air, with room for a big moment */
+  private leftPipe(): void {
+    this.offPipe = true;
+    this.bigMoment = 'waiting';
+  }
+
   private leaveGround(velocity: number): void {
+    this.offPipe = false;
+    this.bigMoment = 'gone';
+    this.caught = null;
+    // A short ollie rises about 0.6 m, a full one 1.4 m
+    this._airTuck = THREE.MathUtils.clamp((Math.max(0, velocity) ** 2 / (2 * GRAVITY) - 0.6) / 1.2, 0, 1);
     this.verticalVel = velocity;
     this.airborne = true;
     this.peakFeetY = this.body.position.y - HALF_HEIGHT;
@@ -697,6 +735,7 @@ export class Skater {
       halfTurns: Math.round(this._spinAngle / Math.PI),
       grabTicks: Math.floor(this.grabTicksTotal),
       ollied: this.ollied,
+      offPipe: this.offPipe,
     };
     this.verticalVel = 0;
     this.airborne = false;

@@ -21,6 +21,8 @@ export class TrickSystem {
   get comboActive(): boolean { return this.chain.length > 0; }
   /** Different tricks, so repeating one trick never raises it */
   get comboMultiplier(): number { return new Set(this.chain.map(t => t.ids[0])).size; }
+  /** What the multiplier would be with this trick landed too */
+  multiplierWith(id: string): number { return new Set([...this.chain.map(t => t.ids[0]), id]).size; }
   get manualsInCombo(): number { return this.chain.filter(t => TRICKS[t.ids[0]]?.family === 'manual').length; }
   get comboScore(): number { return this.chain.reduce((s, t) => s + t.points, 0) * this.comboMultiplier; }
   get comboChain(): string[] { return this.chain.map(t => t.name); }

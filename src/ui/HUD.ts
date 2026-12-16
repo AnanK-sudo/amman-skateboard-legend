@@ -330,7 +330,9 @@ export class HUD {
       .join('');
   }
 
-  flashTrick(name: string, points: number): void {
+  /** big: a larger name that stays longer */
+  flashTrick(name: string, points: number, big = false): void {
+    this.trickFlash.style.scale = big ? '1.5' : '1';
     const nameEl = this.trickFlash.querySelector<HTMLElement>('.trick-flash-name');
     const ptsEl  = this.trickFlash.querySelector<HTMLElement>('.trick-flash-points');
 
@@ -354,7 +356,7 @@ export class HUD {
       this.trickFlash.style.transition = 'opacity 0.4s ease';
       this.trickFlash.style.opacity = '0';
       this.trickFlashTimer = null;
-    }, 800);
+    }, big ? 1500 : 800);
   }
 
   updateSpeed(ratio: number): void {

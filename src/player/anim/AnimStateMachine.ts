@@ -7,7 +7,7 @@ import { TRICKS } from '../tricks/catalog';
 import { JOINTS, mirrorPose, type Joint, type JointPose, type Stance, type Vec3 } from './mirror';
 import { POSES, CARVE_TOE } from './poses';
 import { walkBody } from './walkCycle';
-import { animFor, sampleTrick, type BoardPose } from './tricks';
+import { animFor, sampleTrick, type BoardPose, type Kick } from './tricks';
 
 export type BaseState =
   | 'idle' | 'charge' | 'push' | 'ride' | 'carve' | 'brake' | 'pop' | 'air' | 'land'
@@ -36,6 +36,8 @@ export interface AnimInput {
   shock: number;
   /** Space held: 0 to 1 */
   crouch: number;
+  /** How high this air goes, 0 a small hop to 1 a big one: the knees come up with it */
+  airTuck?: number;
   /** Manual needle -1 (back) to 1 (front), or null */
   manualBalance: number | null;
   /** Grind needle -1 (left) to 1 (right), or null */
@@ -53,6 +55,9 @@ export interface PoseFrame {
   frontLift: number;
   backLift: number;
   /** Authored for regular; the model applies the stance sign */
+  /** Metres off each foot's place on the board: toward the nose, toward the toe side */
+  frontKick: Kick;
+  backKick: Kick;
   board: BoardPose;
   /** Turns of body and board around the vertical while grinding (boardslides) */
   grindYaw: number;
@@ -85,6 +90,9 @@ function addInto(out: Record<Joint, Vec3>, pose: JointPose, weight = 1): void {
   }
 }
 
+/** Metres the board and feet come up toward the hips at the top of a big air */
+const TUCK_LIFT = 0.16;
+
 function zeroPose(): Record<Joint, Vec3> {
   const p = {} as Record<Joint, Vec3>;
   for (const j of JOINTS) p[j] = [0, 0, 0];
@@ -101,6 +109,8 @@ export class AnimStateMachine {
   private hipDrop = POSES.idle.hipDrop;
   private frontLift = 0;
   private backLift = 0;
+  private frontKick: Kick = [0, 0];
+  private backKick: Kick = [0, 0];
   private roll = 0;
   private pitch = 0;
   private pushWeight = 0;
@@ -130,11 +140,12 @@ export class AnimStateMachine {
     addInto(target, POSES[baseKey].joints);
     let hipDrop = POSES[baseKey].hipDrop;
     let frontLift = 0, backLift = 0;
+    let frontKick: Kick = [0, 0], backKick: Kick = [0, 0];
     let standTarget = 1;
 
     if (state === 'ride' || state === 'carve' || state === 'idle') hipDrop += speedRatio * 0.08;
     if (state === 'carve') addInto(target, CARVE_TOE, toeSide);
-    if (state === 'land') hipDrop += inp.shock * 0.12;
+    if (state === 'land') hipDrop += inp.shock * 0.22;
     if (state === 'charge') hipDrop = 0.12 + 0.22 * inp.crouch;
     if (state === 'push') {
       // Arms counter-swing against the pushing leg
@@ -171,8 +182,11 @@ export class AnimStateMachine {
       addInto(target, s.joints);
       frontLift += s.frontLift;
       backLift += s.backLift;
+      frontKick = s.frontKick;
+      backKick = s.backKick;
       hipDrop += s.hipDrop;
       Object.assign(board, trickDef.board(inp.trickProgress));
+      if (!inp.grounded) board.lift += TUCK_LIFT * (inp.airTuck ?? 0) * Math.sin(Math.PI * Math.min(inp.trickProgress, 1));
     }
     let grindYaw = 0, grindSlide = 0;
     if (state === 'grind' && inp.grindType) {
@@ -190,6 +204,9 @@ export class AnimStateMachine {
     this.hipDrop   = approach(this.hipDrop, hipDrop, rate, dt);
     this.frontLift = approach(this.frontLift, frontLift, 20, dt);
     this.backLift  = approach(this.backLift, backLift, 20, dt);
+    const glide = (c: Kick, t: Kick): Kick => [approach(c[0], t[0], 20, dt), approach(c[1], t[1], 20, dt)];
+    this.frontKick = glide(this.frontKick, frontKick);
+    this.backKick  = glide(this.backKick, backKick);
     this.roll      = approach(this.roll, state === 'carve' ? toeSide * 0.18 : 0, 8, dt);
     this.pitch     = approach(this.pitch, state === 'brake' ? -0.08 : 0, 8, dt);
     // The turn toward travel builds while the foot reaches, and the pivot back to sideways takes about 0.3 s
@@ -210,6 +227,8 @@ export class AnimStateMachine {
       hipDrop: this.hipDrop + gait.hipDrop * this.walkWeight,
       frontLift: this.frontLift,
       backLift: this.backLift,
+      frontKick: this.frontKick,
+      backKick: this.backKick,
       board,
       grindYaw,
       grindSlide,

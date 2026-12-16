@@ -14,6 +14,14 @@ const HIP_WIDTH = 0.1;
 const STRIDE_RATE = Math.PI / 0.4;
 const TURN_RATE = 6;
 const ARM_DROP = 76;
+/** How far people notice the skater's tricks and falls */
+const REACT_RANGE = 15;
+
+/** watch: turns to look. cheer: arms up. flinch: hands to the head */
+export type Reaction = 'watch' | 'cheer' | 'flinch';
+const REACT_TIME: Record<Reaction, number> = { watch: 2, cheer: 2.2, flinch: 1.4 };
+const REACT_IN = 8;   // how fast the pose blends in, per second
+const REACT_OUT = 4;
 
 interface Person {
   root: THREE.Object3D;
@@ -23,7 +31,13 @@ interface Person {
   phase: number;
   state: 'walk' | 'yield';
   yaw: number;
+  /** The way an idler stands when nothing is happening */
+  homeYaw: number;
   time: number;
+  reaction: Reaction | null;
+  reactLeft: number;
+  /** 0 to 1, how far the reaction pose is blended in */
+  reactWeight: number;
 }
 
 const _v = new THREE.Vector3();
@@ -62,7 +76,8 @@ export class Pedestrians {
       const person: Person = {
         root, rig,
         route: slot.walker?.route ?? null, distance: slot.walker?.offset ?? 0,
-        phase: i * 1.7, state: 'walk', yaw: slot.idler?.rotY ?? 0, time: i,
+        phase: i * 1.7, state: 'walk', yaw: slot.idler?.rotY ?? 0, homeYaw: slot.idler?.rotY ?? 0, time: i,
+        reaction: null, reactLeft: 0, reactWeight: 0,
       };
       if (slot.idler) root.position.set(slot.idler.x, slot.idler.y ?? 0, slot.idler.z);
       root.rotation.y = person.yaw;
@@ -71,12 +86,34 @@ export class Pedestrians {
     return this.people.length;
   }
 
+  /** Everyone near enough reacts; returns how many. A glance never cuts a cheer or a flinch short */
+  react(kind: Reaction, at: THREE.Vector3): number {
+    let n = 0;
+    for (const p of this.people) {
+      if (Math.hypot(p.root.position.x - at.x, p.root.position.z - at.z) > REACT_RANGE) continue;
+      n++;
+      if (kind === 'watch' && p.reactLeft > 0 && p.reaction !== 'watch') continue;
+      p.reaction = kind;
+      // Not all on the same beat
+      p.reactLeft = REACT_TIME[kind] + (p.phase % 0.4);
+    }
+    return n;
+  }
+
   update(dt: number, skater: THREE.Vector3): void {
     for (const p of this.people) {
       p.time += dt;
       const dist = Math.hypot(p.root.position.x - skater.x, p.root.position.z - skater.z);
       let speed = 0;
-      if (p.route) {
+      const toSkater = Math.atan2(skater.x - p.root.position.x, skater.z - p.root.position.z);
+      p.reactLeft = Math.max(0, p.reactLeft - dt);
+      const reacting = p.reactLeft > 0;
+      p.reactWeight += ((reacting ? 1 : 0) - p.reactWeight) * Math.min(1, (reacting ? REACT_IN : REACT_OUT) * dt);
+      if (reacting) {
+        p.yaw = lerpAngle(p.yaw, toSkater, dt * TURN_RATE);
+      } else if (!p.route) {
+        p.yaw = lerpAngle(p.yaw, p.homeYaw, dt * TURN_RATE);
+      } else {
         p.state = avoidState(p.state, dist);
         if (p.state === 'walk') {
           speed = p.route.speed;
@@ -85,7 +122,7 @@ export class Pedestrians {
           p.root.position.set(pos[0], pos[1], pos[2]);
           p.yaw = lerpAngle(p.yaw, heading, dt * TURN_RATE);
         } else {
-          p.yaw = lerpAngle(p.yaw, Math.atan2(skater.x - p.root.position.x, skater.z - p.root.position.z), dt * TURN_RATE);
+          p.yaw = lerpAngle(p.yaw, toSkater, dt * TURN_RATE);
         }
       }
       p.root.rotation.y = p.yaw;
@@ -99,6 +136,25 @@ export class Pedestrians {
     this.people = [];
   }
 
+  private blendReaction(p: Person, joints: JointPose): void {
+    const bounce = Math.abs(Math.sin(p.time * 9 + p.phase));
+    const poses: Record<Reaction, JointPose> = {
+      watch: { head: [-4, 0, 0] },
+      cheer: {
+        spine: [-6, 0, 0], head: [-10, 0, 0],
+        frontArm: [0, -14, 46 + bounce * 22], frontForeArm: [0, -8, 22], backArm: [0, 14, -46 - bounce * 22], backForeArm: [0, 8, -22],
+      },
+      flinch: {
+        spine: [-12, 0, 0], head: [12, 0, 0],
+        frontArm: [0, -52, 2], frontForeArm: [0, -118, 0], backArm: [0, 52, -2], backForeArm: [0, 118, 0],
+      },
+    };
+    for (const [joint, to] of Object.entries(poses[p.reaction!]) as [keyof JointPose, [number, number, number]][]) {
+      const from = joints[joint] ?? [0, 0, 0];
+      joints[joint] = [0, 1, 2].map((i) => from[i] + (to[i] - from[i]) * p.reactWeight) as [number, number, number];
+    }
+  }
+
   private pose(p: Person, speed: number): void {
     const swing = Math.sin(p.phase) * Math.min(speed / 1.6, 1.4) * 22;
     const base = speed > 0 ? POSES.walk.joints : { spine: [2, 0, 0], head: [Math.sin(p.time * 0.5) * 4, Math.sin(p.time * 0.3) * 12, 0] };
@@ -108,6 +164,7 @@ export class Pedestrians {
       backArm: [0, swing, ARM_DROP], backForeArm: [0, 12, 0],
       spine: [base.spine?.[0] ?? 0, swing * 0.15, 0],
     } as JointPose;
+    if (p.reaction && p.reactWeight > 0.01) this.blendReaction(p, joints);
     p.rig.applyPose(joints);
     p.rig.setHipDrop(speed > 0 ? POSES.walk.hipDrop : 0.01 + Math.sin(p.time * 1.4) * 0.01);
     p.root.updateMatrixWorld(true);

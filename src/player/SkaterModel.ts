@@ -31,6 +31,7 @@ export interface SkaterAnimState {
   grinding: boolean;
   grindType: string | null;
   crouch: number;
+  airTuck?: number;
   manualBalance: number | null;
   grindBalance?: number | null;
   /** Signed radians of spin this air */
@@ -208,7 +209,7 @@ export class SkaterModel {
       grinding: state.grinding, grindType: state.grindType,
       bail, mountProgress: state.mountProgress,
       walkSpeed: state.walkSpeed, stridePhase: state.stridePhase,
-      trick: state.trick, trickProgress: state.trickProgress, shock: state.shock, crouch: state.crouch,
+      trick: state.trick, trickProgress: state.trickProgress, shock: state.shock, crouch: state.crouch, airTuck: state.airTuck,
       manualBalance: state.manualBalance, grindBalance: state.grindBalance, stance: this.stance,
     });
     this.frame = f;
@@ -302,7 +303,10 @@ export class SkaterModel {
   private rideFoot(limb: 'front' | 'back', f: PoseFrame, state: SkaterAnimState): void {
     const marker = limb === 'front' ? this.frontMarker : this.backMarker;
     const lift = limb === 'front' ? f.frontLift : f.backLift;
-    const target = marker.getWorldPosition(new THREE.Vector3()).addScaledVector(UP, lift);
+    const kick = limb === 'front' ? f.frontKick : f.backKick;
+    // The nose is the pivot's +Z and the toes are on the chest side
+    const target = marker.getWorldPosition(new THREE.Vector3()).addScaledVector(UP, lift)
+      .add(_v1.set(-stanceSign(this.stance) * kick[1], 0, kick[0]).applyQuaternion(this.pivot.getWorldQuaternion(_q2)));
     const footRot = this.rig!.restFootWorld(limb, new THREE.Quaternion());
 
     const push = state.pushState;

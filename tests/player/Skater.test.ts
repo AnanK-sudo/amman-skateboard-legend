@@ -481,6 +481,64 @@ describe('Reverts', () => {
   });
 });
 
+describe('Catches and big moments', () => {
+  /** Rides up the pipe; does() runs each frame in the air. Returns how many big moments and the landing */
+  const pipeAir = (does: (s: Skater) => Partial<SkaterInput>) => {
+    const { world, footZ } = qpWorld();
+    const s = new Skater(world, { x: TRACK_X, y: 0.9, z: footZ + 30 });
+    let moments = 0, vy = 99, flew = false;
+    for (let i = 0; i < 1500; i++) {
+      const high = s.isAirborne && feetY(s) > 1.5;
+      flew ||= high;
+      step(world, s, high ? does(s) : { forward: true });
+      if (s.consumeBigMoment()) { moments++; vy = s.verticalSpeed; }
+      const landing = s.consumeLanding();
+      if (flew && landing) return { moments, vy, landing };
+    }
+    throw new Error('never landed');
+  };
+
+  it('gives one big moment, at the top, for a spinning grab off a pipe', () => {
+    const { moments, vy, landing } = pipeAir((s) => { if (!s.grabHeld) s.startGrab('indy'); return { spinLeft: true }; });
+    expect(moments).toBe(1);
+    expect(Math.abs(vy)).toBeLessThan(4.5);
+    expect(landing.offPipe).toBe(true);
+  });
+
+  it('gives none for a grab without a spin, or a spin without a trick', () => {
+    expect(pipeAir((s) => { if (!s.grabHeld) s.startGrab('indy'); return {}; }).moments).toBe(0);
+    expect(pipeAir(() => ({ spinLeft: true })).moments).toBe(0);
+  });
+
+  it('gives none on the flat, and catches a flip once', () => {
+    const world = makeWorld();
+    const s = new Skater(world, { x: 0, y: 0.9, z: 0 });
+    ride(world, s, 90);
+    s.startFlip('kickflip', 7.5);
+    expect(s.airTuck).toBeGreaterThan(0.5);
+    const caught: string[] = [];
+    while (s.isAirborne) {
+      s.update(1 / 60, { ...baseInput, spinLeft: true });
+      expect(s.consumeBigMoment()).toBe(false);
+      const c = s.consumeCatch();
+      if (c) caught.push(c);
+    }
+    expect(caught).toEqual(['kickflip']);
+    expect(s.consumeLanding()!.offPipe).toBe(false);
+    expect(s.airTuck).toBe(0);
+  });
+
+  it('still pops an ollie tapped during a freeze', () => {
+    const world = makeWorld();
+    const s = new Skater(world, { x: 0, y: 0.9, z: 0 });
+    ride(world, s, 60);
+    const frozen = (1 / 60) * 0.02;
+    s.update(frozen, { ...baseInput, ollieHeld: true });
+    s.update(frozen, baseInput);
+    expect(s.isAirborne).toBe(true);
+  });
+});
+
 describe('Skater on slopes', () => {
   it('keeps the board on a 35 degree face: both trucks within 3 cm of the surface', () => {
     const { world } = qpWorld();

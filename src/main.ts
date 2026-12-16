@@ -29,7 +29,8 @@ import { AudioManager } from '@/core/AudioManager';
 import { SparkSystem } from '@/effects/SparkSystem';
 import { CameraShake } from '@/effects/CameraShake';
 // SpeedLines uses CSS overlay instead of shader
-import { SlowMo } from '@/effects/SlowMo';
+import { TimeWarp } from '@/effects/TimeWarp';
+import { HARD_COMBO, landingLevel, type ImpactLevel } from '@/effects/Impact';
 import { ComboTimer } from '@/ui/ComboTimer';
 import { ComboWindow } from '@/player/ComboWindow';
 import { Customization } from '@/player/Customization';
@@ -43,7 +44,7 @@ import { library } from '@/world/assets/AssetLibrary';
 import { TrickListOverlay } from '@/ui/TrickListOverlay';
 import { Minimap } from '@/ui/Minimap';
 import { ZoneTransition } from '@/effects/ZoneTransition';
-import { Pedestrians } from '@/world/people/Pedestrians';
+import { Pedestrians, type Reaction } from '@/world/people/Pedestrians';
 import { Collectibles } from '@/progression/Collectibles';
 
 // --- Renderer ---
@@ -95,7 +96,7 @@ let grindSound: ReturnType<typeof audio.playGrindLoop> = null;
 // --- Effects ---
 const sparks = new SparkSystem(scene);
 const cameraShake = new CameraShake();
-const slowMo = new SlowMo();
+const timeWarp = new TimeWarp();
 const comboTimer = new ComboTimer();
 const comboWindow = new ComboWindow();
 
@@ -256,6 +257,8 @@ hud.updateScore(totalScore);
 let ollieTime = 0;
 let didOllie = false;
 let spinRegistered = false;
+/** The last flip was caught with a freeze */
+let hardCatch = false;
 let grindDistanceAccum = 0; // meters ground during current grind, for challenge tracking
 
 // --- Engine (declared early so menus can reference it) ---
@@ -352,17 +355,39 @@ function bail(reason: BailReason, impactSpeed?: number): void {
   hud.flashTrick('BAIL', 0);
   audio.playBail();
   cameraShake.trigger(0.4);
+  timeWarp.cancel();
+  followCam.hero = false;
+  hardCatch = false;
+  if (crowd('flinch') > 0) audio.playGasp();
   stats.onBail();
 }
 
+/** People near the rider react; returns how many */
+function crowd(kind: Reaction): number {
+  return population.reduce((n, p) => n + p.people.react(kind, _local.copy(skater.position).sub(p.region.offset)), 0);
+}
+
+/** The weight of a clean landing: every level adds to the one below */
+function landWith(level: ImpactLevel): void {
+  audio.playLand(level === 'small' ? 0.35 + 0.4 * skater.shock : level === 'medium' ? 1 : 1.3);
+  cameraShake.trigger(level === 'small' ? 0.04 + 0.1 * skater.shock : 0.22);
+  for (let i = level === 'small' ? 1 : 4; i > 0; i--) emitDust(skater.position.x, skater.position.y - 0.85, skater.position.z);
+  if (level === 'small') return;
+  followCam.kick();
+  // Not twice in one air: a hard catch already had its freeze
+  if (!hardCatch) timeWarp.freeze();
+  if (level === 'big') { crowd('cheer'); audio.playCheer(); }
+  else crowd('watch');
+}
+
 /** Challenges, stats and the trick flash for every newly landed trick */
-function reportLanded(): void {
+function reportLanded(big = false): void {
   for (const t of trickSystem.consumeLanded()) {
     for (const id of t.ids) {
       challengeManager.onTrickLanded(id);
       stats.onTrickLanded(id);
     }
-    hud.flashTrick(t.name, t.points);
+    hud.flashTrick(t.name, t.points, big);
   }
 }
 
@@ -405,9 +430,9 @@ function cashOut(): void {
 
 engine = new Engine({
   update: (rawDelta) => {
-    // Apply slow-mo time scale
-    slowMo.update(rawDelta);
-    const delta = rawDelta * slowMo.timeScale;
+    // Freezes and slow motion
+    timeWarp.update(rawDelta);
+    const delta = rawDelta * timeWarp.timeScale;
     // --- Pause toggle ---
     if (input.justPressed('Escape')) {
       if (pauseMenu.isVisible) {
@@ -442,6 +467,8 @@ engine = new Engine({
         const spawn = openWorld.spawnOf(next);
         riderMode.resetToSpawn({ x: spawn.x, y: spawn.y - 0.9, z: spawn.z }, Math.PI);
         endGrind();
+        timeWarp.cancel();
+        followCam.hero = false;
       }).then(() => engine.resume());
     }
 
@@ -461,6 +488,19 @@ engine = new Engine({
       skater.update(delta, getSkaterInput(presses.flipHeld));
       if (skater.consumeFlipPop()) { audio.playOlliePop(); audio.playFlipSwoosh(); }
       if (wasGrounded && skater.isAirborne && input.justReleased('Space')) audio.playOlliePop();
+
+      // --- Catches and big moments ---
+      const caught = skater.consumeCatch();
+      if (caught) {
+        audio.playCatch();
+        hardCatch = trickSystem.multiplierWith(caught) >= HARD_COMBO;
+        if (hardCatch) timeWarp.freeze();
+      }
+      if (skater.consumeBigMoment() && timeWarp.slow()) {
+        followCam.hero = true;
+        crowd('watch');
+      }
+      if (skater.isGrounded) followCam.hero = false;
 
       // --- Grinds: the direction held when locking on picks the grind ---
       const wasGrinding = grindDetector.isGrinding;
@@ -491,15 +531,16 @@ engine = new Engine({
       else {
         const landing = skater.consumeLanding();
         if (landing) {
-          audio.playLand(0.5);
-          cameraShake.trigger(0.15);
-          emitDust(skater.position.x, skater.position.y - 0.85, skater.position.z);
           const verdict = judgeLanding(landing.snapshot);
           if (!verdict.clean) bail(verdict.reason);
           else {
             const fakieBefore = skater.fakie;
             trickSystem.landAir(landing, fakieBefore);
             skater.landClean(landing.halfTurns);
+            const level = landingLevel(landing, trickSystem.comboMultiplier);
+            landWith(level);
+            if (level === 'big') reportLanded(true);
+            hardCatch = false;
             if (skater.fakie !== fakieBefore) hud.flashTag(skater.fakie ? 'FAKIE' : 'REGULAR');
           }
         }
@@ -531,7 +572,7 @@ engine = new Engine({
       trick: skater.trick, trickProgress: skater.trickProgress, pushState: skater.pushState,
       turn: skater.turnInput, braking: skater.braking,
       grinding: riding && grindDetector.isGrinding, grindType: skater.grindType,
-      crouch: skater.crouch, manualBalance: skater.manualBalance, grindBalance: skater.grindBalance, spinAngle: skater.spinAngle, fakie: skater.fakie,
+      crouch: skater.crouch, airTuck: skater.airTuck, manualBalance: skater.manualBalance, grindBalance: skater.grindBalance, spinAngle: skater.spinAngle, fakie: skater.fakie,
       slopePitch: pose.pitch, slopeRoll: pose.roll,
       bail: riderMode.bailView, mountProgress: riderMode.mountProgress,
       walkSpeed: walker.speed, stridePhase: walker.stridePhase,

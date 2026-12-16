@@ -27,6 +27,26 @@ describe('stepAlongRoute', () => {
   });
 });
 
+/** A bare skeleton with the bones a Rig needs */
+function fakeCharacter(): THREE.Object3D {
+  const root = new THREE.Group();
+  const bone = (name: string, parent: THREE.Object3D, x: number, y: number) => {
+    const b = new THREE.Object3D();
+    b.name = `mixamorig${name}`;
+    b.position.set(x, y, 0);
+    parent.add(b);
+    return b;
+  };
+  const hips = bone('Hips', root, 0, 0.95);
+  const chest = bone('Spine2', bone('Spine1', bone('Spine', hips, 0, 0.1), 0, 0.15), 0, 0.15);
+  bone('Head', bone('Neck', chest, 0, 0.15), 0, 0.1);
+  for (const [side, s] of [['Left', 1], ['Right', -1]] as const) {
+    bone(`${side}Hand`, bone(`${side}ForeArm`, bone(`${side}Arm`, chest, 0.18 * s, 0.1), 0.28 * s, 0), 0.26 * s, 0);
+    bone(`${side}Foot`, bone(`${side}Leg`, bone(`${side}UpLeg`, hips, 0.1 * s, -0.03), 0, -0.42), 0, -0.42);
+  }
+  return root;
+}
+
 describe('avoidState', () => {
   it('yields under 1.6 m and walks again past 2.5 m', () => {
     expect(avoidState('walk', 1.5)).toBe('yield');
@@ -63,6 +83,57 @@ describe('Pedestrians', () => {
     expect(() => peds.update(0.016, new THREE.Vector3())).not.toThrow();
     peds.clear();
     expect(scene.children).toHaveLength(0);
+  });
+
+  describe('reacting', () => {
+    const street = () => {
+      const peds = new Pedestrians({ instance: () => fakeCharacter(), peopleIds: () => ['people/A', 'people/B'] });
+      peds.spawn(new THREE.Scene(), {
+        walkers: [{ character: 'A', route: square, offset: 0 }],
+        idlers: [{ character: 'B', x: 0, z: 5, rotY: -1 }],
+      });
+      type P = { root: THREE.Object3D; yaw: number; distance: number; reaction: string | null };
+      const [walker, idler] = (peds as unknown as { people: P[] }).people;
+      const run = (s: number, at = far) => { for (let i = 0; i < s * 60; i++) peds.update(1 / 60, at); };
+      return { peds, walker, idler, run };
+    };
+    const far = new THREE.Vector3(5, 0, 9);
+
+    it('only reaches people within 15 m', () => {
+      const { peds } = street();
+      expect(peds.react('cheer', far)).toBe(2);
+      expect(peds.react('cheer', new THREE.Vector3(60, 0, 0))).toBe(0);
+    });
+
+    it('stops a walker to face the skater, then carries on from the same spot', () => {
+      const { peds, walker, run } = street();
+      const before = walker.distance;
+      peds.react('cheer', far);
+      run(1.5);
+      expect(walker.distance).toBe(before);
+      const want = Math.atan2(far.x - walker.root.position.x, far.z - walker.root.position.z);
+      expect(Math.cos(walker.yaw - want)).toBeGreaterThan(0.99);
+      run(3);
+      expect(walker.distance).toBeGreaterThan(before + 1);
+    });
+
+    it('turns an idler back to where they stood', () => {
+      const { peds, idler, run } = street();
+      peds.react('watch', far);
+      run(1);
+      expect(Math.cos(idler.yaw + 1)).toBeLessThan(0.95);
+      run(4);
+      expect(Math.cos(idler.yaw + 1)).toBeGreaterThan(0.999);
+    });
+
+    it('lets a flinch replace a cheer, but not a glance', () => {
+      const { peds, walker } = street();
+      peds.react('cheer', far);
+      peds.react('watch', far);
+      expect(walker.reaction).toBe('cheer');
+      peds.react('flinch', far);
+      expect(walker.reaction).toBe('flinch');
+    });
   });
 
   it('never dresses a pedestrian as a rider skin, even as a spare', () => {
