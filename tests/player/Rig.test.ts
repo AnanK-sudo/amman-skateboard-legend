@@ -114,3 +114,61 @@ describe('Rig', () => {
     }
   });
 });
+
+describe('Rig arm IK', () => {
+  const cases = [['T-pose', 0], ['A-pose', 40]] as const;
+  const SIDE = { regular: { front: 'Left', back: 'Right' }, goofy: { front: 'Right', back: 'Left' } } as const;
+  /** Reaches for a spot ahead of and below the shoulder, elbow back */
+  function reach(rig: Rig, limb: 'front' | 'back', weight?: number) {
+    const shoulder = rig.shoulderWorld(limb, new THREE.Vector3());
+    const pole = new THREE.Vector3(0, 0, -1);
+    const target = shoulder.clone().add(new THREE.Vector3(Math.sign(shoulder.x) * 0.1, -0.3, 0.2));
+    const { upper, lower } = rig.armLengths();
+    const { knee: elbow, ankle: hand } = solveTwoBone(shoulder, target, pole, upper, lower);
+    rig.aimArm(limb, elbow, hand, pole, weight);
+    return { shoulder, target, elbow };
+  }
+
+  it.each(cases)('puts the hand on the target with the elbow back, %s', (_, droopDeg) => {
+    for (const stance of ['regular', 'goofy'] as const) for (const limb of ['front', 'back'] as const) {
+      const { root, rig } = load(droopDeg);
+      rig.setStance(stance);
+      rig.applyPose({});
+      const { shoulder, target, elbow } = reach(rig, limb);
+      const side = SIDE[stance][limb];
+      const hand = worldOf(root, `mixamorig${side}Hand`), elbowNow = worldOf(root, `mixamorig${side}ForeArm`);
+      expect(hand.distanceTo(target)).toBeLessThan(0.01);
+      expect(rig.handWorld(limb, new THREE.Vector3()).distanceTo(hand)).toBeLessThan(1e-6);
+      expect(elbowNow.distanceTo(elbow)).toBeLessThan(0.01);
+      expect(elbowNow.z).toBeLessThan((shoulder.z + target.z) / 2 - 0.05);
+      const { upper, lower } = rig.armLengths();
+      expect(Math.abs(elbowNow.distanceTo(shoulder) - upper)).toBeLessThan(1e-3);
+      expect(Math.abs(hand.distanceTo(elbowNow) - lower)).toBeLessThan(1e-3);
+    }
+  });
+
+  it.each(cases)('leaves the posed arm alone at weight 0, and nothing sticks, %s', (_, droopDeg) => {
+    const { root, rig } = load(droopDeg);
+    const pose: JointPose = { frontArm: [0, -14, -60], frontForeArm: [0, -20, 0] };
+    const arm = root.getObjectByName('mixamorigLeftArm')!, fore = root.getObjectByName('mixamorigLeftForeArm')!;
+    rig.applyPose(pose);
+    const a = arm.quaternion.clone(), b = fore.quaternion.clone();
+    reach(rig, 'front', 0);
+    expect(arm.quaternion.angleTo(a)).toBeLessThan(1e-4);
+    reach(rig, 'front');
+    expect(arm.quaternion.angleTo(a)).toBeGreaterThan(0.1);
+    rig.applyPose(pose);
+    expect(arm.quaternion.angleTo(a)).toBeLessThan(1e-4);
+    expect(fore.quaternion.angleTo(b)).toBeLessThan(1e-4);
+  });
+
+  it('lists the bones that must stay above ground', () => {
+    const { root, rig } = load();
+    const points = rig.bodyPoints();
+    expect(points.map((p) => p.name).sort()).toEqual([
+      'Head', 'Hips', 'LeftArm', 'LeftFoot', 'LeftForeArm', 'LeftHand', 'LeftLeg',
+      'RightArm', 'RightFoot', 'RightForeArm', 'RightHand', 'RightLeg',
+    ]);
+    for (const p of points) expect(p.at.distanceTo(worldOf(root, `mixamorig${p.name}`))).toBeLessThan(1e-6);
+  });
+});

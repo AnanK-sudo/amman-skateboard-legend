@@ -4,7 +4,7 @@ import { boneName, mirrorPose, type JointPose } from '@/player/anim/mirror';
 
 const base: AnimInput = {
   mode: 'riding', speed: 0, maxSpeed: 15, grounded: true, pushPhase: 'none', turn: 0, braking: false,
-  grinding: false, grindType: null, bailReason: null, bailProgress: 0, mountProgress: 0, walkSpeed: 0, stridePhase: 0,
+  grinding: false, grindType: null, bail: null, mountProgress: 0, walkSpeed: 0, stridePhase: 0,
   trick: 'none', trickProgress: 0, shock: 0, crouch: 0, manualBalance: null, stance: 'regular',
 };
 
@@ -25,8 +25,8 @@ describe('AnimStateMachine states', () => {
     ['grind', { speed: 8, grinding: true }],
     ['manual', { speed: 8, trick: 'manual', trickProgress: 0.5, manualBalance: 0 }],
     ['charge', { crouch: 1 }],
-    ['bail', { mode: 'bailing', bailReason: 'unfinished', bailProgress: 0.3 }],
-    ['getup', { mode: 'bailing', bailReason: 'unfinished', bailProgress: 0.8 }],
+    ['bail', { mode: 'bailing', bail: { fall: 'stumble', side: 1, fallT: 0.5, getupT: null } }],
+    ['getup', { mode: 'bailing', bail: { fall: 'stumble', side: 1, fallT: 1, getupT: 0.4 } }],
     ['walk', { mode: 'walking', walkSpeed: 1.6 }],
     ['mount', { mode: 'mounting', mountProgress: 0.3 }],
   ];
@@ -138,12 +138,13 @@ describe('Walking, bails and mounting', () => {
     expect(Math.sign(a.joints.frontArm![1])).toBe(-Math.sign(b.joints.frontArm![1]));
   });
 
-  it('falls forward for an unfinished trick and sideways for a crooked landing', () => {
-    const slam = settle({ mode: 'bailing', bailReason: 'unfinished', bailProgress: 0.4 }, 5);
-    const tumble = settle({ mode: 'bailing', bailReason: 'crooked', bailProgress: 0.4 }, 5);
-    expect(slam.pivotPitch).toBeGreaterThan(1.2);
-    expect(Math.abs(slam.pivotRoll)).toBe(0);
-    expect(tumble.pivotRoll).toBeGreaterThan(1);
+  it('bends the spine to the fall side in both stances, and straightens for the walk', () => {
+    const roll = (stance: 'regular' | 'goofy', side: 1 | -1, getupT: number | null = null) =>
+      settle({ mode: 'bailing', stance, bail: { fall: 'hipDrop', side, fallT: 1, getupT } }).joints.spine![2];
+    expect(roll('regular', 1)).toBeGreaterThan(10);
+    expect(roll('goofy', 1)).toBeCloseTo(roll('regular', 1));
+    expect(roll('regular', -1)).toBeCloseTo(-roll('regular', 1));
+    expect(Math.abs(roll('regular', 1, 1))).toBeLessThan(1);
   });
 
   it('turns from facing forward to the riding stance through the hop on', () => {

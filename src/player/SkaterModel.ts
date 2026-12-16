@@ -3,7 +3,8 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import type { TrickAnim } from './Skater';
 import type { PushPhase } from './anim/PushCycle';
 import type { Mode } from './RiderMode';
-import type { BailReason } from './LandingJudge';
+import type { BailView } from './bail/BailBody';
+import { FallPoser, type FallFrame } from './bail/FallPoser';
 import { AnimStateMachine, type PoseFrame } from './anim/AnimStateMachine';
 import { Rig } from './anim/Rig';
 import { solveTwoBone } from './anim/FootIK';
@@ -37,13 +38,13 @@ export interface SkaterAnimState {
   slopePitch: number;
   /** Surface tilt across the heading, radians, positive with the right side lower */
   slopeRoll: number;
-  bailReason: BailReason | null;
-  bailProgress: number;
+  /** The fall to draw while bailing */
+  bail: BailView | null;
   mountProgress: number;
   walkSpeed: number;
   stridePhase: number;
   /** The free board while not riding */
-  board: { position: THREE.Vector3; yaw: number; wheelsUp: boolean; speed: number };
+  board: { position: THREE.Vector3; yaw: number; pitch: number; roll: number; wheelsUp: boolean; speed: number };
 }
 
 const ANKLE_H     = 0.085;   // ankle bone above the sole
@@ -57,6 +58,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion();
+const _e1 = new THREE.Euler();
 const _q2 = new THREE.Quaternion();
 
 /** The original skater: FBX in centimetres, scaled to meters and stood on its soles */
@@ -75,7 +77,7 @@ export class SkaterModel {
   private pivot: THREE.Group;
   /** Turns the body sideways for the stance */
   private stanceRoot: THREE.Group;
-  /** Bail falls, pivoting at the feet */
+  /** Bail falls, turned about the hips by the FallPoser */
   private bodyTilt: THREE.Group;
   /** The board lives in the scene so it can leave the rider */
   private boardRoot: THREE.Group;
@@ -97,6 +99,8 @@ export class SkaterModel {
   private baseStance: Stance = 'regular';
   private stance: Stance = 'regular';
   private frame: PoseFrame | null = null;
+  private readonly fallPoser = new FallPoser();
+  private falling = false;
   private _loaded = false;
 
   get loaded() { return this._loaded; }
@@ -123,6 +127,7 @@ export class SkaterModel {
 
     // Board frame: long axis is boardFlip local X with the nose at -X; boardRoot travels +Z
     this.boardRoot = new THREE.Group();
+    this.boardRoot.name = 'boardRoot';
     scene.add(this.boardRoot);
     this.boardGroup = new THREE.Group();
     this.boardGroup.rotation.y = Math.PI / 2;
@@ -185,6 +190,11 @@ export class SkaterModel {
   }
 
   update(delta: number, state: SkaterAnimState) {
+    const bail = state.mode === 'bailing' ? state.bail : null;
+    // Before the stance, which a landing can flip on the same frame
+    if (bail && !this.falling && this.rig) this.fallPoser.begin(this.fallFrame(this.rig, state));
+    this.falling = bail !== null;
+
     // Riding fakie looks exactly like the opposite stance
     const effective: Stance = state.fakie === (this.baseStance === 'regular') ? 'goofy' : 'regular';
     if (effective !== this.stance) this.applyStance(effective);
@@ -195,7 +205,7 @@ export class SkaterModel {
       mode: state.mode, speed: state.speed, maxSpeed: state.maxSpeed, grounded: state.isGrounded,
       pushPhase: state.pushState.phase, turn: state.turn, braking: state.braking,
       grinding: state.grinding, grindType: state.grindType,
-      bailReason: state.bailReason, bailProgress: state.bailProgress, mountProgress: state.mountProgress,
+      bail, mountProgress: state.mountProgress,
       walkSpeed: state.walkSpeed, stridePhase: state.stridePhase,
       trick: state.trick, trickProgress: state.trickProgress, shock: state.shock, crouch: state.crouch,
       manualBalance: state.manualBalance, stance: this.stance,
@@ -206,9 +216,12 @@ export class SkaterModel {
     // Local +Z is forward, so a nose-up pitch is a negative turn about X; local -X is the right side
     this.group.rotation.set(-state.slopePitch, state.yaw, state.slopeRoll);
     this.pivot.rotation.y = riding ? state.spinAngle + f.grindYaw * Math.PI * 2 * sign : 0;
-    this.stanceRoot.rotation.y = f.stand * (STANCE_YAW[this.stance] + f.bodyYaw * sign);
-    this.stanceRoot.position.y = BOARD.DECK_TOP * f.stand;
-    this.bodyTilt.rotation.set(f.pivotPitch, 0, f.pivotRoll * sign);
+    // In a fall the poser turns the body from however it was riding
+    const stand = bail ? 0 : f.stand;
+    this.stanceRoot.rotation.y = stand * (STANCE_YAW[this.stance] + f.bodyYaw * sign);
+    this.stanceRoot.position.y = BOARD.DECK_TOP * stand;
+    this.bodyTilt.position.set(0, 0, 0);
+    this.bodyTilt.quaternion.identity();
 
     this.placeBoard(f, state, sign, delta);
 
@@ -218,8 +231,8 @@ export class SkaterModel {
     this.group.updateMatrixWorld(true);
     this.boardRoot.updateMatrixWorld(true);
 
-    if (f.state === 'bail') { this.rig.resetLegs(); return; }
-    if (f.state === 'walk' || f.state === 'getup') {
+    if (bail) { this.fallPoser.apply(bail, this.fallFrame(this.rig, state)); return; }
+    if (f.state === 'walk') {
       this.walkFoot('front', state);
       this.walkFoot('back', state);
       return;
@@ -233,6 +246,14 @@ export class SkaterModel {
     this.rideFoot('back', f, state);
   }
 
+  private fallFrame(rig: Rig, state: SkaterAnimState): FallFrame {
+    const still = { ...state, walkSpeed: 0 };
+    return {
+      group: this.group, tilt: this.bodyTilt, rig, stance: this.stance,
+      standFeet: { front: this.walkFootLocal('front', still), back: this.walkFootLocal('back', still) },
+    };
+  }
+
   private placeBoard(f: PoseFrame, state: SkaterAnimState, sign: number, delta: number): void {
     if (state.mode === 'riding') {
       this.pivot.updateWorldMatrix(true, false);
@@ -242,9 +263,10 @@ export class SkaterModel {
       const b = state.board;
       // A wheels-up board flips back over during the first part of the hop on
       const upside = b.wheelsUp ? (state.mode === 'mounting' ? 1 - Math.min(state.mountProgress / 0.4, 1) : 1) : 0;
-      this.boardRoot.position.copy(b.position);
-      this.boardRoot.position.y += upside * (BOARD.DECK_TOP + 0.03);
-      this.boardRoot.quaternion.setFromAxisAngle(UP, b.yaw).multiply(_q1.setFromAxisAngle(new THREE.Vector3(0, 0, 1), upside * Math.PI));
+      // Lies along the surface: heading, then slope, as for the rider
+      this.boardRoot.quaternion.setFromEuler(_e1.set(-b.pitch, b.yaw, b.roll, 'YXZ'));
+      this.boardRoot.position.copy(b.position).addScaledVector(_v1.copy(UP).applyQuaternion(this.boardRoot.quaternion), upside * (BOARD.DECK_TOP + 0.03));
+      this.boardRoot.quaternion.multiply(_q1.setFromAxisAngle(new THREE.Vector3(0, 0, 1), upside * Math.PI));
       this.board.roll(b.speed * delta);
     }
 

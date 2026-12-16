@@ -41,7 +41,7 @@ describe('RiderMode', () => {
   it('gets up and walks after the fall, then hops back on with E near the board', () => {
     const { w, mode, skater } = setup();
     mode.bail('crooked');
-    step(mode, w, 1.7);
+    step(mode, w, 2.3);
     expect(mode.mode).toBe('walking');
     step(mode, w, 10); // let the board settle
     expect(mode.canMount).toBe(false);
@@ -65,7 +65,7 @@ describe('RiderMode', () => {
     step(mode, w, 0.1, { mount: true });
     expect(mode.mode).toBe('riding');
     mode.bail('wall');
-    step(mode, w, 1.7);
+    step(mode, w, 2.3);
     step(mode, w, 0.1, { mount: true });
     expect(mode.mode).toBe('walking');
   });
@@ -73,7 +73,7 @@ describe('RiderMode', () => {
   it('respawns the board beside the walker when it is lost', () => {
     const { w, mode } = setup();
     mode.bail('drop');
-    step(mode, w, 1.7);
+    step(mode, w, 2.3);
     mode.board.launch(new THREE.Vector3(0, -20, 0), new THREE.Vector3(), 0, 0, false);
     step(mode, w, 3.2);
     expect(mode.board.position.distanceTo(mode.walker.position)).toBeLessThan(1.3);
@@ -87,5 +87,109 @@ describe('RiderMode', () => {
     mode.resetToSpawn({ x: 3, y: 0, z: 4 }, Math.PI);
     expect(mode.mode).toBe('riding');
     expect(skater.position.x).toBe(3);
+  });
+
+  it('throws the body back off a wall with the speed before the hit', () => {
+    const { w, skater, mode } = setup();
+    (skater as unknown as { _speed: number })._speed = 1;
+    const at = skater.position.clone(), yaw = skater.yaw;
+    mode.bail('wall', 12);
+    step(mode, w, 2.3);
+    const along = (mode.riderFeet.x - at.x) * Math.sin(yaw) + (mode.riderFeet.z - at.z) * Math.cos(yaw);
+    expect(along).toBeLessThan(-0.5);
+    expect(along).toBeGreaterThan(-1.5);
+  });
+
+  it('walks off from exactly where the get-up ended', () => {
+    const { w, mode } = setup();
+    mode.bail('manual');
+    let feet = new THREE.Vector3(), yaw = 0;
+    for (let i = 0; i < 300 && mode.mode === 'bailing'; i++) {
+      feet = mode.pose().feet.clone(); yaw = mode.pose().yaw;
+      step(mode, w, 1 / 60);
+    }
+    expect(mode.mode).toBe('walking');
+    expect(mode.walker.position.distanceTo(feet)).toBeLessThan(1e-3);
+    expect(mode.walker.yaw).toBeCloseTo(yaw);
+  });
+
+  it('passes the surface tilt on while riding and bailing, level on foot', () => {
+    const { w, skater, mode } = setup();
+    Object.assign(skater, { _slopePitch: 0.4, _slopeRoll: 0.1 });
+    expect(mode.pose()).toMatchObject({ pitch: 0.4, roll: 0.1 });
+    mode.bail('unfinished');
+    expect(mode.pose()).toMatchObject({ pitch: 0.4, roll: 0.1 });
+    step(mode, w, 2.3);
+    expect(mode.pose()).toMatchObject({ pitch: 0, roll: 0 });
+  });
+
+  it('tells the model which fall, only while bailing', () => {
+    const { w, mode } = setup();
+    expect(mode.bailView).toBeNull();
+    mode.bail('wall', 12);
+    expect(mode.bailView).toMatchObject({ fall: 'wallBounce', fallT: 0, getupT: null });
+    step(mode, w, 2.3);
+    expect(mode.bailView).toBeNull();
+  });
+
+  it('forgets the fall on a zone switch, and the next bail starts from its first frame', () => {
+    const { w, mode } = setup();
+    mode.bail('drop');
+    step(mode, w, 0.5);
+    mode.resetToSpawn({ x: 3, y: 0, z: 4 }, Math.PI);
+    expect(mode.bailView).toBeNull();
+    expect(mode.pose()).toMatchObject({ pitch: 0, roll: 0, yaw: Math.PI });
+    mode.bail('manual');
+    expect(mode.bailView).toMatchObject({ fall: 'sitBack', fallT: 0, getupT: null });
+    expect(mode.pose().feet.x).toBe(3);
+  });
+
+  it('falls to either side', () => {
+    const sides = [0.1, 0.9].map((r) => {
+      const w = world();
+      const mode = new RiderMode(new Skater(w, { x: 0, y: 0.9, z: 0 }), new Board(), new Walker(), () => r);
+      mode.bail('crooked');
+      return mode.bailView!.side;
+    });
+    expect(new Set(sides).size).toBe(2);
+  });
+});
+
+describe('RiderMode bails from odd places', () => {
+  /** Skater stand-in holding just what a bail reads */
+  const from = (s: Partial<Record<'yaw' | 'spinAngle' | 'slopePitch' | 'slopeRoll' | 'verticalSpeed', number>> & { grindType?: string; isAirborne?: boolean; y?: number }) => {
+    const skater = {
+      position: new THREE.Vector3(0, s.y ?? 0.9, 0), speed: 6, yaw: 0, spinAngle: 0, slopePitch: 0, slopeRoll: 0,
+      verticalSpeed: 0, grindType: null, isAirborne: false, clearHeld() {}, ...s,
+    } as unknown as Skater;
+    return new RiderMode(skater, new Board(), new Walker(), () => 0.75);
+  };
+
+  it('starts a grind bail on the rail, and off to one side of it', () => {
+    const mode = from({ grindType: 'fifty_fifty', y: 0.6 });
+    mode.bail('unfinished');
+    expect(mode.riderFeet.y).toBeCloseTo(0.6);
+    expect(mode.board.position.y).toBeCloseTo(0.6);
+    step(mode, world(), 1);
+    expect(Math.abs(mode.riderFeet.x)).toBeGreaterThan(0.2);
+  });
+
+  it('keeps rising after a wall hit on the way up', () => {
+    const mode = from({ isAirborne: true, verticalSpeed: 2.4, y: 2 });
+    mode.bail('wall', 12);
+    step(mode, world(), 0.1);
+    expect(mode.riderFeet.y).toBeGreaterThan(1.2);
+  });
+
+  it('leaves the board lying on the slope it was ridden on', () => {
+    const mode = from({ slopePitch: 0.8, slopeRoll: 0.1 });
+    mode.bail('crooked');
+    expect(mode.board.pitch).toBeCloseTo(0.8);
+    expect(mode.board.roll).toBeCloseTo(0.1);
+    // Turned half way round, its nose points down the same slope
+    const turned = from({ slopePitch: 0.8, slopeRoll: 0.1, spinAngle: Math.PI });
+    turned.bail('crooked');
+    expect(turned.board.pitch).toBeCloseTo(-0.8);
+    expect(turned.board.roll).toBeCloseTo(-0.1);
   });
 });
