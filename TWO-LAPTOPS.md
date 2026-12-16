@@ -12,13 +12,13 @@ Claude: read this whole file at the start of every session, on either laptop. Fo
 Overwrite this section at the end of every session. It stands in for Claude's memory, which stays on the laptop where it was written.
 
 - **Updated:** 2026-12-16, laptop B
-- **Branch with the latest work:** `feat/bails`
-- **Live:** https://skate.var.it.com, gameplay from `48e6938` (14 riders, open world, geometry colliders). Ramp riding and the trick camera are merged to `main` but not on Vercel yet.
-- **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done.
+- **Branch with the latest work:** `main`
+- **Live:** https://skate.var.it.com, gameplay from `5d7ff88` (ramp riding and the trick camera, deployed 2026-12-16). Bails are merged to `main` but not on Vercel yet.
+- **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done. Deploying from it needs the two Windows fixes under "Deploy".
 - **Feel-check fixes, five pieces.** Designs and plans are in `docs/superpowers/`:
-  1. Ramps: merged (PR #2).
-  2. Trick camera: merged (PR #3).
-  3. Bails and get-up: `feat/bails`. Nine falls in `src/player/bail/falls.ts`, the body's motion in `BailBody.ts`, posing in `FallPoser.ts`.
+  1. Ramps: merged (PR #2), live.
+  2. Trick camera: merged (PR #3), live.
+  3. Bails and get-up: merged (PR #4), not live yet. Nine falls in `src/player/bail/falls.ts`, the body's motion in `BailBody.ts`, posing in `FallPoser.ts`.
   4. Walking off the board looks unnatural (`SkaterModel.walkFootLocal`: sliding sine feet, no heel-toe or hip motion; arms only twist). Not started.
   5. Layouts of all three zones, from real spots: 7Hills Skatepark, Al-Thaqafeh Street in Shmeisani, the Al-Kalha stairs. Not started.
 - **Known problem, rails:** `objects/Rail.ts` puts the rail and its collider at `position.y` but the grind line `height` above it, and `main.ts` puts the rider's centre, not their feet, on that line, so grinding sinks the rider 0.9 m. Fix both together; `RiderMode.bail` relies on the second one for grind bails.
@@ -134,6 +134,15 @@ Go ahead only if there are no changed files, the branch is `main`, both hashes m
 
 ```sh
 npx vercel build --prod && npx vercel deploy --prebuilt --prod --yes
+```
+
+**On laptop B (Windows)** the build needs two things, or it fails:
+
+- Developer Mode on (search for it in Windows Settings). Without it the build stops with an `EPERM ... symlink` error.
+- Vercel 65.0.0. Version 69.2.0 stops with `Cannot find module '@vercel/static-build/package.json'`, because the links it makes to its own files do not work on Windows.
+
+```sh
+npx vercel@65.0.0 build --prod && npx vercel@65.0.0 deploy --prebuilt --prod --yes
 ```
 
 Never use plain `vercel --prod`: it uploads the source files, including the licensed people models, and builds in the cloud. Afterwards, open the site and check that people are walking around.
