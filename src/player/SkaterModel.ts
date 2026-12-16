@@ -3,7 +3,8 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import type { TrickAnim } from './Skater';
 import type { PushPhase } from './anim/PushCycle';
 import type { Mode } from './RiderMode';
-import type { BailReason } from './LandingJudge';
+import type { BailView } from './bail/BailBody';
+import { FallPoser, type FallFrame } from './bail/FallPoser';
 import { AnimStateMachine, type PoseFrame } from './anim/AnimStateMachine';
 import { Rig } from './anim/Rig';
 import { solveTwoBone } from './anim/FootIK';
@@ -37,8 +38,8 @@ export interface SkaterAnimState {
   slopePitch: number;
   /** Surface tilt across the heading, radians, positive with the right side lower */
   slopeRoll: number;
-  bailReason: BailReason | null;
-  bailProgress: number;
+  /** The fall to draw while bailing */
+  bail: BailView | null;
   mountProgress: number;
   walkSpeed: number;
   stridePhase: number;
@@ -75,7 +76,7 @@ export class SkaterModel {
   private pivot: THREE.Group;
   /** Turns the body sideways for the stance */
   private stanceRoot: THREE.Group;
-  /** Bail falls, pivoting at the feet */
+  /** Bail falls, turned about the hips by the FallPoser */
   private bodyTilt: THREE.Group;
   /** The board lives in the scene so it can leave the rider */
   private boardRoot: THREE.Group;
@@ -97,6 +98,8 @@ export class SkaterModel {
   private baseStance: Stance = 'regular';
   private stance: Stance = 'regular';
   private frame: PoseFrame | null = null;
+  private readonly fallPoser = new FallPoser();
+  private falling = false;
   private _loaded = false;
 
   get loaded() { return this._loaded; }
@@ -190,12 +193,15 @@ export class SkaterModel {
     if (effective !== this.stance) this.applyStance(effective);
     const sign = stanceSign(this.stance);
     const riding = state.mode === 'riding';
+    const bail = state.mode === 'bailing' ? state.bail : null;
+    if (bail && !this.falling && this.rig) this.fallPoser.begin(this.fallFrame(this.rig, state));
+    this.falling = bail !== null;
 
     const f = this.machine.update(delta, {
       mode: state.mode, speed: state.speed, maxSpeed: state.maxSpeed, grounded: state.isGrounded,
       pushPhase: state.pushState.phase, turn: state.turn, braking: state.braking,
       grinding: state.grinding, grindType: state.grindType,
-      bailReason: state.bailReason, bailProgress: state.bailProgress, mountProgress: state.mountProgress,
+      bail, mountProgress: state.mountProgress,
       walkSpeed: state.walkSpeed, stridePhase: state.stridePhase,
       trick: state.trick, trickProgress: state.trickProgress, shock: state.shock, crouch: state.crouch,
       manualBalance: state.manualBalance, stance: this.stance,
@@ -206,9 +212,12 @@ export class SkaterModel {
     // Local +Z is forward, so a nose-up pitch is a negative turn about X; local -X is the right side
     this.group.rotation.set(-state.slopePitch, state.yaw, state.slopeRoll);
     this.pivot.rotation.y = riding ? state.spinAngle + f.grindYaw * Math.PI * 2 * sign : 0;
-    this.stanceRoot.rotation.y = f.stand * (STANCE_YAW[this.stance] + f.bodyYaw * sign);
-    this.stanceRoot.position.y = BOARD.DECK_TOP * f.stand;
-    this.bodyTilt.rotation.set(f.pivotPitch, 0, f.pivotRoll * sign);
+    // In a fall the poser turns the body from however it was riding
+    const stand = bail ? 0 : f.stand;
+    this.stanceRoot.rotation.y = stand * (STANCE_YAW[this.stance] + f.bodyYaw * sign);
+    this.stanceRoot.position.y = BOARD.DECK_TOP * stand;
+    this.bodyTilt.position.set(0, 0, 0);
+    this.bodyTilt.quaternion.identity();
 
     this.placeBoard(f, state, sign, delta);
 
@@ -218,8 +227,8 @@ export class SkaterModel {
     this.group.updateMatrixWorld(true);
     this.boardRoot.updateMatrixWorld(true);
 
-    if (f.state === 'bail') { this.rig.resetLegs(); return; }
-    if (f.state === 'walk' || f.state === 'getup') {
+    if (bail) { this.fallPoser.apply(bail, this.fallFrame(this.rig, state)); return; }
+    if (f.state === 'walk') {
       this.walkFoot('front', state);
       this.walkFoot('back', state);
       return;
@@ -231,6 +240,14 @@ export class SkaterModel {
     }
     this.rideFoot('front', f, state);
     this.rideFoot('back', f, state);
+  }
+
+  private fallFrame(rig: Rig, state: SkaterAnimState): FallFrame {
+    const still = { ...state, walkSpeed: 0 };
+    return {
+      group: this.group, tilt: this.bodyTilt, rig, stance: this.stance,
+      standFeet: { front: this.walkFootLocal('front', still), back: this.walkFootLocal('back', still) },
+    };
   }
 
   private placeBoard(f: PoseFrame, state: SkaterAnimState, sign: number, delta: number): void {

@@ -1,9 +1,15 @@
-// Dev-only pose viewer (not in the production build): /pose-lab.html?s=kickflip&t=0.5&stance=goofy
+// Dev-only pose viewer (not in the production build): /pose-lab.html?s=kickflip&t=0.5&stance=goofy&skin=teta
+// Fall strips, side view, ten frames a row: /pose-lab.html?s=fall&fall=all (or one fall: &fall=hipSlide&v=10&side=-1&view=front)
 import * as THREE from 'three';
-import { SkaterModel, type SkaterAnimState } from '@/player/SkaterModel';
+import * as CANNON from 'cannon-es';
+import { SkaterModel, loadOriginalSkater, type SkaterAnimState } from '@/player/SkaterModel';
 import type { PushPhase } from '@/player/anim/PushCycle';
 import type { Stance } from '@/player/anim/mirror';
 import type { BailReason } from '@/player/LandingJudge';
+import { BailBody } from '@/player/bail/BailBody';
+import { FALLS, type FallId } from '@/player/bail/falls';
+import { SKINS, SkinLoader, skinById } from '@/player/skins';
+import { library } from '@/world/assets/AssetLibrary';
 import { TRICKS } from '@/player/tricks/catalog';
 
 const q = new URLSearchParams(location.search);
@@ -11,7 +17,7 @@ const s = q.get('s') ?? 'idle';
 const t = Number(q.get('t') ?? 0.5);
 const stance = (q.get('stance') ?? 'regular') as Stance;
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setScissorTest(true);
 document.body.appendChild(renderer.domElement);
@@ -22,12 +28,14 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.2));
 const sun = new THREE.DirectionalLight(0xffffff, 1.5);
 sun.position.set(3, 6, 4);
 scene.add(sun);
-scene.add(new THREE.GridHelper(6, 24, 0x666666, 0x3a3a3a));
+scene.add(new THREE.GridHelper(s === 'fall' ? 24 : 6, s === 'fall' ? 48 : 24, 0x666666, 0x3a3a3a));
 scene.add(new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0.01, 0.6), 0.6, 0x44ff88));
 
 const model = new SkaterModel(scene);
 model.setStance(stance);
 model.setDeck(q.get('deck') ?? 'default');
+const skin = await new SkinLoader(library, loadOriginalSkater).load(skinById(q.get('skin') ?? 'teta', SKINS));
+model.setCharacter(skin.root, skin.tintable);
 
 const pushPhases: Record<string, PushPhase> = { reach: 'reach', push: 'contact', return: 'return' };
 
@@ -36,7 +44,7 @@ function stateFor(): SkaterAnimState {
     mode: 'riding', feet: new THREE.Vector3(0, 0, 0), yaw: 0, speed: 0, maxSpeed: 15, isGrounded: true, shock: 0,
     trick: 'none', trickProgress: 0, pushState: { phase: 'none', phaseT: 0, contactTravel: 0, stride: 0.7 },
     turn: 0, braking: false, grinding: false, grindType: null, crouch: 0, manualBalance: null, spinAngle: 0, fakie: false, slopePitch: 0, slopeRoll: 0,
-    bailReason: null, bailProgress: 0, mountProgress: 0, walkSpeed: 0, stridePhase: 0,
+    bail: null, mountProgress: 0, walkSpeed: 0, stridePhase: 0,
     board: { position: new THREE.Vector3(0.6, 0, 0.4), yaw: 0.5, wheelsUp: q.get('up') === '1', speed: 0 },
   };
   if (s in pushPhases) Object.assign(st, { speed: 4, pushState: { phase: pushPhases[s], phaseT: t, contactTravel: t * 0.7, stride: 0.7 } });
@@ -46,7 +54,6 @@ function stateFor(): SkaterAnimState {
   if (s === 'brake') Object.assign(st, { speed: 10, braking: true });
   if (s === 'air') Object.assign(st, { speed: 8, isGrounded: false });
   if (s === 'spin') Object.assign(st, { speed: 8, isGrounded: false, spinAngle: t * Math.PI * 2 });
-  if (s === 'bail') Object.assign(st, { mode: 'bailing', bailProgress: t, bailReason: (q.get('why') ?? 'unfinished') as BailReason });
   if (s === 'walk') Object.assign(st, { mode: 'walking', walkSpeed: 1.6, stridePhase: t * Math.PI * 2 });
   if (s === 'mount') Object.assign(st, { mode: 'mounting', mountProgress: t, board: { ...st.board, position: new THREE.Vector3(0, 0, 0), yaw: 0 } });
   const def = TRICKS[s];
@@ -56,7 +63,52 @@ function stateFor(): SkaterAnimState {
   return st;
 }
 
-for (let i = 0; i < 90; i++) model.update(1 / 60, stateFor());
+/** How each fall happens in the game */
+const CAUSES: Record<FallId, [BailReason, number]> = {
+  stumble: ['unfinished', 3], shoulderRoll: ['unfinished', 10], hipDrop: ['crooked', 3], hipSlide: ['crooked', 10],
+  sitBack: ['manual', 3], backSlide: ['manual', 10], crumple: ['drop', 3], crumpleRoll: ['drop', 10], wallBounce: ['wall', 11],
+};
+
+/** Plays each fall with the real body on flat ground and draws it from the side, one row a fall */
+function fallStrips(ids: FallId[]): void {
+  const COLS = 10, w = innerWidth / COLS, h = innerHeight / ids.length;
+  const label = document.getElementById('label') as HTMLElement;
+  label.textContent = '';
+  const cam = new THREE.PerspectiveCamera(26, w / h, 0.05, 60);
+  const flat = new CANNON.World();
+  ids.forEach((id, row) => {
+    const [reason, usual] = CAUSES[id];
+    const body = new BailBody(), side = q.get('side') === '-1' ? -1 : 1, speed = Number(q.get('v') ?? usual);
+    const base = stateFor();
+    for (let i = 0; i < 60; i++) model.update(1 / 60, { ...base, speed });
+    body.start({ feet: { x: 0, y: 0, z: 0 }, yaw: 0, speed, reason, side, pitch: 0, roll: 0 });
+    const frames: [number, SkaterAnimState][] = [[0, { ...base, speed }]];
+    for (let at = 1 / 60; !body.done; at += 1 / 60) {
+      body.update(1 / 60, flat);
+      frames.push([at, { ...base, mode: 'bailing', feet: body.position.clone(), yaw: body.yaw, bail: body.view, board: { ...base.board, position: new THREE.Vector3(0, 0, -40) } }]);
+    }
+    frames.push([frames.length / 60, { ...frames[frames.length - 1][1], mode: 'walking', bail: null }]);
+    const pick = new Set(Array.from({ length: COLS }, (_, i) => Math.round((i / (COLS - 1)) * (frames.length - 1))));
+    let col = 0;
+    frames.forEach(([at, st], i) => {
+      model.update(1 / 60, st);
+      if (!pick.has(i)) return;
+      const f = st.feet;
+      // Travel runs left to right
+      if (q.get('view') === 'front') cam.position.set(f.x, 1.1, f.z + 5);
+      else cam.position.set(f.x - 5, 1.1, f.z);
+      cam.lookAt(f.x, 0.75, f.z);
+      renderer.setViewport(col * w, (ids.length - 1 - row) * h, w, h);
+      renderer.setScissor(col * w, (ids.length - 1 - row) * h, w, h);
+      renderer.render(scene, cam);
+      const tag = document.createElement('div');
+      tag.textContent = `${col ? '' : `${id} ${speed} m/s `}${at.toFixed(2)} s`;
+      tag.style.cssText = `position:absolute;white-space:nowrap;left:${col * w}px;top:${row * h - 2}px`;
+      label.appendChild(tag);
+      col++;
+    });
+  });
+}
 
 const views: [string, THREE.Vector3][] = [
   ['behind', new THREE.Vector3(0, 1.3, -3.2)],
@@ -71,7 +123,15 @@ const cams = views.map(([, p]) => {
   c.lookAt(0, close ? 0.08 : 0.8, 0);
   return c;
 });
-(document.getElementById('label') as HTMLElement).textContent = `${s} t=${t} ${stance} | ${views.map(v => v[0]).join(' / ')}`;
+if (s !== 'fall') (document.getElementById('label') as HTMLElement).textContent = `${s} t=${t} ${stance} | ${views.map(v => v[0]).join(' / ')}`;
+
+if (s === 'fall') {
+  const id = q.get('fall') ?? 'all';
+  fallStrips(id === 'all' ? (Object.keys(FALLS) as FallId[]) : [id as FallId]);
+} else {
+  for (let i = 0; i < 90; i++) model.update(1 / 60, stateFor());
+  frame();
+}
 
 function frame() {
   model.update(1 / 60, stateFor());
@@ -84,5 +144,4 @@ function frame() {
   });
   requestAnimationFrame(frame);
 }
-frame();
 (window as unknown as { labReady: boolean }).labReady = true;

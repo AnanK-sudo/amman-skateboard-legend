@@ -85,14 +85,6 @@ export const POSES = {
       backArm: [0, 14, 34], backForeArm: [0, 20, 0],
     },
   },
-  bail: {
-    hipDrop: 0.3,
-    joints: {
-      hips: [4, 0, 0], spine: [6, 0, 0], spine1: [2, 0, 0], neck: [-14, 0, 0], head: [-24, 10, 0],
-      frontArm: [0, -70, -10], frontForeArm: [0, -10, 0],
-      backArm: [0, 70, 10], backForeArm: [0, 10, 0],
-    },
-  },
   charge: {
     hipDrop: 0.32,
     joints: {

@@ -23,7 +23,6 @@ const OUT_OF_REACH = 1.5;
 export class RiderMode {
   private _mode: Mode = 'riding';
   private timer = 0;
-  private _bailReason: BailReason | null = null;
   private readonly body = new BailBody();
   private respawnTimer = 0;
   private mountYaw = 0;
@@ -37,12 +36,6 @@ export class RiderMode {
   ) {}
 
   get mode(): Mode { return this._mode; }
-  get bailReason(): BailReason | null { return this._bailReason; }
-  get bailProgress(): number {
-    const v = this.bailView;
-    if (!v) return 0;
-    return v.getupT === null ? v.fallT * 0.62 : 0.625 + v.getupT * 0.375;
-  }
   /** The fall to draw; null unless bailing */
   get bailView(): BailView | null { return this._mode === 'bailing' ? this.body.view : null; }
   /** Where the fallen body is (its feet point on the surface) */
@@ -78,13 +71,11 @@ export class RiderMode {
       pitch: this.skater.slopePitch, roll: this.skater.slopeRoll,
     });
     this.skater.clearHeld();
-    this._bailReason = reason;
     this.enter('bailing');
   }
 
   resetToSpawn(feet: { x: number; y: number; z: number }, yaw: number): void {
     this.skater.reset(feet, yaw);
-    this._bailReason = null;
     this.enter('riding');
   }
 

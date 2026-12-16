@@ -1,7 +1,8 @@
 import type { TrickAnim } from '../Skater';
 import type { PushPhase } from './PushCycle';
 import type { Mode } from '../RiderMode';
-import type { BailReason } from '../LandingJudge';
+import type { BailView } from '../bail/BailBody';
+import { sampleFall, sampleGetup } from '../bail/falls';
 import { TRICKS } from '../tricks/catalog';
 import { JOINTS, mirrorPose, type Joint, type JointPose, type Stance, type Vec3 } from './mirror';
 import { POSES, CARVE_TOE } from './poses';
@@ -22,8 +23,8 @@ export interface AnimInput {
   braking: boolean;
   grinding: boolean;
   grindType: string | null;
-  bailReason: BailReason | null;
-  bailProgress: number;
+  /** The fall to draw while bailing */
+  bail: BailView | null;
   mountProgress: number;
   walkSpeed: number;
   /** Radians through the walk cycle */
@@ -52,9 +53,6 @@ export interface PoseFrame {
   board: BoardPose;
   /** Turns of body and board around the vertical while grinding (boardslides) */
   grindYaw: number;
-  /** Radians the body tips forward and sideways (bails) */
-  pivotPitch: number;
-  pivotRoll: number;
   cameraMoment: boolean;
   /** 0 to 1, how far the body has turned toward the push stance */
   pushWeight: number;
@@ -71,9 +69,6 @@ const LAND_TIME = 0.25;
 const MOVING    = 0.5;
 const PUSH_BODY_YAW = 65 * Math.PI / 180;
 const PUSH_FOOT_YAW = 25 * Math.PI / 180;
-// Bail phases, matching RiderMode's 1.6 s: fall, lie, then get up over the last 0.6 s
-const BAIL_FALL = 0.22;
-const BAIL_GETUP = 0.625;
 
 const approach = (cur: number, target: number, rate: number, dt: number): number =>
   cur + (target - cur) * (1 - Math.exp(-rate * dt));
@@ -89,13 +84,6 @@ function zeroPose(): Record<Joint, Vec3> {
   const p = {} as Record<Joint, Vec3>;
   for (const j of JOINTS) p[j] = [0, 0, 0];
   return p;
-}
-
-/** Fall angle over the bail, back to upright through the get-up */
-function bailCurve(p: number, peak: number): number {
-  if (p < BAIL_FALL) return (p / BAIL_FALL) * peak;
-  if (p < BAIL_GETUP) return peak;
-  return peak * (1 - (p - BAIL_GETUP) / (1 - BAIL_GETUP));
 }
 
 export class AnimStateMachine {
@@ -130,12 +118,12 @@ export class AnimStateMachine {
     const toeSide = inp.stance === 'regular' ? -inp.turn : inp.turn;
 
     // ── Target pose ──
-    const baseKey = state === 'carve' ? 'ride' : state === 'getup' ? 'walk' : state;
+    // A fall ends standing in the walk pose; until then the FallPoser places the hips and limbs
+    const baseKey = state === 'carve' ? 'ride' : state === 'getup' || state === 'bail' ? 'walk' : state;
     const target = zeroPose();
     addInto(target, POSES[baseKey].joints);
     let hipDrop = POSES[baseKey].hipDrop;
     let frontLift = 0, backLift = 0;
-    let pivotPitch = 0, pivotRoll = 0;
     let standTarget = 1;
 
     if (state === 'ride' || state === 'carve' || state === 'idle') hipDrop += speedRatio * 0.08;
@@ -163,10 +151,11 @@ export class AnimStateMachine {
       addInto(target, { frontArm: [0, swing, 0], backArm: [0, swing, 0], spine: [0, swing * 0.15, 0] });
     }
     if (state === 'bail' || state === 'getup') {
-      const p = inp.bailProgress;
-      if (inp.bailReason === 'crooked') { pivotRoll = bailCurve(p, 1.25); pivotPitch = bailCurve(p, 0.35); }
-      else if (inp.bailReason === 'drop') { pivotPitch = bailCurve(Math.max(0, p - 0.08), 1.2); hipDrop = p < 0.12 ? 0.45 : hipDrop; }
-      else pivotPitch = bailCurve(p, 1.4);
+      const { fall, side, fallT, getupT } = inp.bail!;
+      const up = getupT === null ? null : sampleGetup(fall, getupT, side);
+      const bend = (up ?? sampleFall(fall, fallT, side)).joints;
+      // Falls go to a side of the world, not of the stance: undo the goofy mirror applied at the end
+      addInto(target, inp.stance === 'regular' ? bend : mirrorPose(bend), 1 - (up?.standWeight ?? 0));
     }
 
     const trickDef = riding && inp.trick !== 'none' && state !== 'grind' ? animFor(inp.trick) : null;
@@ -213,8 +202,6 @@ export class AnimStateMachine {
       backLift: this.backLift,
       board,
       grindYaw,
-      pivotPitch,
-      pivotRoll,
       cameraMoment: riding && (inp.grinding || (trickDef?.cameraMoment ?? false)),
       pushWeight: this.pushWeight,
       bodyYaw: this.pushWeight * PUSH_BODY_YAW,
@@ -224,7 +211,7 @@ export class AnimStateMachine {
   }
 
   private pickState(inp: AnimInput): BaseState {
-    if (inp.mode === 'bailing') return inp.bailProgress < BAIL_GETUP ? 'bail' : 'getup';
+    if (inp.mode === 'bailing' && inp.bail) return inp.bail.getupT === null ? 'bail' : 'getup';
     if (inp.mode === 'walking') return 'walk';
     if (inp.mode === 'mounting') return 'mount';
     if (inp.grinding) return 'grind';
