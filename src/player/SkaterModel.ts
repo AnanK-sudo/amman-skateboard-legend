@@ -110,6 +110,8 @@ export class SkaterModel {
   private falling = false;
   /** Radians the rider has turned over the board */
   private bodyYaw = 0;
+  /** Metres this rider needs to be higher in a handplant for their arm to be nearly straight */
+  private plantLift = 0;
   private _loaded = false;
 
   get loaded() { return this._loaded; }
@@ -233,7 +235,7 @@ export class SkaterModel {
     this.pivot.quaternion.setFromEuler(_e1.set(-turn.pitch, 0, turn.roll, 'XYZ')).multiply(_q1.setFromAxisAngle(UP, heading));
     this.pivot.position.set(0, -BODY_CENTRE, 0).applyQuaternion(this.pivot.quaternion);
     this.pivot.position.x += Math.sin(heading) * slide;
-    this.pivot.position.y += BODY_CENTRE + turn.raise;
+    this.pivot.position.y += BODY_CENTRE + turn.raise + this.plantLift * turn.plant;
     this.pivot.position.z += Math.cos(heading) * slide;
     this.bodyYaw = turn.body * sign;
     // In a fall the poser turns the body from however it was riding
@@ -264,14 +266,17 @@ export class SkaterModel {
     }
     this.rideFoot('front', f, state);
     this.rideFoot('back', f, state);
-    if (turn.plant > 0) this.plantHand(state.feet, turn.plant);
+    if (turn.plant > 0) this.plantHand(state.feet, turn.plant, delta);
+    else this.plantLift = 0;
   }
 
   /** The back hand holds the coping, which is where the feet left it */
-  private plantHand(lip: THREE.Vector3, weight: number): void {
+  private plantHand(lip: THREE.Vector3, weight: number, delta: number): void {
     const rig = this.rig!;
     const shoulder = rig.shoulderWorld('back', new THREE.Vector3());
     const { upper, lower } = rig.armLengths();
+    // Riders come in many sizes: settle onto the height that suits this arm
+    this.plantLift += (lip.y + HAND_ABOVE + (upper + lower) * 0.92 - shoulder.y) * Math.min(1, 10 * delta);
     const pole = this.pole().negate();
     const { knee: elbow, ankle: hand } = solveTwoBone(shoulder, lip.clone().addScaledVector(UP, HAND_ABOVE), pole, upper, lower);
     rig.aimArm('back', elbow, hand, pole, weight);

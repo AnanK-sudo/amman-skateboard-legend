@@ -69,7 +69,7 @@ export interface BodyTurn {
 const NONE: BodyTurn = { pitch: 0, roll: 0, body: 0, raise: 0, plant: 0 };
 /** Not quite upside down: the legs stay over the deck side */
 const PLANT_PITCH = 2.85;
-const PLANT_RAISE = 0.2;
+const PLANT_RAISE = -0.3;
 
 export function bodyTurn(id: string, progress: number): BodyTurn {
   const m = MOVES[id];

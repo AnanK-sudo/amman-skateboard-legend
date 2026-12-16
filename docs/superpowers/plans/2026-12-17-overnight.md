@@ -12,8 +12,8 @@ Anan asked for this while asleep: finish the tricks, review the whole game, buil
 - [x] `SkaterModel.ts`: turn rider and board with `bodyTurn()` about the body's centre, body varial turns the feet too, plant hand on the coping by IK, foot lifts along the board's up and not the world's, darkslide board upside down
 - [x] `main.ts`: `presses.move`, J in the air adds a turn, meter (bank ids before `cashOut`, spend, bail, drain), `landClean(halfTurns + moveTurns)`, MORE AIR, HUD meter, trail colour
 - [x] Trick list: K moves, J again, spins to 900
-- [ ] Tests, pose strips looked at, real-game check: 1.1 s or more from a 20 m run-up, every move lands
-- [ ] Merge and deploy
+- [x] Tests, pose strips looked at, real-game check: 1.1 s or more from a 20 m run-up, every move lands
+- [x] Merge and deploy
 
 ## B. Review (write findings here, then build all of them)
 
