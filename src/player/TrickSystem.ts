@@ -25,6 +25,8 @@ export class TrickSystem {
   multiplierWith(id: string): number { return new Set([...this.chain.map(t => t.ids[0]), id]).size; }
   get manualsInCombo(): number { return this.chain.filter(t => TRICKS[t.ids[0]]?.family === 'manual').length; }
   get comboScore(): number { return this.chain.reduce((s, t) => s + t.points, 0) * this.comboMultiplier; }
+  /** What was landed, one id a trick, for the special meter */
+  get comboIds(): string[] { return this.chain.map(t => t.ids[0]); }
   get comboChain(): string[] { return this.chain.map(t => t.name); }
 
   getBaseScore(id: string): number { return TRICKS[id]?.score ?? 0; }
@@ -46,7 +48,7 @@ export class TrickSystem {
   /** Scores everything from one clean air: spins multiply and prefix the flips and grabs */
   landAir(air: AirSummary, fakie: boolean): LandedTrick[] {
     const spin = spinTrick(air.halfTurns);
-    const mult = SPIN_MULTIPLIER[Math.min(Math.abs(air.halfTurns), 3)];
+    const mult = SPIN_MULTIPLIER[Math.min(Math.abs(air.halfTurns), SPIN_MULTIPLIER.length - 1)];
     const prefix = (fakie ? 'Fakie ' : '') + (spin ? `${spin.name} ` : '');
     const lastGrab = [...air.airTricks].reverse().find(id => TRICKS[id]?.family === 'grab');
 
@@ -56,7 +58,7 @@ export class TrickSystem {
         return this.landTrick(id, {
           name: prefix + TRICKS[id].name,
           points: (this.getBaseScore(id) + ticks) * mult,
-          extraIds: spin ? [spin.id] : [],
+          extraIds: [TRICKS[id].base, spin?.id].filter((x): x is string => !!x),
         });
       });
     }

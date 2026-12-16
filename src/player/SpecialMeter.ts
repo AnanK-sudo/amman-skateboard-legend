@@ -1,0 +1,40 @@
+import { TRICKS } from './tricks/catalog';
+
+/** Trick points that fill the meter from empty: about three good combos */
+const FULL_AT = 3600;
+/** One combo never fills more than this, so it takes at least two */
+const MOST_PER_COMBO = 0.5;
+/** Lost each second while no combo is open */
+const DRAIN = 0.01;
+const SIGNATURE_COST = 0.5;
+
+/** Filled by varied combos, spent on signature moves, lost in a bail */
+export class SpecialMeter {
+  private _value = 0;
+  private _ready = false;
+
+  /** 0 to 1 */
+  get value(): number { return this._value; }
+  /** A signature move is available: from full until one is used, or the meter has drained by half */
+  get ready(): boolean { return this._ready; }
+
+  /** A combo was banked; repeats of a trick count once */
+  bank(trickIds: readonly string[]): void {
+    const points = [...new Set(trickIds)].reduce((sum, id) => sum + (TRICKS[id]?.score ?? 0), 0);
+    this._value = Math.min(1, this._value + Math.min(MOST_PER_COMBO, points / FULL_AT));
+    if (this._value >= 1) this._ready = true;
+  }
+
+  spend(): void {
+    this._value = Math.max(0, this._value - SIGNATURE_COST);
+    this._ready = false;
+  }
+
+  bail(): void { this._value = 0; this._ready = false; }
+
+  update(delta: number, comboOpen: boolean): void {
+    if (comboOpen) return;
+    this._value = Math.max(0, this._value - DRAIN * delta);
+    if (this._value < SIGNATURE_COST) this._ready = false;
+  }
+}

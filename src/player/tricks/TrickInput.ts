@@ -16,6 +16,8 @@ export interface TrickPresses {
   /** Grind type for the direction held right now, while F is held; read at lock-on */
   grind: string | null;
   manual: string | null;
+  /** K just pressed, with A or D held for the twisting version: 1 left, -1 right, 0 neither */
+  move: { twist: -1 | 0 | 1 } | null;
 }
 
 export function heldDirection(k: Keys): Dir {
@@ -46,6 +48,7 @@ export function readTricks(k: Keys): TrickPresses {
     grab: k.justPressed('KeyL') ? pick('grab', dir) : null,
     grabReleased: k.justReleased('KeyL'),
     grind: k.isDown('KeyF') ? pick('grind', dir) : null,
+    move: k.justPressed('KeyK') ? { twist: (k.isDown('KeyA') ? 1 : 0) - (k.isDown('KeyD') ? 1 : 0) as -1 | 0 | 1 } : null,
     manual: shift ? (dir.startsWith('W') ? 'nose_manual' : 'manual') : null,
   };
 }
