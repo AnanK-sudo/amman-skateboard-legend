@@ -12,6 +12,7 @@ import { judgeLanding, judgeWallHit, type BailReason } from '@/player/LandingJud
 import { newlyUnlocked } from '@/progression/DeckUnlocks';
 import { DECKS, deckById } from '@/world/decks';
 import { FollowCamera } from '@/player/Camera';
+import { TrickFraming } from '@/player/TrickFraming';
 import { firstHit } from '@/player/physicsRays';
 import { TrickSystem } from '@/player/TrickSystem';
 import type { Region } from '@/world/OpenWorld';
@@ -169,6 +170,7 @@ function emitDust(x: number, y: number, z: number) {
 
 // --- Camera ---
 const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
+const trickFraming = new TrickFraming();
 // Rolling back down a quarter pipe swings the camera behind the rider, which is into the ramp: stop in front of it
 followCam.occluder = (from, to) => firstHit(physics.world, from, to);
 
@@ -183,8 +185,9 @@ const input = new InputManager();
 input.attach(document);
 
 
-function getSkaterInput(): SkaterInput {
+function getSkaterInput(flipHeld: string | null): SkaterInput {
   return {
+    flipHeld,
     forward: input.isDown('KeyW'),
     backward: input.isDown('KeyS'),
     left: input.isDown('KeyA'),
@@ -444,7 +447,8 @@ engine = new Engine({
     const riding = riderMode.mode === 'riding';
     if (riding) {
       const presses = readTricks(input);
-      if (presses.flip && skater.startFlip(presses.flip)) { audio.playOlliePop(); audio.playFlipSwoosh(); }
+      // On the ground J charges and flips on release (in Skater); in the air it flips at once
+      if (presses.flip && skater.isAirborne && skater.startFlip(presses.flip)) audio.playFlipSwoosh();
       if (presses.grab) skater.startGrab(presses.grab);
       if (presses.grabReleased) skater.releaseGrab();
       if (presses.manual && skater.startManual(presses.manual)) {
@@ -452,7 +456,8 @@ engine = new Engine({
         wasManual = true;
       }
       const wasGrounded = skater.isGrounded;
-      skater.update(delta, getSkaterInput());
+      skater.update(delta, getSkaterInput(presses.flipHeld));
+      if (skater.consumeFlipPop()) { audio.playOlliePop(); audio.playFlipSwoosh(); }
       if (wasGrounded && skater.isAirborne && input.justReleased('Space')) audio.playOlliePop();
 
       // --- Grinds: the direction held when locking on picks the grind ---
@@ -538,7 +543,7 @@ engine = new Engine({
     });
     physics.step(delta);
     const camMode = riding ? 'ride' : riderMode.mode === 'bailing' ? 'bail' : 'walk';
-    followCam.update(delta, focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, skaterModel.cameraMoment, skaterModel.chestSide, camMode);
+    followCam.update(delta, focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, trickFraming.update(delta, riding ? skater.framingCue : 'off'), skaterModel.chestSide, camMode);
 
     // --- Combo timer ---
     comboTimer.update(delta);

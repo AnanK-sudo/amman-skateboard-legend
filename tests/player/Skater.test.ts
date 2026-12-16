@@ -686,3 +686,127 @@ describe('Skater ollie at a lip', () => {
     }
   });
 });
+
+describe('Skater J charge', () => {
+  const FULL = 24; // 0.4 s at 60 fps
+  const rider = (speed = 5) => {
+    const world = makeWorld();
+    const s = new Skater(world, { x: 0, y: 0.9, z: 0 });
+    setSpeed(s, speed);
+    return { world, s };
+  };
+
+  it('pops a flip on release, as high as a Space ollie charged as long', () => {
+    const a = rider();
+    const ollie = untilLanding(a.world, a.s, 200, (i) => ({ ollieHeld: i < FULL }));
+    const b = rider();
+    let trickAtRelease = '';
+    const flip = untilLanding(b.world, b.s, 200, (i) => {
+      if (i === FULL + 1) trickAtRelease = b.s.trick;
+      return { flipHeld: i < FULL ? 'kickflip' : null };
+    });
+    expect(flip.peak).toBeGreaterThan(0.5);
+    expect(Math.abs(flip.peak - ollie.peak)).toBeLessThan(0.02);
+    expect(trickAtRelease).toBe('kickflip');
+    expect(flip.landing!.airTricks).toEqual(['kickflip']);
+    expect(flip.landing!.ollied).toBe(false);
+  });
+
+  it('crouches and reports a charge cue while J is held on the ground', () => {
+    const { world, s } = rider();
+    for (let i = 0; i < 10; i++) step(world, s, { flipHeld: 'kickflip' });
+    expect(s.isAirborne).toBe(false);
+    expect(s.crouched).toBe(true);
+    expect(s.framingCue).toBe('charge');
+  });
+
+  it('reports popped until the landing after a J flip, then none', () => {
+    const { world, s } = rider();
+    for (let i = 0; i < 20; i++) step(world, s, { flipHeld: 'kickflip' });
+    const cues = new Set<string>();
+    let landed = false;
+    for (let i = 0; i < 120 && !landed; i++) {
+      step(world, s, {});
+      if (s.isAirborne) cues.add(s.framingCue);
+      landed = s.consumeLanding() !== null;
+    }
+    expect(landed).toBe(true);
+    expect([...cues]).toEqual(['popped']);
+    expect(s.framingCue).toBe('none');
+  });
+
+  it('throws the flip in the air with no second pop when the rider rolls off a ledge while J is held', () => {
+    const world = makeWorld();
+    addBox(world, 0, -2, 2, 1, 2); // top at 1 m, edge at z -4
+    const s = new Skater(world, { x: 0, y: 1.9, z: -2.5 });
+    setSpeed(s, 4);
+    let released = false;
+    const r = untilLanding(world, s, 200, () => {
+      if (s.isAirborne) released = true;
+      return { flipHeld: released ? null : 'kickflip' };
+    });
+    expect(released).toBe(true);
+    expect(r.peak).toBeLessThan(1.02);
+    expect(r.landing!.airTricks).toEqual(['kickflip']);
+  });
+
+  it('lets Space own the charge when it is held first', () => {
+    const { world, s } = rider();
+    const r = untilLanding(world, s, 200, (i) => ({ ollieHeld: i < 20, flipHeld: i >= 5 && i < 20 ? 'kickflip' : null }));
+    expect(r.landing!.ollied).toBe(true);
+    expect(r.landing!.airTricks).toEqual([]);
+  });
+
+  it('lets J own the charge when it is held first', () => {
+    const { world, s } = rider();
+    const r = untilLanding(world, s, 200, (i) => ({ flipHeld: i < 20 ? 'kickflip' : null, ollieHeld: i >= 5 && i < 20 }));
+    expect(r.landing!.ollied).toBe(false);
+    expect(r.landing!.airTricks).toEqual(['kickflip']);
+  });
+
+  it('drops a held J on clearHeld: nothing fires on the later release', () => {
+    const { world, s } = rider();
+    for (let i = 0; i < 15; i++) step(world, s, { flipHeld: 'kickflip' });
+    s.clearHeld();
+    for (let i = 0; i < 5; i++) step(world, s, { flipHeld: 'kickflip' });
+    expect(s.framingCue).toBe('none');
+    for (let i = 0; i < 30; i++) {
+      step(world, s, {});
+      expect(s.isAirborne).toBe(false);
+    }
+    expect(s.trick).toBe('none');
+  });
+
+  it('reports air for a grab pressed in the air after a Space ollie, held until landing', () => {
+    const { world, s } = rider();
+    for (let i = 0; i < 20; i++) step(world, s, { ollieHeld: true });
+    step(world, s, {});
+    expect(s.isAirborne).toBe(true);
+    expect(s.startGrab('indy')).toBe(true);
+    const cues = new Set<string>();
+    for (let i = 0; i < 120 && s.isAirborne; i++) { step(world, s, {}); if (s.isAirborne) cues.add(s.framingCue); }
+    expect([...cues]).toEqual(['air']);
+  });
+
+  it('pops out of a manual into the flip on release', () => {
+    const { world, s } = rider(6);
+    expect(s.startManual('manual')).toBe(true);
+    for (let i = 0; i < 15; i++) step(world, s, { flipHeld: 'kickflip' });
+    step(world, s, {});
+    expect(s.isAirborne).toBe(true);
+    expect(s.trick).toBe('kickflip');
+  });
+
+  it('reports grind while grinding', () => {
+    const { s } = rider();
+    s.setGrinding('fifty_fifty');
+    expect(s.framingCue).toBe('grind');
+  });
+
+  it('never reports a cue for a plain Space ollie', () => {
+    const { world, s } = rider();
+    const cues = new Set<string>();
+    untilLanding(world, s, 200, (i) => { cues.add(s.framingCue); return { ollieHeld: i < 20 }; });
+    expect([...cues]).toEqual(['none']);
+  });
+});
