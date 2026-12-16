@@ -422,7 +422,7 @@ export class HUD {
     if (!this.balanceEl) {
       this.balanceEl = document.createElement('div');
       Object.assign(this.balanceEl.style, {
-        position: 'absolute', bottom: '30%', left: '50%', width: '220px', height: '10px', marginLeft: '-110px',
+        position: 'absolute', bottom: '16%', left: '50%', width: '220px', height: '10px', marginLeft: '-110px',
         background: 'linear-gradient(90deg, #e63946, #ffd166 30%, #3fb950 45%, #3fb950 55%, #ffd166 70%, #e63946)',
         borderRadius: '5px', pointerEvents: 'none', zIndex: '40',
       });
