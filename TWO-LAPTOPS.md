@@ -21,6 +21,7 @@ Overwrite this section at the end of every session. It stands in for Claude's me
   3. Bails and get-up: `feat/bails`. Nine falls in `src/player/bail/falls.ts`, the body's motion in `BailBody.ts`, posing in `FallPoser.ts`.
   4. Walking off the board looks unnatural (`SkaterModel.walkFootLocal`: sliding sine feet, no heel-toe or hip motion; arms only twist). Not started.
   5. Layouts of all three zones, from real spots: 7Hills Skatepark, Al-Thaqafeh Street in Shmeisani, the Al-Kalha stairs. Not started.
+- **Known problem, rails:** `objects/Rail.ts` puts the rail and its collider at `position.y` but the grind line `height` above it, and `main.ts` puts the rider's centre, not their feet, on that line, so grinding sinks the rider 0.9 m. Fix both together; `RiderMode.bail` relies on the second one for grind bails.
 - **Next:** piece 4, the walk.
 - **Where to tune:** `LandingJudge.ts` (bail strictness), `src/player/tricks/catalog.ts` (trick timing), `src/player/anim/poses.ts` and `src/player/anim/tricks.ts` (poses). With `npm run dev` running, `/pose-lab.html` shows poses from four angles, and `/pose-lab.html?s=fall&fall=all` shows every fall frame by frame (`&skin=alien`, `&view=front`, `&side=-1`).
 
