@@ -33,6 +33,7 @@ export class SettingsMenu extends Screen {
       el('h2', null, 'Settings'),
       slider('Sound', 'sound'),
       slider('Music', 'music'),
+      choice('Light', 'time', [['auto', 'Amman now'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']]),
       choice('Picture', 'quality', QUALITIES),
       onOff('Camera shake', 'shake'),
       onOff('Slow motion', 'slowMotion'),

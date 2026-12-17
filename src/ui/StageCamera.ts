@@ -12,15 +12,18 @@ const _look = new THREE.Vector3();
 /** Camera behind the menus: it drifts in front of the standing rider, who stays in the part the panel leaves free */
 export class StageCamera {
   private time = 0;
+  /** Follows a jump from behind, so the rider is seen to rise */
+  private floor = 0;
   occluder: ((from: THREE.Vector3, to: THREE.Vector3) => number | null) | null = null;
 
   /** panel: pixels covered on the left */
   update(dt: number, cam: THREE.PerspectiveCamera, stage: Stage, feet: THREE.Vector3, yaw: number, panel: number): void {
     this.time += dt;
     const s = SHOT[stage], a = yaw + 0.5 + Math.sin(this.time * s.turn) * s.swing;
+    this.floor += (feet.y - this.floor) * (Math.abs(feet.y - this.floor) > 2 ? 1 : Math.min(1, dt * 2.2));
     cam.fov = s.fov;
-    _look.set(feet.x, feet.y + s.look, feet.z);
-    cam.position.set(feet.x + Math.sin(a) * s.distance, feet.y + s.height, feet.z + Math.cos(a) * s.distance);
+    _look.set(feet.x, this.floor + s.look, feet.z);
+    cam.position.set(feet.x + Math.sin(a) * s.distance, this.floor + s.height, feet.z + Math.cos(a) * s.distance);
     const hit = this.occluder?.(_look, cam.position) ?? null;
     if (hit !== null) cam.position.lerp(_look, 1 - Math.max(0.35, (hit - 0.25) / s.distance));
     cam.lookAt(_look);

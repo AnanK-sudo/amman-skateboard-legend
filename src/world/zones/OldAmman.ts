@@ -1,3 +1,4 @@
+import { lightAtNight } from '@/shaders/night';
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { Zone, ZoneConfig } from '../ZoneBase';
@@ -137,9 +138,9 @@ export class OldAmman implements Zone {
     }
 
     // ── Islamic arch windows ──
-    const winMat = new THREE.MeshStandardMaterial({
+    const winMat = lightAtNight(new THREE.MeshStandardMaterial({
       color: 0x1a2e3a, roughness: 0.05, metalness: 0.7,
-    });
+    }), 'pane');
     const archFrameMat = lightMat;
     const shutterMat = new THREE.MeshStandardMaterial({ color: 0x6b4520, roughness: 0.85 });
 

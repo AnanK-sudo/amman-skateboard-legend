@@ -1,6 +1,9 @@
+import type { TimeChoice } from './TimeOfDay';
+
 export type Quality = 'auto' | 'high' | 'medium' | 'low';
 
 export interface SettingsData {
+  time: TimeChoice;
   /** 0 to 1 */
   sound: number;
   music: number;
@@ -12,7 +15,7 @@ export interface SettingsData {
 }
 
 const KEY = 'anan_skate_settings';
-const DEFAULTS: SettingsData = { sound: 0.8, music: 0.5, quality: 'auto', shake: true, slowMotion: true, hints: true };
+const DEFAULTS: SettingsData = { time: 'auto', sound: 0.8, music: 0.5, quality: 'auto', shake: true, slowMotion: true, hints: true };
 
 /** Player preferences, saved as they change */
 export class Settings {

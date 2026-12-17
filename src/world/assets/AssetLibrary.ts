@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { CATALOG, KITS } from './catalog.gen';
+import { lightAtNight } from '@/shaders/night';
 import { toonify } from '@/shaders/GraffitiMaterial';
 
 export interface KitLoader { load(url: string): Promise<THREE.Object3D> }
@@ -53,6 +54,7 @@ function prepare(root: THREE.Object3D, kit: string): void {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => toonify(m)) : toonify(mesh.material);
+      if (kit === 'facades') for (const m of [mesh.material].flat()) lightAtNight(m as THREE.MeshToonMaterial, 'facade');
       mesh.castShadow = castShadow;
       mesh.receiveShadow = true;
     });

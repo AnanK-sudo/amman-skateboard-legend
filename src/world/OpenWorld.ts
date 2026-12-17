@@ -7,6 +7,9 @@ import type { GrindPath } from '@/player/grindMerge';
 import { bakeStatic } from './geometry/bakeStatic';
 
 export interface Bounds { x0: number; x1: number; z0: number; z1: number }
+/** Height of the glass on the street lamp model */
+const LAMP_HEAD = 4.2;
+
 export interface Region { zone: Zone; offset: THREE.Vector3; root: THREE.Scene; bounds: Bounds | null }
 
 /**
@@ -57,6 +60,13 @@ export class OpenWorld {
 
   spawnOf(r: Region): THREE.Vector3 {
     return r.zone.config.spawnPoint.clone().add(r.offset);
+  }
+
+  /** The light of every street lamp, in the world */
+  lampHeads(): THREE.Vector3[] {
+    return this.regions.flatMap((r) => (r.zone.layout?.placements ?? [])
+      .filter((p) => p.id === 'cityprops/StreetLight')
+      .map((p) => new THREE.Vector3(p.x, (p.y ?? 0) + LAMP_HEAD, p.z).add(r.offset)));
   }
 
   private paths: GrindPath[] | null = null;
