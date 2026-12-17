@@ -46,6 +46,15 @@ describe('TrickSystem', () => {
     expect(tricks.comboScore).toBe(0);
   });
 
+  it('a grind that goes on keeps earning, multiplied, in whole points', () => {
+    tricks.extend(50);
+    expect(tricks.comboScore).toBe(0);
+    tricks.landTrick('kickflip');
+    tricks.landTrick('nosegrind');
+    for (let i = 0; i < 10; i++) tricks.extend(3.33);
+    expect(tricks.comboScore).toBe((200 + 633) * 2);
+  });
+
   it('every catalog trick has a base score', () => {
     for (const id of ['ollie', 'kickflip', 'impossible', 'hardflip', 'tre_flip', 'indy', 'stalefish', 'smith', 'nose_manual', 'spin_540']) {
       expect(tricks.getBaseScore(id)).toBeGreaterThan(0);

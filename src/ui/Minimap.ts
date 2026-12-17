@@ -1,6 +1,6 @@
 import { el } from './dom';
 
-export interface MapShape { x: number; z: number; w: number; d: number; yaw: number; color: string }
+export interface MapShape { x: number; z: number; w: number; d: number; yaw: number; color: string; /** Triangles seen from above, as x, z pairs from the middle; without them it is a rectangle */ tris?: number[] }
 export interface MapLine { x0: number; z0: number; x1: number; z1: number }
 export interface MapView { canvas: HTMLCanvasElement }
 
@@ -30,7 +30,20 @@ export class Minimap implements MapView {
       c.translate((s.x - bounds.x0) * SCALE, (s.z - bounds.z0) * SCALE);
       c.rotate(-s.yaw);
       c.fillStyle = s.color;
-      c.fillRect(-s.w * SCALE / 2, -s.d * SCALE / 2, s.w * SCALE, s.d * SCALE);
+      if (s.tris) {
+        c.beginPath();
+        for (let i = 0; i < s.tris.length; i += 6) {
+          c.moveTo(s.tris[i] * SCALE, s.tris[i + 1] * SCALE);
+          c.lineTo(s.tris[i + 2] * SCALE, s.tris[i + 3] * SCALE);
+          c.lineTo(s.tris[i + 4] * SCALE, s.tris[i + 5] * SCALE);
+          c.closePath();
+        }
+        c.fill();
+        // Closes the hairlines between neighbours
+        c.strokeStyle = s.color;
+        c.lineWidth = 1;
+        c.stroke();
+      } else c.fillRect(-s.w * SCALE / 2, -s.d * SCALE / 2, s.w * SCALE, s.d * SCALE);
       c.restore();
     }
     c.strokeStyle = '#ff6b35';

@@ -24,7 +24,7 @@ export class TrickSystem {
   /** What the multiplier would be with this trick landed too */
   multiplierWith(id: string): number { return new Set([...this.chain.map(t => t.ids[0]), id]).size; }
   get manualsInCombo(): number { return this.chain.filter(t => TRICKS[t.ids[0]]?.family === 'manual').length; }
-  get comboScore(): number { return this.chain.reduce((s, t) => s + t.points, 0) * this.comboMultiplier; }
+  get comboScore(): number { return Math.round(this.chain.reduce((s, t) => s + t.points, 0)) * this.comboMultiplier; }
   /** What was landed, one id a trick, for the special meter */
   get comboIds(): string[] { return this.chain.map(t => t.ids[0]); }
   get comboChain(): string[] { return this.chain.map(t => t.name); }
@@ -43,6 +43,12 @@ export class TrickSystem {
     this.chain.push(trick);
     this.landed.push(trick);
     return trick;
+  }
+
+  /** A grind or manual still going on keeps earning */
+  extend(points: number): void {
+    const last = this.chain[this.chain.length - 1];
+    if (last) last.points += points;
   }
 
   /** Scores everything from one clean air: spins multiply and prefix the flips and grabs */
