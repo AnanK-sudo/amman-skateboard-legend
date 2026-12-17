@@ -611,7 +611,7 @@ export class Skater {
     } else {
       // Rolling resistance is light between strokes and in manuals, stronger when coasting
       // On slopes it stays light too, so gravity decides how far up a face you get
-      this._speed *= (1 - (this.isPushing || input.forward || inManual || onSlope ? 0.3 : 2) * delta);
+      if (!this.airborne) this._speed *= (1 - (this.isPushing || input.forward || inManual || onSlope ? 0.3 : 2) * delta);
       if (this._speed < 0.01 && !onSlope) this._speed = 0;
     }
     // With K pressed for a handplant the climb is easier, so an ordinary run-up makes the lip
@@ -833,9 +833,10 @@ export class Skater {
   }
 
   private pop(velocity: number, ollie: boolean): void {
-    // The pop pushes off the board, along the surface normal, on top of the speed along the surface
+    // The pop pushes off the board, along the surface normal, on top of the speed along the surface.
+    // Off kickers and banks it takes none of the speed away, so the gap behind them can be cleared
     const p = this.airborne || this._grindType !== null ? 0 : this.pitch;
-    const horizontal = this._speed * Math.cos(p) - velocity * Math.sin(p);
+    const horizontal = this._speed * Math.cos(p) - (p > 0 && p < PIPE_PITCH ? 0 : velocity * Math.sin(p));
     const up = velocity * Math.cos(p);
     this.leaveGround(this._speed * Math.sin(p) + (p > PIPE_PITCH ? Math.max(up, this.lipBoost(velocity)) : up));
     // On vert the push off the wall would throw the rider out over the flat: keep them over the face

@@ -34,11 +34,11 @@ describe('toonify', () => {
 
 describe('createTexturedToon', () => {
   it('repeats once per tile and caches by name, tile and tint', () => {
-    const a = createTexturedToon('concrete_bare', 2);
+    const a = createTexturedToon('metal', 2);
     expect(a.map?.repeat.x).toBeCloseTo(0.5);
     expect(a.map?.wrapS).toBe(THREE.RepeatWrapping);
-    expect(createTexturedToon('concrete_bare', 2)).toBe(a);
-    expect(createTexturedToon('concrete_bare', 2, 0xff0000)).not.toBe(a);
+    expect(createTexturedToon('metal', 2)).toBe(a);
+    expect(createTexturedToon('metal', 2, 0xff0000)).not.toBe(a);
   });
 });
 

@@ -20,11 +20,11 @@ describe('judgeLanding', () => {
     expect(judgeLanding({ ...clean, spinResidualDeg: -31 })).toEqual({ clean: false, reason: 'crooked' });
   });
 
-  it('bails on big drops unless crouched, and always above 6 m', () => {
-    expect(judgeLanding({ ...clean, dropHeight: 2.5 })).toEqual({ clean: true });
-    expect(judgeLanding({ ...clean, dropHeight: 2.6 })).toEqual({ clean: false, reason: 'drop' });
-    expect(judgeLanding({ ...clean, dropHeight: 5.9, crouched: true })).toEqual({ clean: true });
-    expect(judgeLanding({ ...clean, dropHeight: 6.1, crouched: true })).toEqual({ clean: false, reason: 'drop' });
+  it('bails on big drops unless crouched, and always above 8 m', () => {
+    expect(judgeLanding({ ...clean, dropHeight: 4 })).toEqual({ clean: true });
+    expect(judgeLanding({ ...clean, dropHeight: 4.1 })).toEqual({ clean: false, reason: 'drop' });
+    expect(judgeLanding({ ...clean, dropHeight: 7.9, crouched: true })).toEqual({ clean: true });
+    expect(judgeLanding({ ...clean, dropHeight: 8.1, crouched: true })).toEqual({ clean: false, reason: 'drop' });
   });
 });
 

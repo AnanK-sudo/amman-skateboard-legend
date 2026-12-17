@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { Zone, ZoneConfig } from '../ZoneBase';
 import { Rail } from '../objects/Rail';
-import { QuarterPipe } from '../objects/QuarterPipe';
+import { Bowl } from '@/world/objects/Bowl';
 import { LaunchRamp } from '../objects/LaunchRamp';
 import { Ledge } from '../objects/Ledge';
 import { Platform } from '../objects/Platform';
@@ -16,6 +16,9 @@ import { OLD_AMMAN_PICKUPS } from './layouts/oldAmman.pickups';
 import { OLD_AMMAN_LAYOUT, OLD_AMMAN_BUILDINGS, OLD_AMMAN_MINARETS, type BuildingSpec, type MinaretSpec } from './layouts/oldAmman';
 
 // 7 Hills Skate Park, Amman, Jordan — daytime, limestone architecture
+/** Cool grey for everything that is skated, so it stands out from the warm stone around it */
+const RIDDEN = 0xc3cbd2;
+
 export class OldAmman implements Zone {
   readonly kits = kitsFor(OLD_AMMAN_LAYOUT.placements);
   readonly layout = OLD_AMMAN_LAYOUT;
@@ -93,8 +96,8 @@ export class OldAmman implements Zone {
   // Limestone Amman building — Islamic arch windows, facade bands, cornice, balconies
   private addBuilding(scene: THREE.Scene, world: CANNON.World, spec: BuildingSpec): void {
     const { w, h, d, color: baseColor } = spec;
-    const stoneMat   = createTexturedToon('stucco', 3, baseColor);
-    const lightMat   = createTexturedToon('stucco', 3, Math.min(0xffffff, baseColor + 0x141410));
+    const stoneMat   = createTexturedToon('stonewall', 3, baseColor);
+    const lightMat   = createTexturedToon('stonewall', 3, Math.min(0xffffff, baseColor + 0x141410));
     const darkMat    = createTexturedToon('stonewall', 3, 0xe8dcc0);
 
     const group = new THREE.Group();
@@ -283,8 +286,8 @@ export class OldAmman implements Zone {
   // Minaret — tall slender tower with Islamic tiers, typical of Amman mosques
   private addMinaret(scene: THREE.Scene, world: CANNON.World, spec: MinaretSpec): void {
     const { x, z, h, y0 } = spec;
-    const stoneMat  = createTexturedToon('stucco', 2.5, 0xd8c8a0);
-    const accentMat = createTexturedToon('stucco', 2.5, 0xe8d8b0);
+    const stoneMat  = createTexturedToon('stonewall', 2.5, 0xd8c8a0);
+    const accentMat = createTexturedToon('stonewall', 2.5, 0xe8d8b0);
     const start = this.objects.length;
     const r = 0.7;
 
@@ -332,7 +335,7 @@ export class OldAmman implements Zone {
     scene: THREE.Scene, world: CANNON.World,
     x: number, z: number,
     width: number, height: number, depth: number,
-    rotY = 0, color = 0xb8a880,
+    rotY = 0, color = RIDDEN,
   ): void {
     const shape = new THREE.Shape();
     shape.moveTo(0, 0);
@@ -342,6 +345,8 @@ export class OldAmman implements Zone {
 
     const geo = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false });
     geo.translate(-depth / 2, 0, -width / 2);
+    // Drawn climbing along x; a bank at rotation 0 comes down toward +z
+    geo.rotateY(-Math.PI / 2);
 
     const mesh = new THREE.Mesh(geo, createConcreteMaterial(color));
     mesh.position.set(x, 0, z);
@@ -387,7 +392,7 @@ export class OldAmman implements Zone {
     this.addBody(world, groundBody);
 
     // Concrete park surface — real PBR texture from Poly Haven
-    const concreteMat = createTexturedToon('sidewalk', 4, 0xe6d9bc);
+    const concreteMat = createTexturedToon('stonewall', 4, 0xe0cfa8);
     const concrete = new THREE.Mesh(planeWithWorldUVs(48, 36), concreteMat);
     concrete.rotation.x = -Math.PI / 2;
     concrete.position.set(0, 0.01, 2);
@@ -400,118 +405,30 @@ export class OldAmman implements Zone {
     this.addDecal(scene, 14, 0.025, 2, 0.12, 32, 0xfaf5e0, 0);       // right edge
 
     // =========================================================
-    // BOWL — large pool, west-center of park
+    // THE THEATRE: a bowl open toward the square, after the Roman one across the valley
     // =========================================================
-    const bowlCenter = new THREE.Vector3(-10, 0, 0);
-    const bowlRadius = 8;
-    const bowlDepth = 2.5;
-    const bowlSegments = 20;
-
-    const bowlFloorMat = createConcreteMaterial(0xb0a280);
-    const bowlFloor = new THREE.Mesh(new THREE.CircleGeometry(bowlRadius - 0.6, bowlSegments), bowlFloorMat);
-    bowlFloor.rotation.x = -Math.PI / 2;
-    bowlFloor.position.set(bowlCenter.x, -bowlDepth + 0.02, bowlCenter.z);
-    bowlFloor.receiveShadow = true;
-    this.addMesh(scene, bowlFloor);
-
-    const bowlFloorBody = new CANNON.Body({
-      type: CANNON.Body.STATIC,
-      shape: new CANNON.Box(new CANNON.Vec3(bowlRadius, 0.15, bowlRadius)),
-      position: new CANNON.Vec3(bowlCenter.x, -bowlDepth, bowlCenter.z),
-    });
-    this.addBody(world, bowlFloorBody);
-
-    // Bowl walls — limestone-tinted concrete panels with graffiti accents
-    const bowlWallColors = [0xc0b090, 0xb8a888, 0xbcae8a, 0xb4a882, 0xc4b494, 0xb8aa84];
-    const graffitiColors = [0x6a4ca0, 0x4a6ab8, 0x7a3080, 0x3a5090];
-    for (let i = 0; i < bowlSegments; i++) {
-      const angle = (i / bowlSegments) * Math.PI * 2;
-      const nextAngle = ((i + 1) / bowlSegments) * Math.PI * 2;
-      const midAngle = (angle + nextAngle) / 2;
-
-      const panelWidth = 2 * bowlRadius * Math.sin(Math.PI / bowlSegments) + 0.05;
-      const wx = bowlCenter.x + Math.cos(midAngle) * (bowlRadius - 0.25);
-      const wz = bowlCenter.z + Math.sin(midAngle) * (bowlRadius - 0.25);
-
-      const useGraffiti = i % 4 === 0;
-      const color = useGraffiti
-        ? graffitiColors[Math.floor(i / 4) % graffitiColors.length]
-        : bowlWallColors[i % bowlWallColors.length];
-
-      const wallMat = useGraffiti
-        ? new THREE.MeshStandardMaterial({ color, roughness: 0.8 })
-        : createConcreteMaterial(color);
-
-      const wallMesh = new THREE.Mesh(new THREE.BoxGeometry(panelWidth, bowlDepth + 0.6, 0.5), wallMat);
-      wallMesh.position.set(wx, -bowlDepth / 2 + 0.3, wz);
-      wallMesh.rotation.y = -midAngle + Math.PI / 2;
-      wallMesh.castShadow = true;
-      wallMesh.receiveShadow = true;
-      this.addMesh(scene, wallMesh);
-
-      const wallBody = new CANNON.Body({
-        type: CANNON.Body.STATIC,
-        shape: new CANNON.Box(new CANNON.Vec3(panelWidth / 2, (bowlDepth + 0.6) / 2, 0.25)),
-        position: new CANNON.Vec3(wx, -bowlDepth / 2 + 0.3, wz),
-      });
-      wallBody.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), -midAngle + Math.PI / 2);
-      this.addBody(world, wallBody);
-    }
-
-    // Bowl coping — polished metal rim
-    const copingMat = new THREE.MeshStandardMaterial({ color: 0xa0a0a0, roughness: 0.2, metalness: 0.8 });
-    for (let i = 0; i < bowlSegments; i++) {
-      const angle = (i / bowlSegments) * Math.PI * 2;
-      const nextAngle = ((i + 1) / bowlSegments) * Math.PI * 2;
-      const midAngle = (angle + nextAngle) / 2;
-      const cw = 2 * bowlRadius * Math.sin(Math.PI / bowlSegments) + 0.1;
-      const cx = bowlCenter.x + Math.cos(midAngle) * bowlRadius;
-      const cz = bowlCenter.z + Math.sin(midAngle) * bowlRadius;
-      const coping = new THREE.Mesh(new THREE.BoxGeometry(cw, 0.12, 0.15), copingMat);
-      coping.position.set(cx, 0.06, cz);
-      coping.rotation.y = -midAngle + Math.PI / 2;
-      coping.castShadow = true;
-      this.addMesh(scene, coping);
-    }
-
-    // =========================================================
-    // QUARTER PIPES
-    // =========================================================
-    const rampMat = createConcreteMaterial(0xb8aa88);
-    for (const [rx, rz, rot] of [
-      [-10, -10, 0],
-      [-10, 10, Math.PI],
-      [-20, 0, Math.PI / 2],
-      [0, 0, -Math.PI / 2],
-    ] as [number, number, number][]) {
-      // Stand-ins until piece 5 replaces Old Amman's skate features
-      const qp = new QuarterPipe({
-        position: new THREE.Vector3(rx, 0, rz),
-        width: 10, height: 2.5, rotation: rot,
-      }, world);
-      qp.mesh.traverse(c => { if ((c as THREE.Mesh).isMesh && c.name !== 'coping') (c as THREE.Mesh).material = rampMat; });
-      this.addMesh(scene, qp.mesh);
-      this.bodies.push(qp.body);
-    }
+    const theatre = new Bowl({ position: new THREE.Vector3(-13, 0, 0), floorRadius: 6.6, height: 2.5, deck: 1.2, opening: 2.2 }, world);
+    this.addMesh(scene, theatre.mesh);
+    this.bodies.push(theatre.body);
 
     // =========================================================
     // BANKS
     // =========================================================
-    this.addBank(scene, world, 2, -6, 6, 1.0, 3.0, 0, 0xb4a882);
-    this.addBank(scene, world, 2, 8, 6, 1.0, 3.0, Math.PI, 0xb4a882);
-    this.addBank(scene, world, -5, -6, 4, 0.8, 2.5, 0, 0xb0a47e);
-    this.addBank(scene, world, -5, 8, 4, 0.8, 2.5, Math.PI, 0xb0a47e);
+    this.addBank(scene, world, 2, -6, 6, 1.0, 3.0, 0);
+    this.addBank(scene, world, 2, 8, 6, 1.0, 3.0, Math.PI);
+    this.addBank(scene, world, -5, -6, 4, 0.8, 2.5, 0);
+    this.addBank(scene, world, -5, 8, 4, 0.8, 2.5, Math.PI);
 
     // =========================================================
     // HUBBA / PLATFORM
     // =========================================================
-    const platMat = createConcreteMaterial(0xc0b290);
+    const platMat = createConcreteMaterial(RIDDEN);
     const hubba = new Platform({ position: new THREE.Vector3(12, 0, -8), width: 12, height: 0.6, depth: 6 }, world);
     hubba.mesh.material = platMat;
     this.addMesh(scene, hubba.mesh);
     this.bodies.push(hubba.body);
 
-    this.addBank(scene, world, 12, -4.5, 10, 0.6, 1.5, 0, 0xb8aa88);
+    this.addBank(scene, world, 12, -4.5, 10, 0.6, 1.5, 0);
 
     for (const [lx, lz, lr] of [[7, -8, 0], [17, -8, 0]] as [number, number, number][]) {
       const l = new Ledge({ position: new THREE.Vector3(lx, 0.6, lz), length: 6, height: 0.35, width: 0.5, rotation: lr }, world);
@@ -528,7 +445,7 @@ export class OldAmman implements Zone {
     // MANUAL PAD
     // =========================================================
     const manPad = new Platform({ position: new THREE.Vector3(14, 0, 8), width: 8, height: 0.3, depth: 4 }, world);
-    manPad.mesh.material = createConcreteMaterial(0xc2b492);
+    manPad.mesh.material = createConcreteMaterial(RIDDEN);
     this.addMesh(scene, manPad.mesh);
     this.bodies.push(manPad.body);
 
@@ -561,7 +478,7 @@ export class OldAmman implements Zone {
 
     // Launch ramp
     const launch = new LaunchRamp({ position: new THREE.Vector3(20, 0, 12), width: 4, height: 1.2, rotation: Math.PI }, world);
-    launch.mesh.traverse(c => { if ((c as THREE.Mesh).isMesh) (c as THREE.Mesh).material = createConcreteMaterial(0xb8ae86); });
+    launch.mesh.traverse(c => { if ((c as THREE.Mesh).isMesh) (c as THREE.Mesh).material = createConcreteMaterial(RIDDEN); });
     this.addMesh(scene, launch.mesh);
     this.bodies.push(launch.body);
 

@@ -31,6 +31,7 @@ import { renderPortraits } from '@/player/skinPortraits';
 import { DECKS, deckById } from '@/world/decks';
 import type { Region } from '@/world/OpenWorld';
 import { buildOpenWorld, WORLD_LIMITS } from '@/world/worldLayout';
+import { createHills } from '@/world/Hills';
 import { mapShapes } from '@/world/mapShapes';
 import { library } from '@/world/assets/AssetLibrary';
 import { Pedestrians, type Reaction } from '@/world/people/Pedestrians';
@@ -79,6 +80,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const sky = createSky(scene);
 const sun = createLights(scene);
+scene.add(createHills());
 
 const settings = new Settings();
 const save = SaveManager.load();

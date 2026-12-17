@@ -26,7 +26,7 @@ Measured on laptop B (RTX 4050, 1280x720): 24 to 32 ms a frame in every zone. Th
 - [x] B4 The minimap is blank away from the world origin, and shows nothing but the player
 - [x] B5 15 challenges exist, but nothing shows them, their progress, or that one was completed. Every zone counts for every challenge
 - [x] B6 Score starts at the high score, so NEW BEST shows on every banked combo
-- [ ] B7 Old Amman banks slope a quarter turn off
+- [x] B7 Old Amman banks slope a quarter turn off
 - [x] B8 Blob shadow and board trail sit at a fixed height, so they are under ramps and decks
 - [x] B9 No way to mute or turn the sound down
 - [x] B10 Time played counts from page load, menus included
@@ -40,12 +40,12 @@ Measured on laptop B (RTX 4050, 1280x720): 24 to 32 ms a frame in every zone. Th
 - [ ] S5 Split three.js out of the 1.3 MB bundle so it stays cached between deploys
 
 ### Looks
-- [ ] V1 Concrete is stretched into streaks down the sides of ramps, ledges and boxes. Give ramps real texture coordinates
-- [ ] V2 Old Amman ramps are flat cream with no texture
-- [ ] V3 Sky: sun glow, clouds, and a hazy skyline of Amman hills instead of a brown band on the horizon
-- [ ] V4 Shadows go nearly black, and the vignette is heavy. Lift them; warmer sun, cooler shade
+- [x] V1 Concrete is stretched into streaks down the sides of ramps, ledges and boxes. Give ramps real texture coordinates
+- [x] V2 Old Amman ramps are flat cream with no texture
+- [x] V3 Sky: sun glow, clouds, and a hazy skyline of Amman hills instead of a brown band on the horizon
+- [x] V4 Shadows go nearly black, and the vignette is heavy. Lift them; warmer sun, cooler shade
 - [x] V5 Depth of field blurs most of the street while riding. Keep it for big moves
-- [ ] V6 Plazas are one huge repeated texture: break it up with large soft variation
+- [x] V6 Plazas are one huge repeated texture: break it up with large soft variation
 - [x] V7 Board trail is a one-pixel line. Make it a ribbon that follows the board
 - [x] V8 Dust is grey squares. Soft puffs
 - [x] V9 Speed lines are an invisible overlay. Real streaks at high speed
@@ -74,3 +74,11 @@ Measured on laptop B (RTX 4050, 1280x720): 24 to 32 ms a frame in every zone. Th
 ## C. Second look
 
 Play every zone again after B, list what is left here, build it, deploy.
+
+## C. Second look (2026-12-17)
+- [x] C1 Pops off kickers lost up to half the forward speed, and the air slowed the rider like ground. Both fixed: gaps can be cleared
+- [x] C2 A full ollie off a kicker counted as too high a drop. Safe drop 2.5 to 4 m, crouched 6 to 8 m
+- [x] C3 Downtown had no ramp: half-pipe, decks behind the stairs, hubbas, dumpster and dock kickers
+- [x] C4 Both bowls were a ring of boxes above a hidden floor: real bowl, open on one side
+- [ ] C5 Time of day: day, sunset and night with lamps
+- [ ] C6 The title screen shows somebody skating

@@ -3,6 +3,8 @@ import * as CANNON from 'cannon-es';
 import { Zone, ZoneConfig } from '../ZoneBase';
 import { Rail } from '../objects/Rail';
 import { QuarterPipe } from '../objects/QuarterPipe';
+import { Bank } from '@/world/objects/Bank';
+import { Bowl } from '@/world/objects/Bowl';
 import { LaunchRamp } from '../objects/LaunchRamp';
 import { Ledge } from '../objects/Ledge';
 import { Platform } from '../objects/Platform';
@@ -13,6 +15,11 @@ import { placeAll, kitsFor } from '@/world/assets/place';
 import { SKATE_PARK_LAYOUT } from './layouts/skatePark';
 import { SKATE_PARK_PEOPLE } from './layouts/skatePark.people';
 import { SKATE_PARK_PICKUPS } from './layouts/skatePark.pickups';
+
+/** Cool grey for everything that is skated, so it stands out from the paving */
+const RIDDEN = 0xdfe8ee;
+/** Size of a hill's flat top, next to its foot */
+const TOP = 0.4;
 
 export class SkatePark implements Zone {
   readonly kits = kitsFor(SKATE_PARK_LAYOUT.placements);
@@ -43,70 +50,35 @@ export class SkatePark implements Zone {
     scene: THREE.Scene, world: CANNON.World,
     x: number, z: number,
     width: number, depth: number, height: number,
-    color = 0xb0a898
+    color = RIDDEN
   ) {
-    // Visual — smooth hill using a box with tapered top
-    const geo = boxWithWorldUVs(width, height, depth);
-    // Taper the top vertices inward for a rounded feel
-    const positions = geo.attributes.position;
-    for (let i = 0; i < positions.count; i++) {
-      const py = positions.getY(i);
-      if (py > 0) {
-        // Shrink top face slightly
-        positions.setX(i, positions.getX(i) * 0.7);
-        positions.setZ(i, positions.getZ(i) * 0.7);
-      }
-    }
-    positions.needsUpdate = true;
+    // A low pyramid, ridden over from any side. Seen and ridden on the same triangles
+    const w = width / 2, d = depth / 2, tw = w * TOP, td = d * TOP;
+    const corners = [[-w, 0, -d], [w, 0, -d], [w, 0, d], [-w, 0, d], [-tw, height, -td], [tw, height, -td], [tw, height, td], [-tw, height, td]];
+    const faces = [[4, 7, 6, 5], [3, 2, 6, 7], [1, 0, 4, 5], [2, 1, 5, 6], [0, 3, 7, 4]];
+    const vertices = faces.flatMap(([p, q, r, t]) => [p, q, r, p, r, t]).flatMap((i) => corners[i]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
     geo.computeVertexNormals();
-
     const mesh = new THREE.Mesh(geo, createTexturedToon('concrete_bare', 4, color));
-    mesh.position.set(x, height / 2, z);
+    mesh.position.set(x, 0, z);
     this.addMesh(scene, mesh);
-
-    // Physics — box for collision/raycast
-    const body = new CANNON.Body({
+    this.addBody(world, new CANNON.Body({
       type: CANNON.Body.STATIC,
-      shape: new CANNON.Box(new CANNON.Vec3(width / 2, height / 2, depth / 2)),
-      position: new CANNON.Vec3(x, height / 2, z),
-    });
-    this.addBody(world, body);
+      shape: new CANNON.Trimesh(vertices, vertices.slice(0, vertices.length / 3).map((_, i) => i)),
+      position: new CANNON.Vec3(x, 0, z),
+    }));
   }
 
   private createBank(
     scene: THREE.Scene, world: CANNON.World,
     x: number, z: number,
     width: number, height: number, depth: number,
-    rotation = 0, color = 0xb8aa88
+    rotation = 0, color = RIDDEN
   ) {
-    // A sloped bank/transition — wedge shape. `rotation` sets which way it climbs:
-    // 0 toward -Z, PI toward +Z, PI/2 toward -X, -PI/2 toward +X. The wedge's high side is local -X.
-    const yaw = rotation - Math.PI / 2;
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 0);
-    shape.lineTo(depth, 0);
-    shape.lineTo(0, height);
-    shape.closePath();
-
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false });
-    geo.translate(-depth / 2, 0, -width / 2);
-
-    const mesh = new THREE.Mesh(geo, createTexturedToon('concrete_bare', 4, color));
-    mesh.position.set(x, 0, z);
-    mesh.rotation.y = yaw;
-    this.addMesh(scene, mesh);
-
-    // Physics — trimesh. ExtrudeGeometry is non-indexed, so index the vertices in order.
-    const vertices = Array.from(geo.attributes.position.array);
-    const indices = geo.index ? Array.from(geo.index.array) : vertices.slice(0, vertices.length / 3).map((_, i) => i);
-    const trimesh = new CANNON.Trimesh(vertices, indices);
-    const body = new CANNON.Body({
-      type: CANNON.Body.STATIC,
-      shape: trimesh,
-      position: new CANNON.Vec3(x, 0, z),
-    });
-    body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), yaw);
-    this.addBody(world, body);
+    const bank = new Bank({ position: new THREE.Vector3(x, 0, z), width, height, depth, rotation, color }, world);
+    this.addMesh(scene, bank.mesh);
+    this.bodies.push(bank.body);
   }
 
   load(scene: THREE.Scene, world: CANNON.World): void {
@@ -156,56 +128,11 @@ export class SkatePark implements Zone {
     this.addMesh(scene, platLedge.mesh);
     this.bodies.push(platLedge.body);
 
-    // === BOWL AREA (west side) ===
-    // Simulated bowl with stepped circular walls
-    const bowlCenter = new THREE.Vector3(-18, 0, 0);
-    const bowlRadius = 6;
-    const bowlDepth = 2;
-    const bowlSegments = 16;
-
-    // Bowl floor (lowered)
-    const floorGeo = new THREE.CircleGeometry(bowlRadius - 0.5, bowlSegments);
-    const floorUV = floorGeo.attributes.uv;
-    for (let i = 0; i < floorUV.count; i++) floorUV.setXY(i, floorGeo.attributes.position.getX(i), floorGeo.attributes.position.getY(i));
-    const bowlFloor = new THREE.Mesh(floorGeo, createTexturedToon('concrete_bare', 4, 0x9a9080));
-    bowlFloor.rotation.x = -Math.PI / 2;
-    bowlFloor.position.set(bowlCenter.x, -bowlDepth + 0.01, bowlCenter.z);
-    this.addMesh(scene, bowlFloor);
-
-    // Bowl floor physics
-    const bowlFloorBody = new CANNON.Body({
-      type: CANNON.Body.STATIC,
-      shape: new CANNON.Box(new CANNON.Vec3(bowlRadius, 0.1, bowlRadius)),
-      position: new CANNON.Vec3(bowlCenter.x, -bowlDepth, bowlCenter.z),
-    });
-    this.addBody(world, bowlFloorBody);
-
-    // Bowl walls — ring of angled panels
-    for (let i = 0; i < bowlSegments; i++) {
-      const angle = (i / bowlSegments) * Math.PI * 2;
-      const nextAngle = ((i + 1) / bowlSegments) * Math.PI * 2;
-      const midAngle = (angle + nextAngle) / 2;
-
-      const wallWidth = 2 * bowlRadius * Math.sin(Math.PI / bowlSegments);
-      const wallX = bowlCenter.x + Math.cos(midAngle) * (bowlRadius - 0.2);
-      const wallZ = bowlCenter.z + Math.sin(midAngle) * (bowlRadius - 0.2);
-
-      const wallMesh = new THREE.Mesh(
-        boxWithWorldUVs(wallWidth, bowlDepth + 0.5, 0.4),
-        createTexturedToon('concrete_bare', 4, 0xa09888)
-      );
-      wallMesh.position.set(wallX, -bowlDepth / 2 + 0.25, wallZ);
-      wallMesh.rotation.y = -midAngle + Math.PI / 2;
-      this.addMesh(scene, wallMesh);
-
-      const wallBody = new CANNON.Body({
-        type: CANNON.Body.STATIC,
-        shape: new CANNON.Box(new CANNON.Vec3(wallWidth / 2, (bowlDepth + 0.5) / 2, 0.2)),
-        position: new CANNON.Vec3(wallX, -bowlDepth / 2 + 0.25, wallZ),
-      });
-      wallBody.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), -midAngle + Math.PI / 2);
-      this.addBody(world, wallBody);
-    }
+    // === BOWL (west side) ===
+    // Open toward the middle of the park, so the rider rolls straight in
+    const bowl = new Bowl({ position: new THREE.Vector3(-18.4, 0, 0), floorRadius: 4.2, height: 2.1, deck: 0.9, opening: 1.95 }, world);
+    this.addMesh(scene, bowl.mesh);
+    this.bodies.push(bowl.body);
 
     // === QUARTER PIPES (east side) ===
     // Faces look back into the park (they climb east), decks and solid backs against the east fence
@@ -224,9 +151,9 @@ export class SkatePark implements Zone {
     this.bodies.push(qp2.body);
 
     // === HILLS (scattered) ===
-    this.createHill(scene, world, 10, 10, 4, 4, 1.2);
-    this.createHill(scene, world, -8, 12, 5, 3, 0.8);
-    this.createHill(scene, world, 12, -8, 3, 5, 1.0);
+    this.createHill(scene, world, 10, 10, 4.6, 4.6, 0.95);
+    this.createHill(scene, world, -8, 12, 5, 3.4, 0.7);
+    this.createHill(scene, world, 12, -8, 3.6, 5, 0.75);
 
     // === CENTER AREA — flat with features ===
     // Fun box
@@ -293,7 +220,7 @@ export class SkatePark implements Zone {
 
     // Small bank for flow
     this.createBank(scene, world, -12, 8, 6, 1.0, 2.5, Math.PI / 2);
-    this.createBank(scene, world, 12, 8, 6, 1.0, 2.5, -Math.PI / 2);
+
 
     // === PYRAMID ===
     const pyramid = new Platform({

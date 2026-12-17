@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TILING } from '@/world/assets/catalog.gen';
+import { createSurface, type SurfaceKind } from './surface';
 
 function makeRamp(steps: number[]): THREE.DataTexture {
   const data = new Uint8Array(steps);
@@ -49,8 +50,16 @@ export function toonify(src: THREE.Material, ramp: THREE.DataTexture = ramp3): T
 const tilingCache = new Map<string, THREE.MeshToonMaterial>();
 const texLoader = new THREE.TextureLoader();
 
+/** Textures too small to cover a plaza or a ramp; these are drawn in the shader instead. light: how much of the tint comes back */
+const DRAWN: Partial<Record<keyof typeof TILING, { kind: SurfaceKind; light: number }>> = {
+  concrete_bare: { kind: 'concrete', light: 0.44 }, sidewalk: { kind: 'paving', light: 0.36 }, stonewall: { kind: 'stone', light: 0.5 },
+  stucco: { kind: 'plaster', light: 0.56 }, asphalt: { kind: 'asphalt', light: 0.2 },
+};
+
 // Expects geometry from worldUV.ts, whose UVs are in meters
 export function createTexturedToon(name: keyof typeof TILING, tileMeters: number, tint = 0xffffff, ramp: THREE.DataTexture = ramp3): THREE.MeshToonMaterial {
+  const drawn = DRAWN[name];
+  if (drawn) return createSurface(drawn.kind, tint, ramp, drawn.light);
   const key = `${name}|${tileMeters}|${tint}|${ramp.uuid}`;
   const hit = tilingCache.get(key);
   if (hit) return hit;
@@ -90,7 +99,7 @@ export function createStoneMaterial(baseColor: number, _roughness = 0.88): THREE
 }
 
 export function createConcreteMaterial(baseColor: number): THREE.MeshToonMaterial {
-  return new THREE.MeshToonMaterial({ color: baseColor, gradientMap: ramp2 });
+  return createSurface('concrete', baseColor, ramp3, 0.72);
 }
 
 // PBR variants replaced with toon -- normal/roughness maps don't read in toon shading

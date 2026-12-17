@@ -1,7 +1,7 @@
 import type { PickupSpot } from '@/progression/Collectibles';
 
 const spots: Array<[string, number, number, number]> = [
-  ['pickups/CoffeeCup', -10, -1.75, 0],
+  ['pickups/CoffeeCup', -13, 0.7, 0],
   ['pickups/Milk', 12, 1.2, -8],
   ['pickups/Canned_Food', 14.5, 1.7, -4.5],
   ['pickups/Canned_Tuna', 11.5, 1.15, 2],
