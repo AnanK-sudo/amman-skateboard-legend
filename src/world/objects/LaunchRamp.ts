@@ -43,7 +43,7 @@ export class LaunchRamp {
 
     const { geometry, body } = extrudeProfile(pts, width, position, rotation, world);
     this.body = body;
-    this.mesh = new THREE.Mesh(geometry, createTexturedToon('concrete_bare', 2, 0xf2e8d5));
+    this.mesh = new THREE.Mesh(geometry, createTexturedToon('concrete_bare', 2, 0xdfe8ee));
     this.mesh.position.copy(position);
     this.mesh.rotation.y = rotation;
     this.mesh.castShadow = true;

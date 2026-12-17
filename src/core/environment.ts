@@ -4,35 +4,55 @@ import {
   BloomEffect, DepthOfFieldEffect, VignetteEffect, ChromaticAberrationEffect,
   SMAAEffect, ToneMappingEffect, ToneMappingMode,
 } from 'postprocessing';
+import { surfaceNoise } from '@/shaders/surface';
 
-// Fog color matches sky horizon -- warm golden Amman dust haze
+/** Where the sun is, seen from the rider */
+export const SUN_OFFSET = new THREE.Vector3(60, 58, 34);
+
+const HORIZON = 0xf3cf9d;
+const HAZE = 0xe2bd8e;
+
+/** Late afternoon over Amman: dusty gold at the horizon, clean blue above, thin cloud, and the sun itself */
 export function createSky(scene: THREE.Scene): THREE.Mesh {
-  scene.fog = new THREE.FogExp2(0xd4a060, 0.003);
-  const skyGeo = new THREE.SphereGeometry(450, 32, 16);
-  const skyPos = skyGeo.attributes.position;
-  const skyColors: number[] = [];
-  const zenith = new THREE.Color(0x1a5fa8);
-  const horizon = new THREE.Color(0xe8a850);
-  const ground = new THREE.Color(0x8a7060);
-  for (let i = 0; i < skyPos.count; i++) {
-    const t = skyPos.getY(i) / 450;
-    const col = t >= 0 ? zenith.clone().lerp(horizon, 1 - t) : horizon.clone().lerp(ground, -t);
-    skyColors.push(col.r, col.g, col.b);
-  }
-  skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(skyColors, 3));
-  // No fog on the dome so the horizon line stays clean
-  const sky = new THREE.Mesh(
-    skyGeo,
-    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }),
-  );
+  scene.fog = new THREE.FogExp2(HAZE, 0.0026);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, depthTest: false,
+    uniforms: {
+      noiseMap: { value: surfaceNoise() },
+      sunDir: { value: SUN_OFFSET.clone().normalize() },
+      zenith: { value: new THREE.Color(0x2f74b8) },
+      middle: { value: new THREE.Color(0x8dbcd6) },
+      horizon: { value: new THREE.Color(HORIZON) },
+      haze: { value: new THREE.Color(HAZE) },
+    },
+    vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */ `
+      uniform sampler2D noiseMap; uniform vec3 sunDir, zenith, middle, horizon, haze; varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        float h = max(d.y, 0.0), toSun = max(dot(d, sunDir), 0.0);
+        vec3 col = mix(horizon, middle, smoothstep(0.02, 0.3, h));
+        col = mix(col, zenith, smoothstep(0.22, 0.85, h));
+        col = mix(haze, col, smoothstep(-0.02, 0.06, d.y));
+        // Cloud sheet far overhead, thinned out toward the horizon
+        vec2 p = d.xz / (h + 0.12);
+        float c = texture2D(noiseMap, p * vec2(0.055, 0.09)).g * 0.62 + texture2D(noiseMap, p * vec2(0.19, 0.31) + 0.3).g * 0.38;
+        float cloud = smoothstep(0.5, 0.82, c) * smoothstep(0.03, 0.22, h) * 0.8;
+        col = mix(col, mix(vec3(0.93, 0.84, 0.76), vec3(1.0, 0.97, 0.9), smoothstep(0.55, 0.85, c)) * (1.0 + 0.25 * pow(toSun, 6.0)), cloud);
+        col += vec3(1.0, 0.78, 0.46) * (pow(toSun, 8.0) * 0.2 + pow(toSun, 90.0) * 0.4) + vec3(1.0, 0.94, 0.8) * smoothstep(0.9988, 0.9994, toSun) * 5.0;
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  }));
+  sky.renderOrder = -10;
+  sky.frustumCulled = false;
   scene.add(sky);
   return sky;
 }
 
 // Toon shading reads only from scene lights, so hemisphere and ambient are bumped to stand in for an HDRI
 export function createLights(scene: THREE.Scene): THREE.DirectionalLight {
-  const dirLight = new THREE.DirectionalLight(0xfff5d0, 1.8);
-  dirLight.position.set(60, 80, 30);
+  const dirLight = new THREE.DirectionalLight(0xffe0b0, 2.5);
+  dirLight.position.copy(SUN_OFFSET);
   dirLight.castShadow = true;
   dirLight.shadow.mapSize.width = 2048;
   dirLight.shadow.mapSize.height = 2048;
@@ -49,21 +69,21 @@ export function createLights(scene: THREE.Scene): THREE.DirectionalLight {
   fillLight.position.set(-30, 20, -20);
   scene.add(fillLight);
 
-  scene.add(new THREE.HemisphereLight(0x5a9bcc, 0xc4a870, 0.55));
-  scene.add(new THREE.AmbientLight(0xfff0d0, 0.3));
+  scene.add(new THREE.HemisphereLight(0x9cc4ea, 0xc9a878, 0.9));
+  scene.add(new THREE.AmbientLight(0xffeedd, 0.35));
   scene.add(dirLight.target);
   return dirLight;
 }
 
 export function createComposer(
   renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, dofTarget: THREE.Vector3,
-): { composer: EffectComposer; chromaticAberrationEffect: ChromaticAberrationEffect } {
+): { composer: EffectComposer; aberration: ChromaticAberrationEffect; focusPass: EffectPass } {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
   composer.addPass(new RenderPass(scene, camera));
   const bloomEffect = new BloomEffect({
     luminanceThreshold: 0.82,
     luminanceSmoothing: 0.05,
-    intensity: 1.4,
+    intensity: 0.8,
     mipmapBlur: true,
     radius: 0.8,
     levels: 8,
@@ -76,10 +96,13 @@ export function createComposer(
     height: 480,
   });
   dofEffect.target = dofTarget;
-  const chromaticAberrationEffect = new ChromaticAberrationEffect();
-  const vignetteEffect = new VignetteEffect({ darkness: 0.55, offset: 0.3 });
+  const aberration = new ChromaticAberrationEffect();
+  const vignetteEffect = new VignetteEffect({ darkness: 0.35, offset: 0.3 });
   const toneMappingEffect = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
-  composer.addPass(new EffectPass(camera, bloomEffect, dofEffect, toneMappingEffect, chromaticAberrationEffect, vignetteEffect));
+  // Soft background behind the menus only: while riding, the street has to be readable
+  const focusPass = new EffectPass(camera, dofEffect);
+  composer.addPass(focusPass);
+  composer.addPass(new EffectPass(camera, bloomEffect, toneMappingEffect, aberration, vignetteEffect));
   composer.addPass(new EffectPass(camera, new SMAAEffect()));
-  return { composer, chromaticAberrationEffect };
+  return { composer, aberration, focusPass };
 }

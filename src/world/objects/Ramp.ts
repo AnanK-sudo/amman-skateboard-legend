@@ -35,7 +35,7 @@ export class Ramp {
     // Center the geometry so pivot is at bottom-center
     geo.translate(-depth / 2, 0, -width / 2);
 
-    const mat = createTexturedToon('concrete_bare', 2, 0xf2e8d5);
+    const mat = createTexturedToon('concrete_bare', 2, 0xdfe8ee);
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.position.copy(position);
     this.mesh.rotation.y = rotation;

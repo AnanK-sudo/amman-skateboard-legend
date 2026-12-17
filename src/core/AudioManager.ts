@@ -1,20 +1,34 @@
-// Procedural sound effects using Web Audio API — no external files needed
+// Every sound is made in code with Web Audio: no files to load, no licences
+
+/** Output at full volume, leaving room for several sounds at once */
+const FULL = 0.9;
+/** Metres between the joints in the paving, and between the two trucks */
+const JOINT = 2.2;
+const TRUCKS = 0.42;
+
+export interface RollSound { update: (speed: number) => void; stop: () => void }
+export interface GrindSound { update: (speed: number) => void; stop: () => void }
+export interface CitySound { update: (delta: number) => void; stop: () => void }
 
 export class AudioManager {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
   private muted = false;
+  private volume = 0.8;
 
   private getCtx(): AudioContext {
     if (!this.ctx) {
       this.ctx = new AudioContext();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.3;
-      this.masterGain.connect(this.ctx.destination);
+      this.masterGain.gain.value = this.volume * FULL;
+      // Holds a cheer on top of a landing on top of the rumble below the ceiling. Not a compressor: those flatten short hits
+      const ceiling = this.ctx.createWaveShaper();
+      ceiling.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 1.2) / 1.2);
+      this.masterGain.connect(ceiling);
+      ceiling.connect(this.ctx.destination);
     }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
-    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
     return this.ctx;
   }
 
@@ -23,213 +37,221 @@ export class AudioManager {
     return this.masterGain!;
   }
 
-  setMuted(muted: boolean): void {
-    this.muted = muted;
-    if (this.masterGain) {
-      this.masterGain.gain.value = muted ? 0 : 0.3;
-    }
+  /** Two seconds of white noise, shared by everything that hisses */
+  private white(): AudioBuffer {
+    if (this.noiseBuffer) return this.noiseBuffer;
+    const ctx = this.getCtx(), count = Math.round(ctx.sampleRate * 2);
+    this.noiseBuffer = ctx.createBuffer(1, count, ctx.sampleRate);
+    const data = this.noiseBuffer.getChannelData(0);
+    for (let i = 0; i < count; i++) data[i] = Math.random() * 2 - 1;
+    return this.noiseBuffer;
   }
 
-  // Short percussive click — ollie pop sound
-  playOlliePop(): void {
+  /** 0 to 1 */
+  setVolume(volume: number): void {
+    this.volume = volume;
+    this.muted = volume <= 0;
+    if (this.masterGain) this.masterGain.gain.value = volume * FULL;
+  }
+
+  /** The tail cracking off the ground: a sharp snap, the knock of the wood, and a low push */
+  playOlliePop(strength = 1): void {
     if (this.muted) return;
-    const ctx = this.getCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(800, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(200, ctx.currentTime + 0.05);
-
-    gain.gain.setValueAtTime(0.4, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
-
-    osc.connect(gain);
-    gain.connect(this.getOutput());
-    osc.start(ctx.currentTime);
-    osc.stop(ctx.currentTime + 0.08);
+    this.hit('highpass', 2600, 0.7, 0.022, 0.5 * strength);
+    this.hit('bandpass', 1150, 4, 0.06, 1.1 * strength);
+    this.hit('bandpass', 520, 5, 0.08, 1 * strength);
+    this.knock(210, 90, 0.09, 0.4 * strength);
   }
 
-  // Swoosh sound — flip tricks
+  /** The board turning through the air: one soft whip per half turn */
   playFlipSwoosh(): void {
     if (this.muted) return;
-    const ctx = this.getCtx();
-
-    // Noise burst filtered
-    const bufferSize = ctx.sampleRate * 0.15;
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
-    }
-
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(2000, ctx.currentTime);
-    filter.frequency.exponentialRampToValueAtTime(500, ctx.currentTime + 0.12);
-    filter.Q.value = 2;
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.25, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
-
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.getOutput());
-    source.start(ctx.currentTime);
+    for (const [delay, level] of [[0.02, 0.6], [0.13, 0.45], [0.23, 0.3]]) this.noise(delay, 0.14, 1500 - delay * 2200, 1.4, level);
   }
 
-  // Impact thud — landing
+  /** Four wheels and the deck meeting the ground. intensity 0.3 for a hop, 1.3 for the biggest */
   playLand(intensity = 0.5): void {
     if (this.muted) return;
-    const ctx = this.getCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(120 * intensity + 60, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(30, ctx.currentTime + 0.1);
-
-    gain.gain.setValueAtTime(0.3 * intensity, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
-
-    osc.connect(gain);
-    gain.connect(this.getOutput());
-    osc.start(ctx.currentTime);
-    osc.stop(ctx.currentTime + 0.12);
+    const k = Math.min(1.3, intensity);
+    this.knock(95 + 40 * k, 42, 0.12 + 0.1 * k, 0.75 * k);
+    // Back truck a moment after the front one
+    for (const delay of [0, 0.028]) {
+      this.hit('bandpass', 900, 3, 0.05, 0.7 * k, delay);
+      this.hit('bandpass', 2400, 2, 0.02, 0.3 * k, delay);
+    }
+    if (k > 0.8) this.noise(0.02, 0.35, 320, 0.7, 0.3 * k);
   }
 
-  // Metallic scrape — grinding
-  playGrindLoop(): { stop: () => void } | null {
+  /** Metal on metal: noise through the pipe's ringing pitches, opening with the clank of the trucks */
+  playGrindLoop(): GrindSound | null {
     if (this.muted) return null;
-    const ctx = this.getCtx();
-
-    // Filtered noise for metallic scrape
-    const bufferSize = ctx.sampleRate * 2;
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
-
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.loop = true;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = 3000;
-    filter.Q.value = 5;
-
-    const lfo = ctx.createOscillator();
-    const lfoGain = ctx.createGain();
-    lfo.frequency.value = 15;
-    lfoGain.gain.value = 500;
-    lfo.connect(lfoGain);
-    lfoGain.connect(filter.frequency);
-    lfo.start(ctx.currentTime);
-
+    const ctx = this.getCtx(), t = ctx.currentTime;
+    this.hit('bandpass', 3100, 12, 0.14, 1.2);
+    this.hit('bandpass', 1900, 14, 0.18, 1.1);
+    this.knock(240, 160, 0.07, 0.35);
+    const source = this.loop();
     const gain = ctx.createGain();
-    gain.gain.value = 0.12;
-
-    source.connect(filter);
-    filter.connect(gain);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.5, t + 0.05);
+    const bands = [[640, 3, 0.5], [1480, 7, 0.8], [2350, 9, 0.7], [3900, 6, 0.35]].map(([pitch, q, level]) => {
+      const filter = ctx.createBiquadFilter(), out = ctx.createGain();
+      filter.type = 'bandpass';
+      filter.frequency.value = pitch;
+      filter.Q.value = q;
+      out.gain.value = level;
+      source.connect(filter);
+      filter.connect(out);
+      out.connect(gain);
+      return { filter, pitch };
+    });
     gain.connect(this.getOutput());
-    source.start(ctx.currentTime);
-
+    source.start(t);
     return {
-      stop: () => {
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1);
-        setTimeout(() => {
-          source.stop();
-          lfo.stop();
-        }, 150);
+      update: (speed) => {
+        const bend = 0.82 + 0.3 * Math.min(speed / 12, 1);
+        for (const b of bands) b.filter.frequency.value = b.pitch * bend * (0.97 + Math.random() * 0.06);
       },
+      stop: () => this.fadeOut(gain, source, 0.12),
     };
   }
 
-  // Rolling wheels — continuous, pitch based on speed
-  playRollLoop(): { update: (speed: number) => void; stop: () => void } | null {
+  /** Urethane on stone: a rumble that rises with speed, and the wheels ticking over the joints in the paving */
+  playRollLoop(): RollSound | null {
     if (this.muted) return null;
     const ctx = this.getCtx();
-
-    const bufferSize = ctx.sampleRate * 2;
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
-
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.loop = true;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 200;
-    filter.Q.value = 1;
-
-    const gain = ctx.createGain();
+    const source = this.loop();
+    const low = ctx.createBiquadFilter(), high = ctx.createBiquadFilter();
+    const body = ctx.createGain(), grit = ctx.createGain(), gain = ctx.createGain();
+    low.type = 'lowpass';
+    high.type = 'bandpass';
+    high.Q.value = 0.8;
     gain.gain.value = 0;
-
-    source.connect(filter);
-    filter.connect(gain);
+    grit.gain.value = 0.3;
+    source.connect(low);
+    source.connect(high);
+    low.connect(body);
+    high.connect(grit);
+    body.connect(gain);
+    grit.connect(gain);
     gain.connect(this.getOutput());
     source.start(ctx.currentTime);
-
+    let last = ctx.currentTime, along = 0;
     return {
-      update: (speed: number) => {
-        const ratio = Math.min(speed / 15, 1);
-        gain.gain.value = ratio * 0.06;
-        filter.frequency.value = 100 + ratio * 400;
+      update: (speed) => {
+        const ratio = Math.min(speed / 15, 1), now = ctx.currentTime;
+        gain.gain.value = 0.55 * Math.sqrt(ratio);
+        low.frequency.value = 130 + ratio * 420;
+        high.frequency.value = 700 + ratio * 1300;
+        along += speed * Math.min(0.1, now - last);
+        last = now;
+        if (along < JOINT || speed < 1) return;
+        along %= JOINT;
+        const level = 0.22 + 0.3 * ratio;
+        for (const delay of [0, TRUCKS / speed]) this.hit('bandpass', 620 + Math.random() * 160, 3, 0.03, level, delay);
       },
-      stop: () => {
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
-        setTimeout(() => source.stop(), 250);
-      },
+      stop: () => this.fadeOut(gain, source, 0.08),
     };
   }
 
-  // Bail crash sound
+  /** The city behind everything: far traffic that swells and falls, with a bird, a horn or a motor now and then */
+  playCity(): CitySound | null {
+    if (this.muted) return null;
+    const ctx = this.getCtx();
+    const source = this.loop(), low = ctx.createBiquadFilter(), gain = ctx.createGain();
+    low.type = 'lowpass';
+    low.frequency.value = 260;
+    gain.gain.value = 0;
+    source.connect(low);
+    low.connect(gain);
+    gain.connect(this.getOutput());
+    source.start(ctx.currentTime);
+    let time = 0, next = 3;
+    return {
+      update: (delta) => {
+        time += delta;
+        gain.gain.value = Math.min(1, time / 3) * (0.085 + 0.035 * Math.sin(time * 0.21) + 0.02 * Math.sin(time * 0.53));
+        if (time < next) return;
+        next = time + 4 + Math.random() * 9;
+        const pick = Math.random();
+        if (pick < 0.55) this.bird();
+        else if (pick < 0.8) this.horn();
+        else this.noise(0, 4.5, 190, 1.2, 0.5);
+      },
+      stop: () => this.fadeOut(gain, source, 0.4),
+    };
+  }
+
+  private bird(): void {
+    const ctx = this.getCtx(), base = 2700 + Math.random() * 900;
+    for (let i = 0, n = 2 + Math.floor(Math.random() * 4); i < n; i++) {
+      const t = ctx.currentTime + i * 0.13, osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.frequency.setValueAtTime(base, t);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.35, t + 0.04);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.9, t + 0.09);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.028, t + 0.02);
+      gain.gain.linearRampToValueAtTime(0.0001, t + 0.1);
+      osc.connect(gain);
+      gain.connect(this.getOutput());
+      osc.start(t);
+      osc.stop(t + 0.1);
+    }
+  }
+
+  /** A car horn a few streets off, as two short presses */
+  private horn(): void {
+    const ctx = this.getCtx(), far = ctx.createBiquadFilter(), pitch = 370 + Math.random() * 80;
+    far.type = 'lowpass';
+    far.frequency.value = 650;
+    far.connect(this.getOutput());
+    for (const delay of [0, 0.24]) for (const ratio of [1, 1.26]) {
+      const t = ctx.currentTime + delay, osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.value = pitch * ratio;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.04, t + 0.03);
+      gain.gain.setValueAtTime(0.04, t + 0.13);
+      gain.gain.linearRampToValueAtTime(0.0001, t + 0.18);
+      osc.connect(gain);
+      gain.connect(far);
+      osc.start(t);
+      osc.stop(t + 0.18);
+    }
+  }
+
+  /** Body, then board, then the scrape */
   playBail(): void {
     if (this.muted) return;
-    const ctx = this.getCtx();
+    this.knock(110, 35, 0.24, 0.9);
+    this.hit('bandpass', 420, 1.5, 0.12, 1.1);
+    this.noise(0.04, 0.45, 700, 0.6, 0.35);
+    // The board clattering away
+    [0.16, 0.29, 0.38, 0.45].forEach((delay, i) => this.hit('bandpass', 1000 + i * 130, 5, 0.05, 0.8 - i * 0.16, delay));
+  }
 
-    // Low thud
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(80, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(20, ctx.currentTime + 0.2);
-    gain.gain.setValueAtTime(0.4, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
-    osc.connect(gain);
-    gain.connect(this.getOutput());
-    osc.start(ctx.currentTime);
-    osc.stop(ctx.currentTime + 0.25);
+  /** The push foot scuffing back */
+  playPush(): void {
+    if (this.muted) return;
+    this.noise(0, 0.2, 1300, 0.7, 0.32);
+  }
 
-    // Scrape noise
-    const bufSize = ctx.sampleRate * 0.3;
-    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) {
-      d[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
-    }
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const flt = ctx.createBiquadFilter();
-    flt.type = 'lowpass';
-    flt.frequency.value = 800;
-    const g2 = ctx.createGain();
-    g2.gain.setValueAtTime(0.2, ctx.currentTime);
-    g2.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-    src.connect(flt);
-    flt.connect(g2);
-    g2.connect(this.getOutput());
-    src.start(ctx.currentTime + 0.05);
+  /** A quiet tick for moving through a menu, a brighter one for choosing */
+  playMenu(choose = false): void {
+    if (this.muted) return;
+    this.hit('bandpass', choose ? 1500 : 2200, 6, 0.03, choose ? 0.7 : 0.3);
+    if (choose) this.knock(300, 180, 0.07, 0.25);
+  }
+
+  /** A named gap cleared */
+  playGap(): void {
+    if (this.muted) return;
+    [587, 740, 880].forEach((pitch, i) => this.bell(pitch, i * 0.07, 0.5, 0.12));
+  }
+
+  /** The last seconds of a run */
+  playTick(): void {
+    if (this.muted) return;
+    this.bell(1250, 0, 0.09, 0.14);
   }
 
   // Feet catching the board — a dry click with a little wood in it
@@ -257,9 +279,9 @@ export class AudioManager {
     for (let i = 0; i < voices; i++) {
       const low = i % 2 === 0;
       const pitch = (low ? 150 : 270) * (0.85 + Math.random() * 0.35);
-      this.voice(Math.random() * 0.22, 0.9 + Math.random() * 0.5, pitch, pitch * 1.45, low ? 700 : 1050, 0.3 / voices);
+      this.voice(Math.random() * 0.22, 0.9 + Math.random() * 0.5, pitch, pitch * 1.45, low ? 700 : 1050, 0.8 / voices);
     }
-    this.noise(0, 1.6, 1500, 0.6, 0.05);
+    this.noise(0, 1.6, 1500, 0.6, 0.16);
   }
 
   /** Rising chord: the special meter is full, or a signature move begins */
@@ -271,7 +293,7 @@ export class AudioManager {
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(pitch, at);
       gain.gain.setValueAtTime(0.0001, at);
-      gain.gain.exponentialRampToValueAtTime(0.07, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.16, at + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, at + 0.5);
       osc.connect(gain);
       gain.connect(this.getOutput());
@@ -285,7 +307,7 @@ export class AudioManager {
     if (this.muted) return;
     for (let i = 0; i < 5; i++) {
       const pitch = (i % 2 === 0 ? 170 : 290) * (0.9 + Math.random() * 0.25);
-      this.voice(Math.random() * 0.08, 0.4 + Math.random() * 0.12, pitch * 1.25, pitch * 0.7, 520, 0.055);
+      this.voice(Math.random() * 0.08, 0.4 + Math.random() * 0.12, pitch * 1.25, pitch * 0.7, 520, 0.12);
     }
     this.noise(0, 0.45, 900, 0.8, 0.05);
   }
@@ -335,23 +357,73 @@ export class AudioManager {
     source.start(t);
   }
 
-  // Score ding — cash out combo
+  /** Points banked: two notes going up */
   playScoreDing(): void {
     if (this.muted) return;
-    const ctx = this.getCtx();
-    const osc = ctx.createOscillator();
+    this.bell(880, 0, 0.35, 0.14);
+    this.bell(1175, 0.08, 0.4, 0.14);
+  }
+
+  private bell(pitch: number, delay: number, length: number, level: number): void {
+    const ctx = this.getCtx(), t = ctx.currentTime + delay;
+    for (const [ratio, share] of [[1, 1], [2.76, 0.25]]) {
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.frequency.value = pitch * ratio;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(level * share, t + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0005, t + length * (ratio > 1 ? 0.4 : 1));
+      osc.connect(gain);
+      gain.connect(this.getOutput());
+      osc.start(t);
+      osc.stop(t + length);
+    }
+  }
+
+  /** A burst of noise through one filter, dying at once: anything hard that gets struck */
+  private hit(type: BiquadFilterType, pitch: number, q: number, length: number, level: number, delay = 0): void {
+    const ctx = this.getCtx(), t = ctx.currentTime + delay;
+    const source = ctx.createBufferSource();
+    source.buffer = this.white();
+    source.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = pitch;
+    filter.Q.value = q;
     const gain = ctx.createGain();
+    gain.gain.setValueAtTime(level, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + length);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.getOutput());
+    source.start(t, Math.random() * 1.8);
+    source.stop(t + length);
+  }
 
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, ctx.currentTime);
-    osc.frequency.setValueAtTime(1100, ctx.currentTime + 0.08);
-
-    gain.gain.setValueAtTime(0.2, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-
+  /** A falling thump with no noise in it */
+  private knock(from: number, to: number, length: number, level: number): void {
+    const ctx = this.getCtx(), t = ctx.currentTime;
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.exponentialRampToValueAtTime(to, t + length * 0.8);
+    gain.gain.setValueAtTime(level, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + length);
     osc.connect(gain);
     gain.connect(this.getOutput());
-    osc.start(ctx.currentTime);
-    osc.stop(ctx.currentTime + 0.3);
+    osc.start(t);
+    osc.stop(t + length);
+  }
+
+  private loop(): AudioBufferSourceNode {
+    const source = this.getCtx().createBufferSource();
+    source.buffer = this.white();
+    source.loop = true;
+    return source;
+  }
+
+  private fadeOut(gain: GainNode, source: AudioBufferSourceNode, length: number): void {
+    const t = this.getCtx().currentTime;
+    gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    source.stop(t + length);
   }
 }

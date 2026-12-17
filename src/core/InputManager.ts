@@ -5,8 +5,14 @@ export class InputManager {
   private _mouseDelta = { x: 0, y: 0 };
   private target: EventTarget | null = null;
 
+  /** While playing, the browser must not act on game keys (Tab moves focus, Space and arrows scroll) */
+  capture = false;
+
   private onKeyDown = (e: Event) => {
-    const code = (e as KeyboardEvent).code;
+    const { code, ctrlKey, metaKey } = e as KeyboardEvent;
+    // Browser shortcuts are not tricks
+    if (ctrlKey || metaKey) return;
+    if (this.capture && (code === 'Tab' || code === 'Space' || code.startsWith('Arrow'))) e.preventDefault();
     if (!this.keys.get(code)) this.justPressedKeys.add(code);
     this.keys.set(code, true);
   };
@@ -56,6 +62,13 @@ export class InputManager {
   justReleased(code: string): boolean { return this.justReleasedKeys.has(code); }
   get mouseDelta(): { x: number; y: number } { return this._mouseDelta; }
   isMouseDown(button: number): boolean { return this.buttons.has(button); }
+
+  /** Lets go of everything: the window lost focus, or a menu closed */
+  clear(): void {
+    this.keys.clear();
+    this.buttons.clear();
+    this.update();
+  }
 
   update(): void {
     this.justPressedKeys.clear();

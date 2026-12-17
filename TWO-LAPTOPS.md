@@ -13,19 +13,20 @@ Overwrite this section at the end of every session. It stands in for Claude's me
 
 - **Updated:** 2026-12-17, laptop B
 - **Branch with the latest work:** `main`
-- **Live:** https://skate.var.it.com, gameplay from `d9f3a75` (walk, manual, grinds, Flow and Impact, deployed 2026-12-17).
+- **Live:** https://skate.var.it.com, same as `main` (menus, HUD, two-minute run, settings, sky, bowls, gaps, music; deployed 2026-12-17). Run `npm ci` after pulling: the fonts are new packages.
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done. Deploying from it needs the two Windows fixes under "Deploy".
 - **Feel-check fixes, five pieces.** Designs and plans are in `docs/superpowers/`:
   1. Ramps: merged (PR #2), live.
   2. Trick camera: merged (PR #3), live.
   3. Bails and get-up: merged (PR #4), live. Nine falls in `src/player/bail/falls.ts`, the body's motion in `BailBody.ts`, posing in `FallPoser.ts`.
   4. Walk: merged. The cycle is `src/player/anim/walkCycle.ts` (the old one ran backwards).
-  5. Layouts of all three zones, from real spots: 7Hills Skatepark, Al-Thaqafeh Street in Shmeisani, the Al-Kalha stairs. Not started.
+  5. Layouts of all three zones, from real spots: 7Hills Skatepark, Al-Thaqafeh Street in Shmeisani, the Al-Kalha stairs. Partly done: real bowls (`Bowl.ts`) in the park and Old Amman, a half-pipe, stair decks and kickers downtown.
 - **Manual:** merged. Shift starts it and sets it down; W and S only lean after being released once; slower needle (`ManualBalance.ts`).
 - **Grind heights:** merged (PR #5). A rail's `position.y` is what its posts stand on, and `height` is from there to the top of the pipe. `Skater.rideRail` puts the feet on the line. Rails are solid now: rolling into one without F is a wall hit.
-- **Known problems, grinds and props:** fixed: grinds follow the rider's heading and speed, and are balanced with A and D. The invisible street benches are fixed (`toonify`). Old Amman's `addBank` wedges slope a quarter turn off; fix them in piece 5.
+- **Known problems, grinds and props:** fixed: grinds follow the rider's heading and speed, and are balanced with A and D. The invisible street benches are fixed (`toonify`). Old Amman's banks are fixed too.
 - **Trick pieces** (`docs/superpowers/specs/2026-12-17-tricks-design.md`, approved): All four are merged. K moves are data in `src/player/tricks/moves.ts`, the meter is `SpecialMeter.ts`. Combos now stay open 0.8 s after a landing (`ComboWindow.ts`) and only a bail loses them. Effect levels are in `src/effects/Impact.ts`. Flip strips: `pose-lab.html?s=flips&board=0`, K moves: `?s=moves`.
-- **Next:** the full review and its builds: `docs/superpowers/plans/2026-12-17-overnight.md`.
+- **Structure added 2026-12-17:** `src/main.ts` runs three states (title, play, stopped) and the screens in `src/ui/`. Scenery is merged per 48 m block after loading (`bakeStatic.ts`), and physics has no step, only rays (`StaticGrid.ts`). Surfaces are drawn by `src/shaders/surface.ts`. Named jumps are data in `src/world/gaps.ts`, each ridden in `tests/world/gaps.test.ts`. All sound is code: `AudioManager.ts`, `Music.ts`, with the tune in `score.ts`.
+- **Next:** what is unticked in `docs/superpowers/plans/2026-12-17-overnight.md`, section C.
 - **Where to tune:** `LandingJudge.ts` (bail strictness), `src/player/tricks/catalog.ts` (trick timing), `src/player/anim/poses.ts` and `src/player/anim/tricks.ts` (poses). With `npm run dev` running, `/pose-lab.html` shows poses from four angles, and `/pose-lab.html?s=fall&fall=all` shows every fall frame by frame (`&skin=alien`, `&view=front`, `&side=-1`).
 
 ## Set up laptop B (once)

@@ -24,8 +24,8 @@ describe('SaveManager', () => {
       equippedOutfit: 'hoodie',
       stance: 'goofy',
       bestCombo: 0,
-      collected: [],
-      skin: 'teta',
+      collected: [], gaps: [],
+      skin: 'teta', startZone: 'street',
     };
     SaveManager.save(save);
     const loaded = SaveManager.load();

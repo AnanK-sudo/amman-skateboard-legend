@@ -1,0 +1,45 @@
+import { Screen } from './Screen';
+import { button, el } from './dom';
+import type { Quality, Settings, SettingsData } from '@/core/Settings';
+
+const QUALITIES: [Quality, string][] = [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']];
+
+export class SettingsMenu extends Screen {
+  constructor(settings: Settings, onDone: () => void) {
+    super('settings', 'Settings');
+    this.setOnBack(onDone);
+
+    const slider = (label: string, key: 'sound' | 'music') => {
+      const input = el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(settings.values[key]) });
+      input.setAttribute('aria-label', label);
+      input.addEventListener('input', () => settings.set(key, Number(input.value)));
+      return el('div.set', null, label, input);
+    };
+    const choice = <K extends keyof SettingsData>(label: string, key: K, options: [SettingsData[K], string][]) => {
+      const chips = options.map(([value, text]) => {
+        const chip = el('button.chip', { type: 'button' }, text);
+        chip.setAttribute('aria-pressed', String(settings.values[key] === value));
+        chip.addEventListener('click', () => {
+          settings.set(key, value);
+          for (const c of chips) c.setAttribute('aria-pressed', String(c === chip));
+        });
+        return chip;
+      });
+      return el('div.set', null, label, el('div.row', null, ...chips));
+    };
+    const onOff = (label: string, key: 'shake' | 'slowMotion' | 'hints') => choice(label, key, [[true, 'On'], [false, 'Off']]);
+
+    this.root.append(el('div.panel', null,
+      el('h2', null, 'Settings'),
+      slider('Sound', 'sound'),
+      slider('Music', 'music'),
+      choice('Picture', 'quality', QUALITIES),
+      onOff('Camera shake', 'shake'),
+      onOff('Slow motion', 'slowMotion'),
+      onOff('Hints', 'hints'),
+      el('div.spacer'),
+      el('p', null, 'Auto lowers the picture quality only when the game runs slow.'),
+      button('Done', onDone),
+    ));
+  }
+}

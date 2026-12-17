@@ -10,7 +10,7 @@ const param = () => ({ value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTim
 
 class FakeNode {
   outs: FakeNode[] = [];
-  gain = param(); frequency = param(); Q = param(); detune = param(); playbackRate = param();
+  gain = param(); frequency = param(); Q = param(); detune = param(); playbackRate = param(); curve: Float32Array | null = null;
   type = ''; loop = false; buffer: { duration: number } | null = null;
   private mine: Started | null = null;
   constructor(readonly speakers = false) {}
@@ -30,6 +30,7 @@ class FakeContext {
   constructor() { contexts++; }
   resume(): void {}
   createGain() { return new FakeNode(); }
+  createWaveShaper() { return new FakeNode(); }
   createOscillator() { return new FakeNode(); }
   createBiquadFilter() { return new FakeNode(); }
   createBufferSource() { return new FakeNode(); }
@@ -49,6 +50,16 @@ describe('AudioManager trick and crowd sounds', () => {
   const cases: [string, (a: AudioManager) => void, number, number][] = [
     ['playCatch', (a) => a.playCatch(), 0.03, 0.12],
     ['playCheer', (a) => a.playCheer(1), 1.2, 2],
+    ['playOlliePop', (a) => a.playOlliePop(), 0.05, 0.2],
+    ['playFlipSwoosh', (a) => a.playFlipSwoosh(), 0.2, 0.5],
+    ['playLand', (a) => a.playLand(1.3), 0.15, 0.5],
+    ['playBail', (a) => a.playBail(), 0.3, 0.7],
+    ['playPush', (a) => a.playPush(), 0.1, 0.3],
+    ['playMenu', (a) => a.playMenu(true), 0.03, 0.2],
+    ['playGap', (a) => a.playGap(), 0.3, 0.8],
+    ['playScoreDing', (a) => a.playScoreDing(), 0.2, 0.6],
+    ['playGrindLoop, stopped', (a) => a.playGrindLoop()?.stop(), 0.1, 0.3],
+    ['playRollLoop, stopped', (a) => a.playRollLoop()?.stop(), 0.05, 0.3],
     ['playGasp', (a) => a.playGasp(), 0.3, 0.7],
   ];
 
@@ -62,7 +73,7 @@ describe('AudioManager trick and crowd sounds', () => {
 
   it.each(cases)('%s makes nothing at all when muted', (_name, play) => {
     const a = new AudioManager();
-    a.setMuted(true);
+    a.setVolume(0);
     play(a);
     expect(started).toEqual([]);
     expect(contexts).toBe(0);

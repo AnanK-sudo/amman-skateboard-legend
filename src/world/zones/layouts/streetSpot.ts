@@ -190,10 +190,10 @@ function trafficAndCars(): void {
 }
 
 function plazaFurniture(): void {
-  for (const [x, z, r] of [[-30, -17, 0], [31, -10, 0], [-30, 18, Math.PI], [28, 18, Math.PI], [-47, 12, 0], [-47, -12, 0]] as const) {
+  for (const [x, z, r] of [[-30, -17, 0], [31, -10, 0], [-30, 18, Math.PI], [-20, 18, Math.PI], [-47, 12, 0], [-47, -12, 0]] as const) {
     add({ id: 'cityprops/StreetBench', x, z, rotY: r + HALF_PI });
   }
-  for (const [x, z] of [[-28, 5], [26, 6], [-43, -4], [-43, 4], [30, -12], [38, 15], [-38, -18]] as const) {
+  for (const [x, z] of [[-31, 10], [32, -3.5], [-43, -4], [-43, 4], [30, -12], [38, 15], [-38, -18]] as const) {
     add({ id: 'urban-street/trash_can_alt2', x, z });
   }
   for (const [x, z] of [[-26, -19], [31, -19.6], [-44, 19], [44, 19]] as const) {
@@ -274,6 +274,10 @@ const keepClear: Rect[] = [
   { x: 0, z: 15, w: 11, d: 6 },
   { x: -21, z: 5, w: 6, d: 6 },
   { x: 24, z: -18, w: 12, d: 6 },
+  { x: 24.5, z: 8, w: 14, d: 21 },
+  { x: -23, z: 5, w: 20, d: 7 },
+  { x: -15, z: -8, w: 6, d: 10 },
+  { x: 12, z: 2, w: 8, d: 12 },
   { x: 0, z: 10, w: 8, d: 8 },
   ...[-15, 0, 15].flatMap((z) => [-35, 35].map((x) => ({ x, z, w: 4, d: 14 }))),
   ...[-15, 0, 15].map((x) => ({ x, z: -35, w: 16, d: 2 })),

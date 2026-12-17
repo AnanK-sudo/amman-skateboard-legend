@@ -1,70 +1,82 @@
-export class Minimap {
-  private canvas: HTMLCanvasElement;
-  private ctx: CanvasRenderingContext2D;
-  private size = 120;
-  private mapRange = 40; // world units shown
+import { el } from './dom';
 
-  constructor() {
-    this.canvas = document.createElement('canvas');
-    this.canvas.width = this.size;
-    this.canvas.height = this.size;
-    this.canvas.style.cssText = `
-      position: absolute; top: 60px; right: 16px;
-      width: ${this.size}px; height: ${this.size}px;
-      border: 2px solid rgba(255,107,53,0.4); border-radius: 8px;
-      background: rgba(13,13,13,0.6); pointer-events: none;
-    `;
-    this.ctx = this.canvas.getContext('2d')!;
+export interface MapShape { x: number; z: number; w: number; d: number; yaw: number; color: string }
+export interface MapLine { x0: number; z0: number; x1: number; z1: number }
+export interface MapView { canvas: HTMLCanvasElement }
 
-    const hud = document.getElementById('hud');
-    if (hud) hud.appendChild(this.canvas);
+const SIZE = 148;
+/** Metres from the rider to the edge */
+const RANGE = 34;
+/** The drawn world, pixels a metre */
+const SCALE = 4;
+
+/** The streets around the rider, drawn once as a picture and then slid under them. North stays up */
+export class Minimap implements MapView {
+  readonly canvas = el('canvas.hud-map', { width: SIZE * 2, height: SIZE * 2 });
+  private readonly ctx = this.canvas.getContext('2d');
+  private picture: HTMLCanvasElement | null = null;
+  private originX = 0;
+  private originZ = 0;
+
+  /** shapes are drawn in order, lines (rails and ledges) on top */
+  setWorld(bounds: { x0: number; x1: number; z0: number; z1: number }, shapes: MapShape[], lines: MapLine[]): void {
+    const pic = el('canvas', { width: (bounds.x1 - bounds.x0) * SCALE, height: (bounds.z1 - bounds.z0) * SCALE });
+    const c = pic.getContext('2d');
+    if (!c) return;
+    this.originX = bounds.x0;
+    this.originZ = bounds.z0;
+    for (const s of shapes) {
+      c.save();
+      c.translate((s.x - bounds.x0) * SCALE, (s.z - bounds.z0) * SCALE);
+      c.rotate(-s.yaw);
+      c.fillStyle = s.color;
+      c.fillRect(-s.w * SCALE / 2, -s.d * SCALE / 2, s.w * SCALE, s.d * SCALE);
+      c.restore();
+    }
+    c.strokeStyle = '#ff6b35';
+    c.lineWidth = 3;
+    c.beginPath();
+    for (const l of lines) {
+      c.moveTo((l.x0 - bounds.x0) * SCALE, (l.z0 - bounds.z0) * SCALE);
+      c.lineTo((l.x1 - bounds.x0) * SCALE, (l.z1 - bounds.z0) * SCALE);
+    }
+    c.stroke();
+    this.picture = pic;
   }
 
-  update(playerX: number, playerZ: number, playerYaw: number): void {
-    const ctx = this.ctx;
-    const s = this.size;
-    const half = s / 2;
-    const scale = s / (this.mapRange * 2);
-
-    ctx.clearRect(0, 0, s, s);
-
-    // Background grid
-    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
-    ctx.lineWidth = 0.5;
-    for (let i = 0; i <= 8; i++) {
-      const p = (i / 8) * s;
-      ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, s); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(s, p); ctx.stroke();
+  /** pickups: where the ones still to find are */
+  update(x: number, z: number, yaw: number, pickups: { x: number; z: number }[] = []): void {
+    const c = this.ctx;
+    if (!c) return;
+    const s = this.canvas.width, k = s / (RANGE * 2);
+    c.fillStyle = '#4a4136';
+    c.fillRect(0, 0, s, s);
+    if (this.picture) {
+      const span = RANGE * 2 * SCALE;
+      c.drawImage(this.picture, (x - RANGE - this.originX) * SCALE, (z - RANGE - this.originZ) * SCALE, span, span, 0, 0, s, s);
     }
-
-    // Zone boundary
-    ctx.strokeStyle = 'rgba(255,107,53,0.3)';
-    ctx.lineWidth = 1;
-    const bndSize = 38 * scale * 2; // boundary is +-38
-    const bndOffset = half - bndSize / 2;
-    ctx.strokeRect(bndOffset, bndOffset, bndSize, bndSize);
-
-    // Player dot
-    const px = half + playerX * scale;
-    const pz = half + playerZ * scale;
-
-    // Direction arrow
-    ctx.save();
-    ctx.translate(px, pz);
-    ctx.rotate(Math.PI - playerYaw);
-    ctx.fillStyle = '#ff6b35';
-    ctx.beginPath();
-    ctx.moveTo(0, -6);
-    ctx.lineTo(-4, 4);
-    ctx.lineTo(4, 4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // Player glow
-    ctx.fillStyle = 'rgba(255,107,53,0.3)';
-    ctx.beginPath();
-    ctx.arc(px, pz, 8, 0, Math.PI * 2);
-    ctx.fill();
+    c.fillStyle = '#ffc83d';
+    for (const p of pickups) {
+      const px = s / 2 + (p.x - x) * k, pz = s / 2 + (p.z - z) * k;
+      if (px < 0 || pz < 0 || px > s || pz > s) continue;
+      c.beginPath();
+      c.arc(px, pz, 8, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.save();
+    c.translate(s / 2, s / 2);
+    c.rotate(Math.PI - yaw);
+    c.fillStyle = '#f7eedc';
+    c.strokeStyle = '#17130f';
+    c.lineWidth = 5;
+    c.beginPath();
+    c.moveTo(0, -19);
+    c.lineTo(-13, 14);
+    c.lineTo(0, 7);
+    c.lineTo(13, 14);
+    c.closePath();
+    c.stroke();
+    c.fill();
+    c.restore();
   }
 }

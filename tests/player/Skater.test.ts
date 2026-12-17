@@ -738,12 +738,12 @@ describe('Skater ramp air', () => {
     }
   });
 
-  it('still bails dropping 3 m flat onto the ground', () => {
+  it('still bails dropping 5 m flat onto the ground', () => {
     const world = makeWorld();
-    const s = new Skater(world, { x: 0, y: 3.9, z: 0 });
+    const s = new Skater(world, { x: 0, y: 5.9, z: 0 });
     s.update(1 / 120, baseInput);
     const r = untilLanding(world, s, 120);
-    expect(r.landing!.snapshot.dropHeight).toBeCloseTo(3, 0);
+    expect(r.landing!.snapshot.dropHeight).toBeCloseTo(5, 0);
     expect(judgeLanding(r.landing!.snapshot)).toEqual({ clean: false, reason: 'drop' });
   });
 

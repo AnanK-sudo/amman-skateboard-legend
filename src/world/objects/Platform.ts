@@ -19,7 +19,7 @@ export class Platform {
 
     // --- Three.js box mesh ---
     const geo = boxWithWorldUVs(width, height, depth);
-    const mat = createTexturedToon('concrete_bare', 2, 0xf2e8d5);
+    const mat = createTexturedToon('concrete_bare', 2, 0xdfe8ee);
     this.mesh = new THREE.Mesh(geo, mat);
     // Center mesh vertically so bottom is at position.y
     this.mesh.position.set(position.x, position.y + height / 2, position.z);

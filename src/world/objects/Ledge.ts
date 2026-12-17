@@ -24,7 +24,7 @@ export class Ledge {
     this.mesh = new THREE.Group();
 
     const geo = boxWithWorldUVs(length, height, width);
-    const mat = createTexturedToon('concrete_bare', 2, 0xf2e8d5);
+    const mat = createTexturedToon('concrete_bare', 2, 0xdfe8ee);
     const ledgeMesh = new THREE.Mesh(geo, mat);
     ledgeMesh.castShadow = true;
     ledgeMesh.receiveShadow = true;

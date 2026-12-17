@@ -1,0 +1,59 @@
+import type * as THREE from 'three';
+import type { EffectComposer } from 'postprocessing';
+import type { Quality } from './Settings';
+
+interface Level { name: string; maxRatio: number; shadow: number }
+
+const LEVELS: Level[] = [
+  { name: 'high', maxRatio: 2, shadow: 2048 },
+  { name: 'medium', maxRatio: 1, shadow: 1024 },
+  { name: 'low', maxRatio: 0.7, shadow: 0 },
+];
+
+/** Auto steps down after this many slow seconds in a row, and never back up, so the picture does not flicker between two looks */
+const SLOW_FRAME = 0.023;
+const PATIENCE = 2.5;
+
+/** Sharpness and shadows. Auto starts high and gives way only when frames run slow */
+export class QualityControl {
+  private level = 0;
+  private auto = true;
+  private slowFor = 0;
+
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly composer: EffectComposer, private readonly sun: THREE.DirectionalLight) {}
+
+  get current(): string { return LEVELS[this.level].name; }
+
+  choose(q: Quality): void {
+    if (q === 'auto' && this.auto && this.level > 0) return;
+    this.auto = q === 'auto';
+    this.slowFor = 0;
+    this.apply(q === 'auto' ? 0 : LEVELS.findIndex((l) => l.name === q));
+  }
+
+  resize(): void { this.apply(this.level); }
+
+  /** Real seconds since the last frame, while playing */
+  frame(dt: number): void {
+    if (!this.auto || this.level === LEVELS.length - 1 || dt > 0.25) return;
+    // One good frame does not clear it; a good stretch does
+    this.slowFor = Math.max(0, this.slowFor + (dt > SLOW_FRAME ? dt : -dt * 2));
+    if (this.slowFor < PATIENCE) return;
+    this.slowFor = 0;
+    this.apply(this.level + 1);
+  }
+
+  private apply(level: number): void {
+    this.level = level;
+    const l = LEVELS[level];
+    // Auto holds dense screens to 1.5: the last bit of sharpness costs the most
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio * (l.maxRatio < 1 ? l.maxRatio : 1), this.auto ? Math.min(1.5, l.maxRatio) : l.maxRatio));
+    this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.sun.castShadow = l.shadow > 0;
+    if (l.shadow && this.sun.shadow.mapSize.x !== l.shadow) {
+      this.sun.shadow.mapSize.set(l.shadow, l.shadow);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+  }
+}

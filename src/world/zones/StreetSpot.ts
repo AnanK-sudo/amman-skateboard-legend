@@ -5,6 +5,9 @@ import { Rail } from '../objects/Rail';
 import { Stairs } from '../objects/Stairs';
 import { Ledge } from '../objects/Ledge';
 import { Platform } from '../objects/Platform';
+import { Bank } from '../objects/Bank';
+import { LaunchRamp } from '../objects/LaunchRamp';
+import { QuarterPipe } from '../objects/QuarterPipe';
 import { createTexturedToon } from '@/shaders/GraffitiMaterial';
 import { boxWithWorldUVs, planeWithWorldUVs } from '@/world/geometry/worldUV';
 import { ZoneContext } from '@/world/assets/ZoneContext';
@@ -58,6 +61,27 @@ export class StreetSpot implements Zone {
     scene.add(stairs8.group); this.objects.push(stairs8.group); this.bodies.push(...stairs8.bodies);
     const handrail8 = new Rail({ position: new THREE.Vector3(15, 0, -7), length: 4.5, height: 0.8, rotation: 0.3 }, world);
     scene.add(handrail8.mesh); this.objects.push(handrail8.mesh); this.bodies.push(handrail8.body);
+
+    // The stairs lead up to decks, ridden onto by the bank behind them
+    const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    for (const [x, z, width, height, depth, run] of [
+      [-10, -4.16, 4, 0.54, 4, 2.2], [0, -6.6, 5, 0.9, 4, 3.7], [12, -2.76, 6, 1.44, 4.6, 5.9],
+    ]) {
+      this.put(scene, new Platform({ position: at(x, 0, z + depth / 2), width, height, depth }, world));
+      this.put(scene, new Bank({ position: at(x, 0, z + depth + run / 2), width, height, depth: run }, world));
+    }
+    // Hubbas: out along the deck edge and over the stairs
+    this.put(scene, new Ledge({ position: at(9.3, 1.44, -0.3), length: 4.6, height: 0.4, width: 0.5, rotation: Math.PI / 2 }, world));
+    this.put(scene, new Ledge({ position: at(-2.2, 0.9, -4.7), length: 3.6, height: 0.4, width: 0.5, rotation: Math.PI / 2 }, world));
+
+    // Half-pipe, open toward the middle of the plaza
+    this.put(scene, new QuarterPipe({ position: at(25, 0, 15.5), width: 11, height: 2.3, rotation: -Math.PI / 2 }, world));
+    this.put(scene, new QuarterPipe({ position: at(25, 0, 0.5), width: 11, height: 2.3, rotation: Math.PI / 2 }, world));
+
+    // Over the dumpsters, and up onto the loading dock
+    this.put(scene, new LaunchRamp({ position: at(-15.6, 0, 5), width: 3.2, height: 1.25, rotation: Math.PI }, world));
+    this.put(scene, new Bank({ position: at(-27, 0, 5), width: 5, height: 1.1, depth: 4, rotation: -Math.PI / 2 }, world));
+    this.put(scene, new LaunchRamp({ position: at(-15, 0, -8.6), width: 3.2, height: 1, rotation: Math.PI / 2 }, world));
 
     // Long ledge
     const ledge1 = new Ledge({ position: new THREE.Vector3(-8, 0, 8), length: 8, height: 0.4, width: 0.5 }, world);
@@ -181,6 +205,12 @@ export class StreetSpot implements Zone {
       this.ctx.addBody(body);
     }
     placeAll(this.ctx, STREET_SPOT_LAYOUT.placements);
+  }
+
+  private put(scene: THREE.Scene, thing: { mesh: THREE.Object3D; body: CANNON.Body }): void {
+    scene.add(thing.mesh);
+    this.objects.push(thing.mesh);
+    this.bodies.push(thing.body);
   }
 
   unload(scene: THREE.Scene, world: CANNON.World): void {

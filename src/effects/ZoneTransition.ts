@@ -1,39 +1,28 @@
+import { el } from '@/ui/dom';
+
+const HOLD = 650;
+const FADE = 200;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Covers the screen with the name of where you are going while the rider is moved there */
 export class ZoneTransition {
-  private overlay: HTMLDivElement;
-  private nameEl: HTMLDivElement;
+  private readonly name = el('b');
+  private readonly note = el('span');
+  private readonly root = el('div.cover', null, this.name, this.note);
   private active = false;
 
-  constructor() {
-    this.overlay = document.createElement('div');
-    this.overlay.style.cssText = `
-      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-      background: #0d0d0d; display: none; align-items: center; justify-content: center;
-      flex-direction: column; z-index: 50; pointer-events: none;
-      transition: opacity 0.4s ease;
-    `;
+  constructor() { document.body.appendChild(this.root); }
 
-    this.nameEl = document.createElement('div');
-    this.nameEl.style.cssText = `
-      font-family: Impact, 'Arial Black', sans-serif;
-      font-size: 48px; color: #ff6b35; letter-spacing: 6px;
-      text-transform: uppercase; transform: rotate(-3deg);
-      text-shadow: 3px 3px 0 rgba(0,0,0,0.5);
-    `;
-
-    this.overlay.appendChild(this.nameEl);
-    document.body.appendChild(this.overlay);
-  }
-
-  /** Covers the screen, runs work (the zone swap) under the cover, then fades out once both the hold and the work are done */
-  async play(zoneName: string, work: () => Promise<void> = async () => {}): Promise<void> {
-    this.nameEl.textContent = zoneName;
-    this.overlay.style.display = 'flex';
-    this.overlay.style.opacity = '1';
+  /** work runs once nothing can be seen */
+  async play(name: string, note: string, work: () => void): Promise<void> {
     this.active = true;
-    await Promise.all([new Promise((r) => setTimeout(r, 800)), work()]);
-    this.overlay.style.opacity = '0';
-    await new Promise((r) => setTimeout(r, 400));
-    this.overlay.style.display = 'none';
+    this.name.textContent = name;
+    this.note.textContent = note;
+    this.root.classList.add('on');
+    await wait(FADE);
+    work();
+    await wait(HOLD);
+    this.root.classList.remove('on');
     this.active = false;
   }
 

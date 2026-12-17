@@ -1,0 +1,132 @@
+import * as THREE from 'three';
+
+/**
+ * Built surfaces drawn from world position instead of texture coordinates, so nothing stretches on a ramp,
+ * repeats visibly across a plaza, or shows a join where two pieces meet.
+ */
+export type SurfaceKind = 'concrete' | 'paving' | 'stone' | 'plaster' | 'asphalt';
+
+const NOISE = 256;
+
+/** Tileable noise, one scale per channel: fine, medium, broad, grain */
+function makeNoise(): THREE.DataTexture {
+  let seed = 20261217;
+  const rnd = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
+  const layer = (cells: number) => {
+    const grid = Float32Array.from({ length: cells * cells }, rnd), out = new Float32Array(NOISE * NOISE);
+    for (let y = 0; y < NOISE; y++) for (let x = 0; x < NOISE; x++) {
+      const fx = x / NOISE * cells, fy = y / NOISE * cells, x0 = Math.floor(fx), y0 = Math.floor(fy);
+      const sx = (fx - x0) ** 2 * (3 - 2 * (fx - x0)), sy = (fy - y0) ** 2 * (3 - 2 * (fy - y0));
+      const g = (i: number, j: number) => grid[(j % cells) * cells + (i % cells)];
+      out[y * NOISE + x] = (g(x0, y0) * (1 - sx) + g(x0 + 1, y0) * sx) * (1 - sy) + (g(x0, y0 + 1) * (1 - sx) + g(x0 + 1, y0 + 1) * sx) * sy;
+    }
+    return out;
+  };
+  const sum = (cells: number[]) => {
+    const parts = cells.map(layer), out = new Float32Array(NOISE * NOISE);
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < out.length; i++) {
+      out[i] = parts.reduce((s, p, k) => s + p[i] / 2 ** k, 0);
+      lo = Math.min(lo, out[i]); hi = Math.max(hi, out[i]);
+    }
+    return out.map((v) => (v - lo) / (hi - lo));
+  };
+  const channels = [sum([32, 64, 128]), sum([8, 16, 32, 64]), sum([4, 8, 16]), Float32Array.from({ length: NOISE * NOISE }, rnd)];
+  const data = new Uint8Array(NOISE * NOISE * 4);
+  channels.forEach((c, k) => c.forEach((v, i) => { data[i * 4 + k] = v * 255; }));
+  const tex = new THREE.DataTexture(data, NOISE, NOISE);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+let noise: THREE.DataTexture | null = null;
+export const surfaceNoise = (): THREE.DataTexture => (noise ??= makeNoise());
+
+const PARS = /* glsl */ `
+uniform sampler2D surfNoise;
+varying vec3 vSurfP;
+varying vec3 vSurfN;
+float surfHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// 1 on the joint between blocks; it thins out with distance rather than shimmering
+float surfJoint(vec2 cell, vec2 size, float width) {
+  vec2 d = min(fract(cell), 1.0 - fract(cell)) * size;
+  vec2 aa = fwidth(cell) * size;
+  vec2 line = (1.0 - smoothstep(vec2(width) - aa, vec2(width) + aa, d)) * clamp(width * 2.0 / (aa + width), 0.0, 1.0);
+  return max(line.x, line.y);
+}
+`;
+
+const START = /* glsl */ `
+vec3 sn = abs(normalize(vSurfN));
+bool flatFace = sn.y > 0.35;
+vec2 sp = flatFace ? vSurfP.xz : (sn.x > sn.z ? vSurfP.zy : vSurfP.xy);
+vec4 n1 = texture2D(surfNoise, sp * 0.32);
+vec4 n2 = texture2D(surfNoise, sp * 0.045 + 0.37);
+float broad = texture2D(surfNoise, sp * 0.009).b - 0.5;
+float grain = texture2D(surfNoise, sp * 2.3).a - 0.5;
+float tone = 1.0 + broad * 0.45;
+vec3 shade = vec3(1.0);
+`;
+
+const BODY: Record<SurfaceKind, string> = {
+  // Trowelled, with soft clouds and the odd darker stain
+  concrete: /* glsl */ `
+    tone += (n2.g - 0.5) * 0.4 + (n1.g - 0.5) * 0.26 + (n1.r - 0.5) * 0.16 + grain * 0.12;
+    tone -= smoothstep(0.58, 0.85, n2.r) * 0.18;
+    shade = mix(vec3(1.03, 1.0, 0.95), vec3(0.97, 1.0, 1.03), n2.b);
+  `,
+  // Square slabs, each its own shade
+  paving: /* glsl */ `
+    vec2 size = vec2(0.9);
+    vec2 cell = sp / size;
+    float id = surfHash(floor(cell));
+    tone += (id - 0.5) * 0.24 + (n1.g - 0.5) * 0.3 + (n2.g - 0.5) * 0.2 + grain * 0.14;
+    tone -= surfJoint(cell, size, 0.012) * 0.34;
+    shade = mix(vec3(1.04, 0.99, 0.93), vec3(0.98, 1.0, 1.02), surfHash(floor(cell) + 7.0));
+  `,
+  // Cut limestone: courses on walls, broad flags on the ground
+  stone: /* glsl */ `
+    vec2 size = flatFace ? vec2(1.1, 0.8) : vec2(0.78, 0.36);
+    vec2 cell = sp / size;
+    cell.x += floor(cell.y) * 0.5 + surfHash(vec2(floor(cell.y), 3.0)) * 0.2;
+    float id = surfHash(floor(cell));
+    tone += (id - 0.5) * 0.3 + (n1.r - 0.5) * 0.3 + (n2.g - 0.5) * 0.2 + grain * 0.12;
+    tone -= surfJoint(cell, size, 0.011) * 0.36;
+    shade = mix(vec3(1.06, 0.98, 0.9), vec3(0.98, 1.0, 1.0), surfHash(floor(cell) + 5.0));
+  `,
+  plaster: /* glsl */ `
+    tone += (n2.g - 0.5) * 0.17 + (n1.r - 0.5) * 0.1 + grain * 0.05;
+    shade = mix(vec3(1.03, 1.0, 0.95), vec3(1.0), n2.b);
+  `,
+  asphalt: /* glsl */ `
+    tone += (n2.g - 0.5) * 0.2 + (n1.r - 0.5) * 0.1 + grain * 0.2;
+    tone -= smoothstep(0.7, 0.95, n2.r) * 0.12;
+  `,
+};
+
+const cache = new Map<string, THREE.MeshToonMaterial>();
+
+export function createSurface(kind: SurfaceKind, color: number, ramp: THREE.DataTexture, light = 1): THREE.MeshToonMaterial {
+  const key = `${kind}|${color}|${light}|${ramp.uuid}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const mat = new THREE.MeshToonMaterial({ color, gradientMap: ramp });
+  mat.color.multiplyScalar(light);
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.surfNoise = { value: surfaceNoise() };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSurfP;\nvarying vec3 vSurfN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfP = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvSurfN = mat3(modelMatrix) * normal;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${PARS}`)
+      .replace('#include <map_fragment>', `${START}${BODY[kind]}\ndiffuseColor.rgb *= tone * shade;`);
+  };
+  mat.customProgramCacheKey = () => `surface-${kind}`;
+  cache.set(key, mat);
+  return mat;
+}

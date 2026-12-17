@@ -17,8 +17,9 @@ export interface LandingSnapshot {
 
 const FLIP_DONE = 0.85;
 const CROOKED_DEG = 30;
-const DROP_SAFE = 2.5;
-const DROP_CROUCHED = 6;
+/** A full ollie off any kicker is fine standing up */
+const DROP_SAFE = 4;
+const DROP_CROUCHED = 8;
 const WALL_SPEED = 9;
 const WALL_KEPT = 0.3;
 

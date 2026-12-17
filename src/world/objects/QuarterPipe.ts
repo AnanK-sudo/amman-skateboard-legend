@@ -50,7 +50,7 @@ export class QuarterPipe {
     const { geometry, body } = extrudeProfile(pts, width, position, rotation, world);
     this.body = body;
 
-    const ramp = new THREE.Mesh(geometry, createTexturedToon('concrete_bare', 2, 0xf2e8d5));
+    const ramp = new THREE.Mesh(geometry, createTexturedToon('concrete_bare', 2, 0xdfe8ee));
     ramp.castShadow = true;
     ramp.receiveShadow = true;
     this.mesh = new THREE.Group();
