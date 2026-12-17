@@ -19,7 +19,7 @@ const GROUPS: [string, Row[]][] = [
   ]],
   ['Flips', [...fromCatalog('flip', 'J'), ['[J] again', 'Double, then triple flip', 'x2.25, x4']]],
   ['Grabs, in the air', fromCatalog('grab', 'L')],
-  ['Grinds, near a rail or ledge', [...fromCatalog('grind', 'F'), ['[K]', 'Bluntslide, in a grind', 800], ['[A] [D]', 'Balance', ''], ['[Space]', 'Pop out', '']]],
+  ['Grinds, near a rail or ledge', [...fromCatalog('grind', 'F'), ['[F]', 'Wall Ride, in the air beside a wall', 500], ['[K]', 'Bluntslide, in a grind', 800], ['[A] [D]', 'Balance', ''], ['[Space]', 'Pop out', '']]],
   ['Manuals', [...fromCatalog('manual', 'Shift'), ['[W] [S]', 'Balance', ''], ['[Shift]', 'Press as you land to link it', ''], ['[Shift]', 'Revert, landing on a pipe', 100]]],
   ['Big moves', [
     ['[K]', 'Backflip, off a quarter pipe', 1000], ['[K] + [A] [D]', 'McTwist, off a quarter pipe', 1500],
@@ -30,7 +30,7 @@ const GROUPS: [string, Row[]][] = [
     ['[K]', 'Citadel Plant, up to the lip', 3500], ['[K]', 'Downtown Darkslide, in a grind', 3500], ['[K]', 'Qahwa Flip, in a flat ollie', 3000],
   ]],
   ['On foot and the rest', [
-    ['[W] [A] [S] [D]', 'Walk', ''], ['[Shift]', 'Run', ''], ['[E]', 'Back on the board', ''],
+    ['[W] [A] [S] [D]', 'Walk', ''], ['[Shift]', 'Run', ''], ['[E]', 'Back on the board, or just walk up to it', ''],
     ['Right mouse', 'Look around', ''], ['[Tab]', 'Next part of town', ''], ['[T]', 'This list', ''], ['[Esc]', 'Pause', ''],
   ]],
 ];

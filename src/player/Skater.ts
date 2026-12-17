@@ -21,6 +21,8 @@ export interface SkaterInput {
   spinRight: boolean;
   /** J held: the flip a release would throw right now (direction keys applied), null or absent when J is up */
   flipHeld?: string | null;
+  /** F held: near a wall in the air, ride along it */
+  wallHeld?: boolean;
 }
 
 /** A trick id from the catalog, or none */
@@ -92,6 +94,15 @@ const RAIL_HALF_WIDTH = 0.12;
 const RAIL_HOP_OFF = 1.5;
 /** Share of a flip after which the feet are back on the board */
 const FLIP_CATCH = 0.8;
+/** Wall rides: how near the wall has to be, how square to it is too square, how long they last, and the lean */
+const WALL_REACH = 1.15;
+const WALL_ALONG = 0.45;
+const WALL_TIME = 1.3;
+const WALL_GRAVITY = 0.28;
+const WALL_LIFT = 2.2;
+const WALL_LEAN = 1.15;
+const WALL_GAP = 0.06;
+const WALL_PUSH = 3.2;
 /** The top of a big air: rising no faster than this, falling no faster than that */
 const TOP_RISE = 1.5;
 const TOP_FALL = -4;
@@ -136,6 +147,10 @@ export class Skater {
   private roll = 0;
   private _slopePitch = 0;
   private _slopeRoll = 0;
+  /** The wall being ridden: its normal, and which side of the rider it is on (1 right) */
+  private wall: { x: number; z: number; side: 1 | -1; time: number } | null = null;
+  /** One wall ride an air */
+  private wallSpent = false;
   private popGrace = 0;
   /** Sideways speed in the air after letting go of a rail */
   private driftX = 0;
@@ -449,6 +464,7 @@ export class Skater {
 
   /** Locks onto a grind line; at is where the board touches it and the way the rider will travel */
   startGrind(type: string, at: { position: { x: number; y: number; z: number }; yaw: number }): void {
+    this.wall = null;
     const across = Math.sin(this._yaw) * -Math.cos(at.yaw) + Math.cos(this._yaw) * Math.sin(at.yaw);
     this.railSide = across < -1e-6 ? -1 : 1;
     this.railYaw = at.yaw;
@@ -519,6 +535,8 @@ export class Skater {
 
   /** Drops held grabs, charges, manuals and pending events (zone switches, bails) */
   clearHeld(): void {
+    this.wall = null;
+    this.wallSpent = false;
     this.flipId = null;
     this.grabId = null;
     this.grabHeldNow = false;
@@ -575,6 +593,9 @@ export class Skater {
   consumeGrindFail(): boolean { const f = this.grindFailed; this.grindFailed = false; return f; }
   consumeManualFail(): boolean { const f = this.manualFailed; this.manualFailed = false; return f; }
 
+  /** Riding along a wall right now */
+  get wallRiding(): boolean { return this.wall !== null; }
+
   // ── Update ─────────────────────────────────────────────────────────────────
 
   update(delta: number, input: SkaterInput): void {
@@ -630,6 +651,9 @@ export class Skater {
         this._speed = 0;
       }
     }
+
+    if (this.wall) this.rideWall(delta, input);
+    else if (input.wallHeld && this.airborne && !onRail) this.catchWall();
 
     // ── Walls ──
     const forward = new CANNON.Vec3(Math.sin(this._yaw), 0, Math.cos(this._yaw));
@@ -745,7 +769,7 @@ export class Skater {
     if (this.airborne) {
       this.airTime += delta;
       if (this.queuedMove && this.popGrace <= 0) this.tryMove();
-      this.verticalVel -= this.gravity * delta;
+      this.verticalVel -= this.gravity * (this.wall ? WALL_GRAVITY : 1) * delta;
       if (this.plantY !== null) { this.verticalVel = 0; this.body.position.y = this.plantY; }
       this.body.position.y += this.verticalVel * delta;
       this.peakFeetY = Math.max(this.peakFeetY, this.body.position.y - HALF_HEIGHT);
@@ -777,7 +801,7 @@ export class Skater {
     } else if (this.airborne) {
       const k = Math.min(1, AIR_LEVEL_RATE * delta);
       this._slopePitch -= this._slopePitch * k;
-      this._slopeRoll -= this._slopeRoll * k;
+      this._slopeRoll += ((this.wall ? -this.wall.side * WALL_LEAN : 0) - this._slopeRoll) * (this.wall ? Math.min(1, 14 * delta) : k);
     } else if (this._grindType !== null) {
       this._slopePitch = this._slopeRoll = 0;
     } else {
@@ -834,6 +858,55 @@ export class Skater {
     return (plus && this.leanReady.plus ? 1 : 0) - (minus && this.leanReady.minus ? 1 : 0);
   }
 
+  /** The face of a wall that far to one side, if it is one: upright, and taller than the rider's chest */
+  private wallBeside(side: 1 | -1, reach: number): { x: number; z: number; gap: number } | null {
+    const { x, y, z } = this.feet, rx = -Math.cos(this._yaw) * side, rz = Math.sin(this._yaw) * side;
+    const found = [0.35, 1.5].map((h) => {
+      const res = new CANNON.RaycastResult();
+      this.world.raycastClosest(new CANNON.Vec3(x, y + h, z), new CANNON.Vec3(x + rx * reach, y + h, z + rz * reach), { skipBackfaces: true }, res);
+      return res.hasHit && Math.abs(res.hitNormalWorld.y) < 0.15 ? { x: res.hitNormalWorld.x, z: res.hitNormalWorld.z, gap: res.distance } : null;
+    });
+    const [low, high] = found;
+    return low && high && Math.abs(low.gap - high.gap) < 0.15 ? low : null;
+  }
+
+  private catchWall(): void {
+    if (this.wallSpent || this.offPipe || this.flipId || this.grabId || this.moveId || this._speed < GRIND_MIN_ENTRY) return;
+    for (const side of [1, -1] as const) {
+      const w = this.wallBeside(side, WALL_REACH / WALL_ALONG);
+      if (!w) continue;
+      const facing = Math.sin(this._yaw) * w.x + Math.cos(this._yaw) * w.z;
+      // Leaving it, or straight into it
+      if (facing > 0.1 || facing < -Math.sqrt(1 - WALL_ALONG ** 2) || w.gap * Math.sqrt(1 - facing ** 2) > WALL_REACH) continue;
+      // Along the wall, the way the rider was going
+      this._yaw = Math.atan2(-w.z * side, w.x * side);
+      this.wall = { x: w.x, z: w.z, side, time: 0 };
+      this.wallSpent = true;
+      this.verticalVel = THREE.MathUtils.clamp(this.verticalVel, WALL_LIFT, WALL_LIFT * 1.8);
+      this._spinAngle = 0;
+      this.started.push('wallride');
+      return;
+    }
+  }
+
+  private rideWall(delta: number, input: SkaterInput): void {
+    const wall = this.wall!, w = this.wallBeside(wall.side, WALL_REACH + 0.6);
+    wall.time += delta;
+    const jump = input.ollieHeld && !this.wasOllieHeld;
+    if (!w || jump || !input.wallHeld || wall.time > WALL_TIME || !this.airborne) {
+      this.wall = null;
+      const push = jump ? WALL_PUSH : 1;
+      this.driftX = wall.x * push;
+      this.driftZ = wall.z * push;
+      if (jump && this.airborne) { this.verticalVel = FLIP_POP; this.ollied = true; }
+      return;
+    }
+    // Drawn in until the wheels are on it
+    const off = (w.gap - RIDER_PROBE.radius - WALL_GAP) * Math.min(1, 12 * delta);
+    this.body.position.x -= wall.x * off;
+    this.body.position.z -= wall.z * off;
+  }
+
   private pop(velocity: number, ollie: boolean): void {
     // The pop pushes off the board, along the surface normal, on top of the speed along the surface.
     // Off kickers and banks it takes none of the speed away, so the gap behind them can be cleared
@@ -887,6 +960,7 @@ export class Skater {
   }
 
   private leaveGround(velocity: number): void {
+    this.wallSpent = false;
     this.offPipe = false;
     this.bigMoment = 'gone';
     this.caught = null;
@@ -910,6 +984,7 @@ export class Skater {
   }
 
   private touchDown(contact: Contact | null): void {
+    this.wall = null;
     // Falling speed from the height fallen (exact for a ballistic arc), or the real speed if still rising
     const vy = this.verticalVel < 0 ? -Math.sqrt(2 * this.gravity * Math.max(0, this.peakFeetY - this.groundY)) : this.verticalVel;
     const fx = Math.sin(this._yaw), fz = Math.cos(this._yaw);

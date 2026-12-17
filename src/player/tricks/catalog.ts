@@ -79,6 +79,7 @@ const LIST: TrickDef[] = [
 
   { id: 'manual',      name: 'Manual',      family: 'manual', dir: 'none', score: 100 },
   { id: 'nose_manual', name: 'Nose Manual', family: 'manual', dir: 'W',    score: 150 },
+  { id: 'wallride',    name: 'Wall Ride',   family: 'grind', score: 500 },
   { id: 'revert',      name: 'Revert',      family: 'revert', score: 100 },
 
   { id: 'spin_180', name: '180', family: 'spin', score: 250 },

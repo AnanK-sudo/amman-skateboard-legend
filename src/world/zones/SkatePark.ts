@@ -8,6 +8,7 @@ import { Bowl } from '@/world/objects/Bowl';
 import { LaunchRamp } from '../objects/LaunchRamp';
 import { Ledge } from '../objects/Ledge';
 import { Platform } from '../objects/Platform';
+import { ART_WALL, ART_WALLS } from '@/world/artWalls';
 import { createTexturedToon } from '@/shaders/GraffitiMaterial';
 import { boxWithWorldUVs, planeWithWorldUVs } from '@/world/geometry/worldUV';
 import { ZoneContext } from '@/world/assets/ZoneContext';
@@ -108,6 +109,9 @@ export class SkatePark implements Zone {
     }, world);
     this.addMesh(scene, plat.mesh);
     this.bodies.push(plat.body);
+    const art = new Platform({ position: new THREE.Vector3(ART_WALLS.skate_park.x, 0, ART_WALLS.skate_park.z), ...ART_WALL }, world);
+    this.addMesh(scene, art.mesh);
+    this.bodies.push(art.body);
 
     // Bank leading up to the platform (south face)
     this.createBank(scene, world, 0, -12.5, 12, platHeight, 3, 0);

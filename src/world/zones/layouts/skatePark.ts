@@ -116,6 +116,7 @@ const city: Placement[] = [
 export const SKATE_PARK_LAYOUT: ZoneLayout = {
   placements: [...fence, ...hedges, ...trees, ...furniture, ...entrance, ...cars, ...nature, ...city],
   keepClear: [
+    { x: 9.5, z: 20.6, w: 13, d: 3.4 },
     { x: 0, z: -17.5, w: 23, d: 14 },
     { x: 6, z: -12, w: 8, d: 8 },
     { x: -18, z: 0, w: 15, d: 15 },

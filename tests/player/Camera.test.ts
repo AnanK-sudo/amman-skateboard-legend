@@ -151,6 +151,22 @@ describe('FollowCamera against walls and ramps', () => {
     expect(cam.camera.position.distanceTo(target)).toBeGreaterThan(0.5);
   });
 
+  it('climbs over the rider when something solid is right behind them, low or tall', () => {
+    for (const height of [1.6, 50]) {
+      const cam = new FollowCamera(1.5);
+      // Its face is 0.6 m behind
+      cam.occluder = (from, to) => {
+        if (to.z > -0.6) return null;
+        const t = (from.z + 0.6) / (from.z - to.z);
+        return from.y + (to.y - from.y) * t < height ? t * from.distanceTo(to) : null;
+      };
+      run(cam, 3, 0);
+      const p = cam.camera.position;
+      expect(p.z > -0.6 || p.y > height).toBe(true);
+      expect(p.distanceTo(target)).toBeGreaterThan(1);
+    }
+  });
+
   it('goes back out to its chase distance once the way is clear', () => {
     const cam = new FollowCamera(1.5);
     let blocked = true;
