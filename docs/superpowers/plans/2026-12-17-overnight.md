@@ -33,8 +33,8 @@ Measured on laptop B (RTX 4050, 1280x720): 24 to 32 ms a frame in every zone. Th
 - [ ] B11 The bail fall-through reset puts the rider at the world origin, whatever zone they were in
 
 ### Speed
-- [ ] S1 Merge static scenery by material into blocks: far fewer draw calls
-- [ ] S2 Outline materials: one shared, not one per rail
+- [x] S1 Merge static scenery by material into blocks: far fewer draw calls
+- [x] S2 Outline materials: one shared, not one per rail
 - [ ] S3 Trail, dust, focus and camera allocate every frame
 - [ ] S4 Quality setting (high, medium, low) plus automatic pixel ratio when frames run slow; nothing handles high-density screens today
 - [ ] S5 Split three.js out of the 1.3 MB bundle so it stays cached between deploys

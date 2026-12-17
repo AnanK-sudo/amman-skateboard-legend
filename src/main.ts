@@ -129,7 +129,7 @@ function registerGrindables() {
   for (const grindPath of mergeGrindPaths(openWorld.grindPaths())) grindDetector.register({ grindPath });
 }
 // skinReady is assigned once the save is read, before any of this resolves
-Promise.all([bootZone.then(() => { openWorld.bake(); registerGrindables(); populate(); }), bootZone.then(() => skinReady)])
+Promise.all([bootZone.then(() => { physics.refresh(); openWorld.bake(); registerGrindables(); populate(); }), bootZone.then(() => skinReady)])
   .then(() => mainMenu.setLoading(1, 1));
 
 
@@ -597,7 +597,6 @@ engine = new Engine({
       walkSpeed: walker.speed, stridePhase: walker.stridePhase,
       board: { position: board.position, yaw: board.yaw, pitch: board.pitch, roll: board.roll, wheelsUp: board.wheelsUp, speed: Math.hypot(board.velocity.x, board.velocity.z) },
     });
-    physics.step(delta);
     const camMode = riding ? 'ride' : riderMode.mode === 'bailing' ? 'bail' : 'walk';
     followCam.update(delta, focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, trickFraming.update(delta, riding ? skater.framingCue : 'off'), skaterModel.chestSide, camMode);
 

@@ -1,32 +1,19 @@
 import * as CANNON from 'cannon-es';
+import { StaticGrid } from './StaticGrid';
 
+/**
+ * The solid shapes of the city, for rays. Nothing in it is simulated: the rider, the loose board and falls
+ * move themselves and ask it what is in the way, so there is no step to run.
+ */
 export class PhysicsWorld {
   readonly world: CANNON.World;
+  private readonly grid = new StaticGrid();
 
   constructor() {
-    this.world = new CANNON.World({
-      gravity: new CANNON.Vec3(0, -9.82, 0),
-    });
-    this.world.broadphase = new CANNON.SAPBroadphase(this.world);
-    this.world.allowSleep = true;
-    this.world.defaultContactMaterial.friction = 0.3;
-    this.world.defaultContactMaterial.restitution = 0.1;
+    this.world = new CANNON.World();
+    this.world.broadphase = this.grid;
   }
 
-  addBody(body: CANNON.Body): void { this.world.addBody(body); }
-  removeBody(body: CANNON.Body): void { this.world.removeBody(body); }
-
-  step(delta: number): void {
-    this.world.step(1 / 60, delta, 3);
-  }
-
-  createGroundPlane(): CANNON.Body {
-    const body = new CANNON.Body({
-      type: CANNON.Body.STATIC,
-      shape: new CANNON.Plane(),
-    });
-    body.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
-    this.world.addBody(body);
-    return body;
-  }
+  /** After bodies have been moved by hand */
+  refresh(): void { this.grid.refresh(); }
 }
