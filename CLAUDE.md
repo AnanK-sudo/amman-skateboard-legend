@@ -47,3 +47,5 @@ tests/            unit and integration tests
 - GLSL in src/shaders/: Vite imports these as strings via ?raw or a shader plugin.
 - Build asset URLs from `import.meta.env.BASE_URL`, never a leading `/`, or they 404 on GitHub Pages.
 - The debug readout only renders on the dev server (`import.meta.env.DEV`).
+- Physics is never stepped: riders, boards and falls move themselves and ask the world by ray. After moving a static body by hand, call `PhysicsWorld.refresh()`.
+- Static scenery is merged after load (`OpenWorld.bake()`). Anything that must move or change later is added after the bake, as people and pickups are.

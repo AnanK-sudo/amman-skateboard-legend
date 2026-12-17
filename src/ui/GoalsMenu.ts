@@ -1,13 +1,14 @@
 import { Screen } from './Screen';
 import { button, el } from './dom';
 import type { ChallengeManager } from '@/progression/ChallengeManager';
+import type { GapTracker } from '@/world/gaps';
 import type { ZoneChoice } from './MainMenu';
 
 export class GoalsMenu extends Screen {
   private readonly list = el('div.columns');
   private readonly total = el('p');
 
-  constructor(private readonly zones: ZoneChoice[], private readonly goals: ChallengeManager, onDone: () => void) {
+  constructor(private readonly zones: ZoneChoice[], private readonly goals: ChallengeManager, private readonly gaps: GapTracker, onDone: () => void) {
     super('goals', 'Goals');
     this.setOnBack(onDone);
     const done = button('Done', onDone);
@@ -27,7 +28,7 @@ export class GoalsMenu extends Screen {
         el('span', null, c.description));
       row.classList.toggle('done', done);
       return row;
-    }))));
+    }), el('div.gap-list', null, el('strong', null, 'Gaps'), ...this.gaps.ofZone(z.id).map(({ gap, found }) => el(found ? 'span.found' : 'span', null, gap.name))))));
     super.show();
   }
 }

@@ -13,6 +13,8 @@ export interface GameSave {
   stance: Stance;
   bestCombo: number;
   collected: string[];
+  /** Ids of the gaps cleared so far */
+  gaps: string[];
   skin: string;
   /** Zone the game starts in */
   startZone: string;
@@ -29,6 +31,7 @@ const DEFAULT_SAVE: GameSave = {
   stance: 'regular',
   bestCombo: 0,
   collected: [],
+  gaps: [],
   skin: 'teta',
   startZone: 'skate_park',
 };

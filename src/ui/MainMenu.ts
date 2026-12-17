@@ -29,9 +29,10 @@ export class MainMenu extends Screen {
     this.run = button('Two-minute run', cb.onRun);
     this.chips = zones.map((z) => {
       const chip = el('button.chip', { type: 'button' }, z.name);
+      chip.dataset.zone = z.id;
       chip.setAttribute('aria-pressed', String(z.id === zone));
       chip.addEventListener('click', () => {
-        for (const c of this.chips) c.setAttribute('aria-pressed', String(c === chip));
+        this.setZone(z.id);
         cb.onZone(z.id);
       });
       return chip;
@@ -53,6 +54,11 @@ export class MainMenu extends Screen {
     ));
     this.record.style.marginTop = '14px';
     this.setLoading(0, 1);
+  }
+
+  /** Marks the part of town the title screen stands in */
+  setZone(id: string): void {
+    for (const c of this.chips) c.setAttribute('aria-pressed', String(c.dataset.zone === id));
   }
 
   setLoading(done: number, total: number): void {

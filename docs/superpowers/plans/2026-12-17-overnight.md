@@ -37,7 +37,7 @@ Measured on laptop B (RTX 4050, 1280x720): 24 to 32 ms a frame in every zone. Th
 - [x] S2 Outline materials: one shared, not one per rail
 - [x] S3 Trail, dust, focus and camera allocate every frame
 - [x] S4 Quality setting (high, medium, low) plus automatic pixel ratio when frames run slow; nothing handles high-density screens today
-- [ ] S5 Split three.js out of the 1.3 MB bundle so it stays cached between deploys
+- [x] S5 Split three.js out of the 1.3 MB bundle so it stays cached between deploys
 
 ### Looks
 - [x] V1 Concrete is stretched into streaks down the sides of ramps, ledges and boxes. Give ramps real texture coordinates
@@ -64,9 +64,9 @@ Measured on laptop B (RTX 4050, 1280x720): 24 to 32 ms a frame in every zone. Th
 ### More game
 - [x] G1 Two-minute run: a timed score attack with a result screen and best per zone
 - [x] G2 Challenges for K moves, doubles, specials, manuals and gaps
-- [ ] G3 Gaps: named jumps with bonus points
-- [ ] G4 Music made in code, off in settings
-- [ ] G5 Better rolling, grind and pop sounds; city ambience
+- [x] G3 Gaps: named jumps with bonus points
+- [x] G4 Music made in code, off in settings
+- [x] G5 Better rolling, grind and pop sounds; city ambience
 - [x] G6 Gamepad support
 - [x] G7 Touch controls for phones
 - [x] G8 Instant retry: R puts the rider back on the board at the last safe spot
@@ -82,3 +82,5 @@ Play every zone again after B, list what is left here, build it, deploy.
 - [x] C4 Both bowls were a ring of boxes above a hidden floor: real bowl, open on one side
 - [ ] C5 Time of day: day, sunset and night with lamps
 - [ ] C6 The title screen shows somebody skating
+- [x] C7 Title screen: wrong start zone marked after travelling, record line cut off at 720p, did not fit a phone
+- [x] C8 On a phone the hints named keys, and the map and speed sat under the buttons

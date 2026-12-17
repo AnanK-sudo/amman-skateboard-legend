@@ -6,6 +6,8 @@ import { InputManager } from '@/core/InputManager';
 import { GamepadInput, releaseKeys } from '@/core/Gamepad';
 import { PhysicsWorld } from '@/core/PhysicsWorld';
 import { QualityControl } from '@/core/Quality';
+import { Music } from '@/core/Music';
+import { GAPS, GapTracker } from '@/world/gaps';
 import { Settings } from '@/core/Settings';
 import { AudioManager } from '@/core/AudioManager';
 import { Skater, type SkaterInput } from '@/player/Skater';
@@ -127,12 +129,19 @@ const quality = new QualityControl(renderer, composer, sun);
 
 // --- Sound ---
 const audio = new AudioManager();
+const music = new Music();
 let rollSound: ReturnType<typeof audio.playRollLoop> = null;
 let grindSound: ReturnType<typeof audio.playGrindLoop> = null;
+let citySound: ReturnType<typeof audio.playCity> = null;
+/** A key or a click came in: before that a browser plays nothing */
+let touched = false;
+let lastPush = 'none';
 function stopLoops(): void {
   rollSound?.stop();
   grindSound?.stop();
   rollSound = grindSound = null;
+  citySound?.stop();
+  citySound = null;
 }
 
 // --- Effects ---
@@ -156,6 +165,9 @@ goals.loadCompleted(save.completedChallenges);
 const unlockManager = new UnlockManager(save.completedChallenges);
 let sessionScore = 0;
 
+const foundGaps = new Set(save.gaps);
+const gaps = new GapTracker(GAPS, foundGaps);
+
 // People and pickups live in each region's local space, so they get the skater's position relative to it
 const collected = new Set(save.collected);
 const population = openWorld.regions.map((region) => ({ region, people: new Pedestrians(), pickups: new Collectibles(undefined, collected) }));
@@ -166,16 +178,17 @@ const PEOPLE_ACTIVE_RANGE = 90;
 const minimap = new Minimap();
 const hud = new HUD(minimap);
 const touch = isTouch() ? new TouchControls() : null;
+document.body.classList.toggle('has-touch', touch !== null);
 if (touch) for (const [k, v] of [['Space', 'Jump'], ['J', 'Flip'], ['L', 'Grab'], ['F', 'Grind'], ['K', 'Move'], ['Shift', 'Manual'], ['Q', 'Spin L'], ['E', 'Spin R']]) keyNames.set(k, v);
 
 /** What the player has managed so far, for the first-run hints */
 const did = new Set<string>();
 const hints = new Hints([
-  { text: '[W] to push, [A] [D] to steer', done: () => did.has('push') },
+  { text: touch ? 'Hold the stick up to push, sideways to steer' : '[W] to push, [A] [D] to steer', done: () => did.has('push') },
   { text: 'Hold [Space], let go to jump', done: () => did.has('ollie') },
-  { text: '[J] flips the board. Add [W] [A] [S] [D] for other flips', done: () => did.has('flip') },
-  { text: 'Hold [F] beside a rail or ledge to grind, balance with [A] [D]', done: () => did.has('grind') },
-  { text: '[Shift] lifts into a manual. Balance with [W] [S]', done: () => did.has('manual') },
+  { text: touch ? '[J] flips the board. Hold the stick another way for other flips' : '[J] flips the board. Add [W] [A] [S] [D] for other flips', done: () => did.has('flip') },
+  { text: touch ? 'Hold [F] beside a rail or ledge to grind, balance with the stick' : 'Hold [F] beside a rail or ledge to grind, balance with [A] [D]', done: () => did.has('grind') },
+  { text: touch ? '[Shift] lifts into a manual. Balance with the stick' : '[Shift] lifts into a manual. Balance with [W] [S]', done: () => did.has('manual') },
   { text: 'Link different tricks before the bar runs out: each one multiplies', done: () => did.has('combo') },
   { text: 'Go up a quarter pipe and press [K] in the air', done: () => did.has('move') },
 ]);
@@ -219,6 +232,7 @@ function play(): void {
   input.capture = true;
   hud.setVisible(true);
   touch?.setVisible(true);
+  music.setAway(false);
   engine.resume();
 }
 
@@ -226,6 +240,7 @@ function stop(): void {
   state = 'stopped';
   input.capture = false;
   touch?.setVisible(false);
+  music.setAway(true);
   stopLoops();
   engine.pause();
 }
@@ -243,6 +258,7 @@ function toTitle(): void {
   placeAt(homeOf(zone.region));
   state = 'title';
   hud.setVisible(false);
+  mainMenu.setZone(zone.id);
   mainMenu.show();
   showRecord();
   setStage('title');
@@ -258,6 +274,7 @@ function showRecord(): void {
 /** Puts the rider on the board there, with nothing held over from before */
 function placeAt(spot: { x: number; y: number; z: number; yaw: number }): void {
   riderMode.resetToSpawn(spot, spot.yaw);
+  gaps.forget();
   endGrind();
   timeWarp.cancel();
   followCam.hero = false;
@@ -324,7 +341,7 @@ const mainMenu = new MainMenu(zoneChoices, zone.id, {
   },
 });
 const settingsMenu = new SettingsMenu(settings, () => closeTo(settingsMenu));
-const goalsMenu = new GoalsMenu(zoneChoices, goals, () => closeTo(goalsMenu));
+const goalsMenu = new GoalsMenu(zoneChoices, goals, gaps, () => closeTo(goalsMenu));
 /** Opened with T while riding, it goes straight back to riding */
 let listFromRide = false;
 const trickList = new TrickList(() => {
@@ -392,6 +409,7 @@ const BIG_AIR = 1.3;
 
 const _focus = new THREE.Vector3();
 const _local = new THREE.Vector3();
+const _takeoff = new THREE.Vector3();
 
 function readInput(flipHeld: string | null): SkaterInput {
   return {
@@ -431,6 +449,7 @@ function bail(reason: BailReason, impactSpeed?: number): void {
   if (crowd('flinch') > 0) audio.playGasp();
   stats.onBail();
   run.onBail();
+  gaps.forget();
 }
 
 /** Back to the last flat ground the rider rolled over; an open combo is lost */
@@ -551,9 +570,14 @@ function ride(delta: number): void {
   skater.manualLevel = trickSystem.manualsInCombo;
   if (presses.manual) skater.pressShift(presses.manual);
   const wasGrounded = skater.isGrounded;
+  _takeoff.copy(skater.position).sub(zone.region.offset);
   skater.update(delta, readInput(presses.flipHeld));
   if (skater.consumeFlipPop()) { audio.playOlliePop(); audio.playFlipSwoosh(); did.add('flip'); }
   if (wasGrounded && skater.isAirborne && input.justReleased('Space')) { audio.playOlliePop(); did.add('ollie'); }
+  if (wasGrounded && skater.isAirborne) gaps.leave(_takeoff.x, _takeoff.z);
+  const pushing = skater.pushState.phase;
+  if (pushing === 'contact' && lastPush !== 'contact') audio.playPush();
+  lastPush = pushing;
   if (skater.speed > 4) did.add('push');
   if (skater.manualTrick !== null) did.add('manual');
   airTime = skater.isAirborne ? airTime + delta : airTime;
@@ -590,6 +614,9 @@ function ride(delta: number): void {
     grindDistance += skater.speed * delta;
     sparks.emit(grind.position.x, grind.position.y, grind.position.z, 12);
     grindSound ??= audio.playGrindLoop();
+    grindSound?.update(skater.speed);
+    // Off a rail counts from where the rail was left
+    gaps.leave(skater.position.x - zone.region.offset.x, skater.position.z - zone.region.offset.z);
     did.add('grind');
   } else {
     if (wasGrinding && grindDistance > 0) {
@@ -629,6 +656,7 @@ function land(landing: NonNullable<ReturnType<Skater['consumeLanding']>>): void 
   const fakieBefore = skater.fakie;
   trickSystem.landAir(landing, fakieBefore);
   skater.landClean(landing.halfTurns + landing.moveTurns);
+  clearGaps();
   const level = landingLevel(landing, trickSystem.comboMultiplier);
   landWith(level);
   if (level === 'big') reportLanded(true);
@@ -636,6 +664,20 @@ function land(landing: NonNullable<ReturnType<Skater['consumeLanding']>>): void 
   if (airTime > BIG_AIR) hud.tag(`${airTime.toFixed(1)} seconds of air`);
   airTime = 0;
   if (skater.fakie !== fakieBefore) hud.tag(skater.fakie ? 'Fakie' : 'Regular');
+}
+
+/** Named jumps cleared by the air that just ended: they join the combo as a trick of their own */
+function clearGaps(): void {
+  const at = _takeoff.copy(skater.position).sub(zone.region.offset);
+  for (const { gap, first } of gaps.land(zone.id, at.x, at.z)) {
+    trickSystem.landTrick(`gap_${gap.id}`, { name: gap.name, points: gap.points });
+    audio.playGap();
+    if (!first) continue;
+    hud.tag(`New gap: ${gap.name}`, 'gold', 3);
+    save.gaps = [...foundGaps];
+    SaveManager.save(save);
+    goals.onGap(gaps.foundIn(zone.id));
+  }
 }
 
 /** Moves the visible rider and board to where the physics has them */
@@ -784,7 +826,9 @@ function updatePlay(rawDelta: number): void {
   }
 
   if (run.active) {
+    const before = Math.ceil(run.timeLeft);
     run.tick(rawDelta);
+    if (run.timeLeft < 10 && Math.ceil(run.timeLeft) < before) audio.playTick();
     hud.setClock(run.timeLeft);
     if (run.overtime && !trickSystem.comboActive) finishRun();
   }
@@ -797,6 +841,10 @@ const pad = new GamepadInput();
 
 const engine = new Engine({
   update: (delta) => {
+    if (touched) {
+      citySound ??= audio.playCity();
+      citySound?.update(delta);
+    }
     if (state === 'play') updatePlay(delta);
     else if (stage) updateStage(delta, stage);
     input.update();
@@ -812,7 +860,10 @@ const pollPad = () => {
 pollPad();
 
 window.addEventListener('blur', () => { input.clear(); pause(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); music.setHidden(document.hidden); });
+for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, () => { touched = true; music.unlock(); }, { capture: true });
+document.addEventListener('focusin', (e) => { if (touched && state !== 'play' && e.target instanceof HTMLButtonElement) audio.playMenu(); });
+document.addEventListener('click', (e) => { if (touched && (e.target as HTMLElement).closest?.('button, a')) audio.playMenu(true); }, { capture: true });
 window.addEventListener('resize', () => {
   quality.resize();
   followCam.camera.aspect = window.innerWidth / window.innerHeight;
@@ -821,6 +872,8 @@ window.addEventListener('resize', () => {
 
 settings.onChange((s) => {
   audio.setVolume(s.sound);
+  music.setVolume(s.music);
+  if (s.sound <= 0) stopLoops();
   quality.choose(s.quality);
 });
 goals.zone = zone.id;
