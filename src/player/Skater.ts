@@ -218,7 +218,11 @@ export class Skater {
 
   private _positionVec = new THREE.Vector3();
 
+  /** Where falling out of the world puts the rider back */
+  readonly home = { x: 0, y: 0, z: 0 };
+
   constructor(world: CANNON.World, spawn?: { x: number; y: number; z: number }) {
+    if (spawn) Object.assign(this.home, { x: spawn.x, y: spawn.y, z: spawn.z });
     this.world = world;
     this.body = new CANNON.Body({
       type: CANNON.Body.KINEMATIC,
@@ -814,7 +818,7 @@ export class Skater {
     if (this.revertTimer >= 0 && (this.revertTimer += delta) >= REVERT_TIME) this.revertTimer = -1;
 
     if (this.body.position.y < -10) {
-      this.body.position.set(0, 2, 0);
+      this.body.position.set(this.home.x, this.home.y + 1, this.home.z);
       this._speed = 0;
       this.verticalVel = 0;
       this.airborne = false;

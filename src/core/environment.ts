@@ -6,6 +6,9 @@ import {
 } from 'postprocessing';
 
 // Fog color matches sky horizon -- warm golden Amman dust haze
+/** Where the sun is, seen from the rider */
+export const SUN_OFFSET = new THREE.Vector3(60, 80, 30);
+
 export function createSky(scene: THREE.Scene): THREE.Mesh {
   scene.fog = new THREE.FogExp2(0xd4a060, 0.003);
   const skyGeo = new THREE.SphereGeometry(450, 32, 16);
@@ -32,7 +35,7 @@ export function createSky(scene: THREE.Scene): THREE.Mesh {
 // Toon shading reads only from scene lights, so hemisphere and ambient are bumped to stand in for an HDRI
 export function createLights(scene: THREE.Scene): THREE.DirectionalLight {
   const dirLight = new THREE.DirectionalLight(0xfff5d0, 1.8);
-  dirLight.position.set(60, 80, 30);
+  dirLight.position.copy(SUN_OFFSET);
   dirLight.castShadow = true;
   dirLight.shadow.mapSize.width = 2048;
   dirLight.shadow.mapSize.height = 2048;
@@ -57,7 +60,7 @@ export function createLights(scene: THREE.Scene): THREE.DirectionalLight {
 
 export function createComposer(
   renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, dofTarget: THREE.Vector3,
-): { composer: EffectComposer; chromaticAberrationEffect: ChromaticAberrationEffect } {
+): { composer: EffectComposer; aberration: ChromaticAberrationEffect; focusPass: EffectPass } {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
   composer.addPass(new RenderPass(scene, camera));
   const bloomEffect = new BloomEffect({
@@ -76,10 +79,13 @@ export function createComposer(
     height: 480,
   });
   dofEffect.target = dofTarget;
-  const chromaticAberrationEffect = new ChromaticAberrationEffect();
+  const aberration = new ChromaticAberrationEffect();
   const vignetteEffect = new VignetteEffect({ darkness: 0.55, offset: 0.3 });
   const toneMappingEffect = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
-  composer.addPass(new EffectPass(camera, bloomEffect, dofEffect, toneMappingEffect, chromaticAberrationEffect, vignetteEffect));
+  // Soft background behind the menus only: while riding, the street has to be readable
+  const focusPass = new EffectPass(camera, dofEffect);
+  composer.addPass(focusPass);
+  composer.addPass(new EffectPass(camera, bloomEffect, toneMappingEffect, aberration, vignetteEffect));
   composer.addPass(new EffectPass(camera, new SMAAEffect()));
-  return { composer, chromaticAberrationEffect };
+  return { composer, aberration, focusPass };
 }

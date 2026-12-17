@@ -1,317 +1,356 @@
 import * as THREE from 'three';
 import '@/ui/ui.css';
-import { createSky, createLights, createComposer } from '@/core/environment';
+import { createSky, createLights, createComposer, SUN_OFFSET } from '@/core/environment';
 import { Engine } from '@/core/Engine';
 import { InputManager } from '@/core/InputManager';
+import { GamepadInput, releaseKeys } from '@/core/Gamepad';
 import { PhysicsWorld } from '@/core/PhysicsWorld';
-import { Skater, SkaterInput } from '@/player/Skater';
+import { QualityControl } from '@/core/Quality';
+import { Settings } from '@/core/Settings';
+import { AudioManager } from '@/core/AudioManager';
+import { Skater, type SkaterInput } from '@/player/Skater';
 import { RiderMode } from '@/player/RiderMode';
+import { SafeSpot } from '@/player/SafeSpot';
 import { Board } from '@/player/board/Board';
 import { Walker } from '@/player/Walker';
 import { readTricks } from '@/player/tricks/TrickInput';
 import { judgeLanding, judgeWallHit, type BailReason } from '@/player/LandingJudge';
-import { newlyUnlocked } from '@/progression/DeckUnlocks';
-import { DECKS, deckById } from '@/world/decks';
 import { FollowCamera } from '@/player/Camera';
 import { TrickFraming } from '@/player/TrickFraming';
-import { firstHit } from '@/player/physicsRays';
+import { contactUnder, firstHit, groundHit } from '@/player/physicsRays';
 import { TrickSystem } from '@/player/TrickSystem';
 import { SpecialMeter } from '@/player/SpecialMeter';
-import { isSignature } from '@/player/tricks/moves';
-import type { Region } from '@/world/OpenWorld';
-import { buildOpenWorld, WORLD_LIMITS } from '@/world/worldLayout';
-import { HUD } from '@/ui/HUD';
-import { PauseMenu } from '@/ui/PauseMenu';
-import { MainMenu } from '@/ui/MainMenu';
-import { SaveManager } from '@/progression/SaveManager';
-import { ChallengeManager, Challenge } from '@/progression/ChallengeManager';
-import { UnlockManager } from '@/progression/UnlockManager';
+import { ComboWindow } from '@/player/ComboWindow';
 import { GrindDetector } from '@/player/GrindDetector';
 import { mergeGrindPaths } from '@/player/grindMerge';
-import { AudioManager } from '@/core/AudioManager';
-import { SparkSystem } from '@/effects/SparkSystem';
-import { CameraShake } from '@/effects/CameraShake';
-// SpeedLines uses CSS overlay instead of shader
-import { TimeWarp } from '@/effects/TimeWarp';
-import { HARD_COMBO, landingLevel, type ImpactLevel } from '@/effects/Impact';
-import { ComboTimer } from '@/ui/ComboTimer';
-import { ComboWindow } from '@/player/ComboWindow';
+import { isSignature } from '@/player/tricks/moves';
 import { Customization } from '@/player/Customization';
-import { CustomizeMenu } from '@/ui/CustomizeMenu';
-import { StatsTracker } from '@/progression/StatsTracker';
-import { BoardTrail } from '@/effects/BoardTrail';
 import { SkaterModel, loadOriginalSkater } from '@/player/SkaterModel';
 import { availableSkins, skinById, SkinLoader, SkinSwitcher } from '@/player/skins';
 import { renderPortraits } from '@/player/skinPortraits';
+import { DECKS, deckById } from '@/world/decks';
+import type { Region } from '@/world/OpenWorld';
+import { buildOpenWorld, WORLD_LIMITS } from '@/world/worldLayout';
+import { mapShapes } from '@/world/mapShapes';
 import { library } from '@/world/assets/AssetLibrary';
-import { TrickListOverlay } from '@/ui/TrickListOverlay';
-import { Minimap } from '@/ui/Minimap';
-import { ZoneTransition } from '@/effects/ZoneTransition';
 import { Pedestrians, type Reaction } from '@/world/people/Pedestrians';
+import { SaveManager } from '@/progression/SaveManager';
+import { ChallengeManager } from '@/progression/ChallengeManager';
+import { CHALLENGES } from '@/progression/challenges';
+import { UnlockManager } from '@/progression/UnlockManager';
+import { newlyUnlocked } from '@/progression/DeckUnlocks';
+import { StatsTracker } from '@/progression/StatsTracker';
+import { ScoreRun } from '@/progression/ScoreRun';
 import { Collectibles } from '@/progression/Collectibles';
+import { SparkSystem } from '@/effects/SparkSystem';
+import { CameraShake } from '@/effects/CameraShake';
+import { TimeWarp } from '@/effects/TimeWarp';
+import { BoardTrail } from '@/effects/BoardTrail';
+import { Dust } from '@/effects/Dust';
+import { GroundShadow } from '@/effects/GroundShadow';
+import { SpeedStreaks } from '@/effects/SpeedStreaks';
+import { ZoneTransition } from '@/effects/ZoneTransition';
+import { HARD_COMBO, landingLevel, type ImpactLevel } from '@/effects/Impact';
+import { HUD } from '@/ui/HUD';
+import { Minimap } from '@/ui/Minimap';
+import { Hints } from '@/ui/Hints';
+import { StageCamera, type Stage } from '@/ui/StageCamera';
+import type { Screen } from '@/ui/Screen';
+import { MainMenu } from '@/ui/MainMenu';
+import { PauseMenu } from '@/ui/PauseMenu';
+import { CustomizeMenu } from '@/ui/CustomizeMenu';
+import { SettingsMenu } from '@/ui/SettingsMenu';
+import { GoalsMenu } from '@/ui/GoalsMenu';
+import { TrickList } from '@/ui/TrickList';
+import { ResultScreen } from '@/ui/ResultScreen';
+import { TouchControls, isTouch } from '@/ui/TouchControls';
+import { keyNames } from '@/ui/dom';
 
-// --- Renderer ---
+// --- Renderer and scene ---
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+// The composer does the tone mapping
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-// --- Scene ---
 const scene = new THREE.Scene();
-
 const sky = createSky(scene);
 const sun = createLights(scene);
-const SUN_OFFSET = new THREE.Vector3(60, 80, 30);
-const _local = new THREE.Vector3();
 
-// --- Physics ---
+const settings = new Settings();
+const save = SaveManager.load();
+
+// --- World: every zone loads at once, joined by the connector boulevards ---
 const physics = new PhysicsWorld();
-// Ground plane provided by each zone (with proper physics bodies for raycasting)
-
-// --- Open world: every zone loads at once, joined by the connector boulevards ---
 const openWorld = buildOpenWorld(scene, physics.world);
-const bootZone = openWorld.load((done, total) => mainMenu.setLoading(done, total));
+const zones = ['skate_park', 'street', 'old_amman'].map((id) => {
+  const region = openWorld.regions.find((r) => r.zone.config.id === id)!;
+  return { id, name: region.zone.config.name, region };
+});
+let zone = zones.find((z) => z.id === save.startZone) ?? zones[0];
+let currentRegion: Region | null = null;
 
-const zoneIds = ['skate_park', 'street', 'old_amman'] as const;
-let currentZoneIndex = 0;
-const regionOf = (id: string) => openWorld.regions.find((r) => r.zone.config.id === id)!;
-
-// --- Skater ---
-const skater = new Skater(physics.world, openWorld.spawnOf(regionOf('skate_park')));
+// --- Rider ---
+const homeOf = (region: Region) => {
+  const s = openWorld.spawnOf(region);
+  return { x: s.x, y: groundHit(physics.world, s.x, s.z, s.y + 0.5)?.y ?? s.y - 1, z: s.z, yaw: Math.PI };
+};
+const skater = new Skater(physics.world, openWorld.spawnOf(zone.region));
 const board = new Board();
 const walker = new Walker();
 const riderMode = new RiderMode(skater, board, walker);
-
-// --- Animated skater model; the rider (skin) loads async ---
+const safeSpot = new SafeSpot(homeOf(zone.region));
 const skaterModel = new SkaterModel(scene);
-
-// --- Grind Detector ---
+skaterModel.setStance(save.stance);
+skaterModel.setDeck(save.equippedBoard);
 const grindDetector = new GrindDetector();
 
-// --- Audio ---
+const customization = new Customization();
+const skins = availableSkins(import.meta.env.VITE_PEOPLE !== 'off');
+const skinLoader = new SkinLoader(library, loadOriginalSkater);
+const skinSwitcher = new SkinSwitcher(skinLoader, (s) => skaterModel.setCharacter(s.root, s.tintable));
+const pickSkin = (id: string) => skinSwitcher.pick(skinById(id, skins)).catch((e) => console.error('[skins] rider failed to load', e));
+
+// --- Camera and picture ---
+const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
+const trickFraming = new TrickFraming();
+const stageCam = new StageCamera();
+// Rolling back down a quarter pipe swings the camera behind the rider, which is into the ramp: stop in front of it
+followCam.occluder = stageCam.occluder = (from, to) => firstHit(physics.world, from, to);
+const { composer, aberration, focusPass } = createComposer(renderer, scene, followCam.camera, skaterModel.group.position);
+const quality = new QualityControl(renderer, composer, sun);
+
+// --- Sound ---
 const audio = new AudioManager();
 let rollSound: ReturnType<typeof audio.playRollLoop> = null;
 let grindSound: ReturnType<typeof audio.playGrindLoop> = null;
+function stopLoops(): void {
+  rollSound?.stop();
+  grindSound?.stop();
+  rollSound = grindSound = null;
+}
 
 // --- Effects ---
 const sparks = new SparkSystem(scene);
+const dust = new Dust(scene);
+const groundShadow = new GroundShadow(scene);
+const boardTrail = new BoardTrail(scene);
 const cameraShake = new CameraShake();
 const timeWarp = new TimeWarp();
-const comboTimer = new ComboTimer();
-const comboWindow = new ComboWindow();
+const streaks = new SpeedStreaks(document.getElementById('hud')!);
+const cover = new ZoneTransition();
 
-// Speed lines (CSS-based overlay for simplicity)
-const speedLinesEl = document.createElement('div');
-speedLinesEl.style.cssText = `
-  position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;
-  background:radial-gradient(ellipse at center, transparent 40%, rgba(255,255,255,0.03) 100%);
-  opacity:0;transition:opacity 0.3s;z-index:1;
-`;
-document.getElementById('hud')!.appendChild(speedLinesEl);
-
-// --- New effects ---
-const boardTrail = new BoardTrail(scene);
-const trickList = new TrickListOverlay();
-const minimap = new Minimap();
-const zoneTransition = new ZoneTransition();
-
-// --- Customization ---
-const customization = new Customization();
-
-// --- Stats ---
-const stats = new StatsTracker();
-
-// Scan scene for objects with grindPath and register them
-function registerGrindables() {
-  for (const grindPath of mergeGrindPaths(openWorld.grindPaths())) grindDetector.register({ grindPath });
-}
-// skinReady is assigned once the save is read, before any of this resolves
-Promise.all([bootZone.then(() => { physics.refresh(); openWorld.bake(); registerGrindables(); populate(); }), bootZone.then(() => skinReady)])
-  .then(() => mainMenu.setLoading(1, 1));
-
-
-// --- Blob shadow under skater ---
-const shadowTex = new THREE.TextureLoader().load(
-  'data:image/svg+xml,' + encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><radialGradient id="g" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="black" stop-opacity="0.5"/><stop offset="100%" stop-color="black" stop-opacity="0"/></radialGradient><circle cx="32" cy="32" r="32" fill="url(#g)"/></svg>'
-  )
-);
-const blobShadow = new THREE.Mesh(
-  new THREE.PlaneGeometry(1.5, 1.5),
-  new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
-);
-blobShadow.rotation.x = -Math.PI / 2;
-scene.add(blobShadow);
-
-// --- Dust particle system ---
-const dustCount = 50;
-const dustGeo = new THREE.BufferGeometry();
-const dustPositions = new Float32Array(dustCount * 3);
-const dustVelocities = new Float32Array(dustCount * 3);
-const dustLifetimes = new Float32Array(dustCount);
-dustGeo.setAttribute('position', new THREE.Float32BufferAttribute(dustPositions, 3));
-const dustMat = new THREE.PointsMaterial({
-  color: 0x888888, size: 0.15, transparent: true, opacity: 0.4, depthWrite: false,
-});
-const dustParticles = new THREE.Points(dustGeo, dustMat);
-scene.add(dustParticles);
-let dustIndex = 0;
-
-function emitDust(x: number, y: number, z: number) {
-  for (let i = 0; i < 5; i++) {
-    const idx = (dustIndex % dustCount) * 3;
-    dustPositions[idx] = x + (Math.random() - 0.5) * 0.5;
-    dustPositions[idx + 1] = y;
-    dustPositions[idx + 2] = z + (Math.random() - 0.5) * 0.5;
-    dustVelocities[idx] = (Math.random() - 0.5) * 2;
-    dustVelocities[idx + 1] = Math.random() * 1.5 + 0.5;
-    dustVelocities[idx + 2] = (Math.random() - 0.5) * 2;
-    dustLifetimes[dustIndex % dustCount] = 1.0;
-    dustIndex++;
-  }
-}
-
-// --- Camera ---
-const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
-const trickFraming = new TrickFraming();
-// Rolling back down a quarter pipe swings the camera behind the rider, which is into the ramp: stop in front of it
-followCam.occluder = (from, to) => firstHit(physics.world, from, to);
-
-// --- Post-processing (pmndrs/postprocessing) ---
-// HalfFloatType buffers required for HDR bloom to work correctly.
-// renderer.toneMapping = NoToneMapping -- ToneMappingEffect handles it here.
-// DOF auto-tracks the skater -- reads this Vector3 reference each frame
-const { composer, chromaticAberrationEffect } = createComposer(renderer, scene, followCam.camera, skaterModel.group.position);
-
-// --- Input ---
-const input = new InputManager();
-input.attach(document);
-
-
-function getSkaterInput(flipHeld: string | null): SkaterInput {
-  return {
-    flipHeld,
-    forward: input.isDown('KeyW'),
-    backward: input.isDown('KeyS'),
-    left: input.isDown('KeyA'),
-    right: input.isDown('KeyD'),
-    ollieHeld: input.isDown('Space'),
-    spinLeft: input.isDown('KeyQ'),
-    spinRight: input.isDown('KeyE'),
-  };
-}
-
-// --- Trick System ---
+// --- Score and progress ---
 const trickSystem = new TrickSystem();
+const comboWindow = new ComboWindow();
 const special = new SpecialMeter();
-
-// --- Progression: Save, Challenges, Unlocks ---
-const CHALLENGES: Challenge[] = [
-  { id: 'park_ollie_5',      zone: 'skate_park', name: 'Ollie Master',      type: 'trick_count',    target: 5,     description: 'Land 5 ollies',          trickName: 'ollie' },
-  { id: 'park_kickflip_3',   zone: 'skate_park', name: 'Flip It',           type: 'trick_count',    target: 3,     description: 'Land 3 kickflips',        trickName: 'kickflip' },
-  { id: 'park_combo_2k',     zone: 'skate_park', name: '2K Combo',          type: 'combo_score',    target: 2000,  description: 'Land a 2000+ combo' },
-  { id: 'park_combo_5k',     zone: 'skate_park', name: '5K Combo',          type: 'combo_score',    target: 5000,  description: 'Land a 5000+ combo' },
-  { id: 'park_grind_rail',   zone: 'skate_park', name: 'Rail Master',       type: 'grind_distance', target: 5,     description: 'Grind 5+ meters' },
-  { id: 'street_heelflip_5', zone: 'street',     name: 'Heel Yeah',         type: 'trick_count',    target: 5,     description: 'Land 5 heelflips',        trickName: 'heelflip' },
-  { id: 'street_combo_5k',   zone: 'street',     name: 'Street 5K',         type: 'combo_score',    target: 5000,  description: 'Land a 5000+ combo' },
-  { id: 'street_combo_10k',  zone: 'street',     name: '10K Club',          type: 'combo_score',    target: 10000, description: 'Land a 10000+ combo' },
-  { id: 'street_treflip_3',  zone: 'street',     name: 'Tre Flip Pro',      type: 'trick_count',    target: 3,     description: 'Land 3 tre flips',        trickName: 'tre_flip' },
-  { id: 'street_grind_8',    zone: 'street',     name: 'Long Grind',        type: 'grind_distance', target: 8,     description: 'Grind 8+ meters' },
-  { id: 'amman_combo_10k',   zone: 'old_amman',  name: 'Amman 10K',         type: 'combo_score',    target: 10000, description: 'Land a 10000+ combo' },
-  { id: 'amman_kickflip_10', zone: 'old_amman',  name: 'Kickflip Legend',   type: 'trick_count',    target: 10,    description: 'Land 10 kickflips',       trickName: 'kickflip' },
-  { id: 'amman_grind_10',    zone: 'old_amman',  name: 'Stone Rail',        type: 'grind_distance', target: 10,    description: 'Grind 10+ meters' },
-  { id: 'amman_combo_20k',   zone: 'old_amman',  name: 'King of Amman',     type: 'combo_score',    target: 20000, description: 'Land a 20000+ combo' },
-  { id: 'amman_540_3',       zone: 'old_amman',  name: 'Big Spin',          type: 'trick_count',    target: 3,     description: 'Land 3 540 spins',        trickName: 'spin_540' },
-];
-
-const save = SaveManager.load();
+const stats = new StatsTracker();
+const run = new ScoreRun();
+const goals = new ChallengeManager(CHALLENGES);
+goals.loadCompleted(save.completedChallenges);
+const unlockManager = new UnlockManager(save.completedChallenges);
+let sessionScore = 0;
 
 // People and pickups live in each region's local space, so they get the skater's position relative to it
 const collected = new Set(save.collected);
 const population = openWorld.regions.map((region) => ({ region, people: new Pedestrians(), pickups: new Collectibles(undefined, collected) }));
 // People further than this from the skater stand still, which keeps the per-frame IK cost to nearby regions
 const PEOPLE_ACTIVE_RANGE = 90;
-function populate(): void {
-  for (const p of population) {
-    if (p.region.zone.people) p.people.spawn(p.region.root, p.region.zone.people);
-    if (p.region.zone.pickups) p.pickups.spawn(p.region.root, p.region.zone.pickups);
-  }
-}
-let currentRegion: Region | null = null;
-function showPickups(): void {
-  const p = population.find((q) => q.region === currentRegion);
-  const c = p ? p.pickups.counts() : { found: 0, total: 0 };
-  hud.setPickups(c.found, c.total);
-}
-skaterModel.setStance(save.stance);
-let totalScore = save.highScore;
-const challengeManager = new ChallengeManager(CHALLENGES);
-challengeManager.loadCompleted(save.completedChallenges);
-const unlockManager = new UnlockManager(save.completedChallenges);
 
 // --- HUD ---
-const hud = new HUD();
-hud.updateZone('Skate Park');
-hud.updateScore(totalScore);
+const minimap = new Minimap();
+const hud = new HUD(minimap);
+const touch = isTouch() ? new TouchControls() : null;
+if (touch) for (const [k, v] of [['Space', 'Jump'], ['J', 'Flip'], ['L', 'Grab'], ['F', 'Grind'], ['K', 'Move'], ['Shift', 'Manual'], ['Q', 'Spin L'], ['E', 'Spin R']]) keyNames.set(k, v);
 
-// --- Trick input window state ---
-let ollieTime = 0;
-let didOllie = false;
-let spinRegistered = false;
-/** The last flip was caught with a freeze */
-let hardCatch = false;
-let grindDistanceAccum = 0; // meters ground during current grind, for challenge tracking
+/** What the player has managed so far, for the first-run hints */
+const did = new Set<string>();
+const hints = new Hints([
+  { text: '[W] to push, [A] [D] to steer', done: () => did.has('push') },
+  { text: 'Hold [Space], let go to jump', done: () => did.has('ollie') },
+  { text: '[J] flips the board. Add [W] [A] [S] [D] for other flips', done: () => did.has('flip') },
+  { text: 'Hold [F] beside a rail or ledge to grind, balance with [A] [D]', done: () => did.has('grind') },
+  { text: '[Shift] lifts into a manual. Balance with [W] [S]', done: () => did.has('manual') },
+  { text: 'Link different tricks before the bar runs out: each one multiplies', done: () => did.has('combo') },
+  { text: 'Go up a quarter pipe and press [K] in the air', done: () => did.has('move') },
+]);
 
-// --- Engine (declared early so menus can reference it) ---
-let engine: Engine;
+// --- Screens. One at a time; a screen opened from another goes back to it ---
+/** title: the menu over the live city. play: riding. stopped: a menu over the frozen game */
+let state: 'title' | 'play' | 'stopped' = 'title';
+/** The live picture behind a menu, or null when the game's own picture stands still */
+let stage: Stage | null = 'title';
+let ready = false;
 
-// --- Menus ---
-const pauseMenu = new PauseMenu({
-  onResume: () => {
-    pauseMenu.hide();
-    engine.resume();
-  },
-  onRestart: () => {
-    pauseMenu.hide();
-    engine.resume();
-  },
-  onQuitToMenu: () => {
-    pauseMenu.hide();
-    mainMenu.show();
+function openFrom(parent: Screen, child: Screen, view: Stage | null = stage): void {
+  parent.hide();
+  child.show();
+  setStage(view);
+}
+
+function closeTo(child: Screen): void {
+  child.hide();
+  if (state === 'title') { mainMenu.show(); setStage('title'); }
+  else { pauseMenu.show(); setStage(null); }
+}
+
+function setStage(next: Stage | null): void {
+  stage = next;
+  focusPass.enabled = next !== null;
+  if (next) engine.resume();
+  else {
+    stageCam.release(followCam.camera);
+    if (state === 'stopped') engine.pause();
+  }
+}
+
+function play(): void {
+  for (const s of [mainMenu, pauseMenu, trickList, result]) s.hide();
+  state = 'play';
+  setStage(null);
+  // Keys pressed in the menu, and any held before it, mean nothing now
+  releaseKeys();
+  input.clear();
+  input.capture = true;
+  hud.setVisible(true);
+  touch?.setVisible(true);
+  engine.resume();
+}
+
+function stop(): void {
+  state = 'stopped';
+  input.capture = false;
+  touch?.setVisible(false);
+  stopLoops();
+  engine.pause();
+}
+
+function pause(): void {
+  if (state !== 'play' || cover.isActive) return;
+  stop();
+  pauseMenu.open(stats.getSession(), run.active);
+}
+
+function toTitle(): void {
+  dropCombo();
+  run.cancel();
+  hud.setClock(null);
+  placeAt(homeOf(zone.region));
+  state = 'title';
+  hud.setVisible(false);
+  mainMenu.show();
+  showRecord();
+  setStage('title');
+}
+
+function showRecord(): void {
+  const best = stats.best(zone.id);
+  mainMenu.setRecord(best.bestRun || best.bestCombo
+    ? `Your best in ${zone.name}: run ${best.bestRun.toLocaleString('en')}, combo ${best.bestCombo.toLocaleString('en')}`
+    : `No scores in ${zone.name} yet`);
+}
+
+/** Puts the rider on the board there, with nothing held over from before */
+function placeAt(spot: { x: number; y: number; z: number; yaw: number }): void {
+  riderMode.resetToSpawn(spot, spot.yaw);
+  endGrind();
+  timeWarp.cancel();
+  followCam.hero = false;
+  hardCatch = false;
+  airTime = 0;
+  boardTrail.clear();
+  followCam.snap(new THREE.Vector3(spot.x, spot.y + 0.9, spot.z), spot.yaw);
+}
+
+/** Behind a cover, to the start spot of a zone */
+async function travel(to: (typeof zones)[number], then?: () => void): Promise<void> {
+  if (cover.isActive) return;
+  if (state !== 'title') {
+    cashOut();
+    play();
+  }
+  engine.pause();
+  await cover.play(to.name, then ? 'Two minutes' : '', () => {
+    zone = to;
+    safeSpot.set(homeOf(to.region));
+    placeAt(homeOf(to.region));
+    then?.();
+  });
+  if (state === 'play') { input.clear(); engine.resume(); }
+}
+
+function startRun(): void {
+  void travel(zone, () => {
+    trickSystem.bail();
+    special.bail();
+    run.start();
+    play();
     engine.pause();
-  },
-  onCustomize: () => {
-    pauseMenu.hide();
-    customizeMenu.show();
-    void makePortraits();
-  },
-});
+    refreshScore();
+  });
+}
 
-const mainMenu = new MainMenu({
-  onPlay: () => {
-    engine.resume();
+const zoneChoices = zones.map(({ id, name }) => ({ id, name }));
+const pauseMenu = new PauseMenu(zoneChoices, {
+  onResume: play,
+  onRun: startRun,
+  onEndRun: () => { run.cancel(); hud.setClock(null); refreshScore(); play(); },
+  onGoals: () => openFrom(pauseMenu, goalsMenu),
+  onCustomize: () => { openFrom(pauseMenu, customizeMenu, 'rider'); void makePortraits(); },
+  onTricks: () => openFrom(pauseMenu, trickList),
+  onSettings: () => openFrom(pauseMenu, settingsMenu),
+  onTravel: (id) => void travel(zones.find((z) => z.id === id)!),
+  onQuit: () => { pauseMenu.hide(); toTitle(); },
+});
+const mainMenu = new MainMenu(zoneChoices, zone.id, {
+  onPlay: play,
+  onRun: () => { play(); startRun(); },
+  onGoals: () => openFrom(mainMenu, goalsMenu),
+  onCustomize: () => { openFrom(mainMenu, customizeMenu, 'rider'); void makePortraits(); },
+  onTricks: () => openFrom(mainMenu, trickList),
+  onSettings: () => openFrom(mainMenu, settingsMenu),
+  onZone: (id) => {
+    zone = zones.find((z) => z.id === id)!;
+    save.startZone = id;
+    SaveManager.save(save);
+    safeSpot.set(homeOf(zone.region));
+    placeAt(homeOf(zone.region));
+    showRecord();
   },
 });
-mainMenu.setLoading(0, 1);
-
-// Customize menu — DONE returns to pause menu
-const customizeMenu = new CustomizeMenu(customization, () => {
-  skaterModel.setBodyColor(customization.getStyle().shirtColor);
+const settingsMenu = new SettingsMenu(settings, () => closeTo(settingsMenu));
+const goalsMenu = new GoalsMenu(zoneChoices, goals, () => closeTo(goalsMenu));
+/** Opened with T while riding, it goes straight back to riding */
+let listFromRide = false;
+const trickList = new TrickList(() => {
+  if (!listFromRide) { closeTo(trickList); return; }
+  listFromRide = false;
+  play();
 });
-const skins = availableSkins(import.meta.env.VITE_PEOPLE !== 'off');
-const skinLoader = new SkinLoader(library, loadOriginalSkater);
-const skinSwitcher = new SkinSwitcher(skinLoader, (s) => skaterModel.setCharacter(s.root, s.tintable));
-const skinReady = skinSwitcher.pick(skinById(save.skin, skins)).catch((e) => console.error('[skins] rider failed to load', e));
+const result = new ResultScreen({ onAgain: () => { result.hide(); startRun(); }, onDone: play });
+
+const customizeMenu = new CustomizeMenu(customization, () => skaterModel.setBodyColor(customization.getStyle().shirtColor));
+customizeMenu.setOnClose(() => closeTo(customizeMenu));
 if (skins.length > 1) {
   customizeMenu.addSkinRow(skins, skinById(save.skin, skins).id, (id) => {
     save.skin = id;
     SaveManager.save(save);
-    skinSwitcher.pick(skinById(id, skins)).catch((e) => console.error('[skins] rider failed to load', e));
+    void pickSkin(id);
   });
 }
+customizeMenu.addDeckRow(DECKS, () => save.unlockedBoards, save.equippedBoard, (id) => {
+  save.equippedBoard = id;
+  SaveManager.save(save);
+  skaterModel.setDeck(id);
+});
+customizeMenu.addStanceToggle(save.stance, (stance) => {
+  save.stance = stance;
+  SaveManager.save(save);
+  skaterModel.setStance(stance);
+});
 let portraitsMade = false;
 async function makePortraits(): Promise<void> {
   if (portraitsMade || skins.length < 2) return;
@@ -319,52 +358,83 @@ async function makePortraits(): Promise<void> {
   const items = await Promise.all(skins.map(async (s) => ({ id: s.id, root: await skinLoader.fresh(s) })));
   for (const [id, url] of renderPortraits(items)) customizeMenu.setSkinPortrait(id, url);
 }
-customizeMenu.addDeckRow(DECKS, () => save.unlockedBoards, save.equippedBoard, (id) => {
-  save.equippedBoard = id;
-  SaveManager.save(save);
-  skaterModel.setDeck(id);
-});
-skaterModel.setDeck(save.equippedBoard);
-customizeMenu.addStanceToggle(save.stance, (stance) => {
-  save.stance = stance;
-  SaveManager.save(save);
-  skaterModel.setStance(stance);
-});
-customizeMenu.setOnClose(() => {
-  pauseMenu.show(); // return to pause menu
-});
 
-// Also listen for Escape while customize is open (engine is paused, so we use DOM listener)
-document.addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' && customizeMenu.isVisible) {
-    customizeMenu.hide();
-    pauseMenu.show();
-  }
-});
+// --- Loading ---
+const skinReady = pickSkin(save.skin);
+Promise.all([
+  openWorld.load((done, total) => mainMenu.setLoading(done, total + 1)).then(() => {
+    physics.refresh();
+    openWorld.bake();
+    const lines = mergeGrindPaths(openWorld.grindPaths());
+    for (const grindPath of lines) grindDetector.register({ grindPath });
+    minimap.setWorld(WORLD_LIMITS, mapShapes(physics.world), lines.map(({ start, end }) => ({ x0: start.x, z0: start.z, x1: end.x, z1: end.z })));
+    for (const p of population) {
+      if (p.region.zone.people) p.people.spawn(p.region.root, p.region.zone.people);
+      if (p.region.zone.pickups) p.pickups.spawn(p.region.root, p.region.zone.pickups);
+    }
+    placeAt(homeOf(zone.region));
+  }),
+  skinReady,
+]).then(() => {
+  ready = true;
+  mainMenu.setLoading(1, 1);
+}).catch((e) => console.error('[boot] the city failed to load', e));
+
+// --- Riding: state that lasts a trick ---
+/** The last flip was caught with a freeze */
+let hardCatch = false;
+let grindDistance = 0;
+let airTime = 0;
+/** Seconds in the air worth a mention */
+const BIG_AIR = 1.3;
+
+const _focus = new THREE.Vector3();
+const _local = new THREE.Vector3();
+
+function readInput(flipHeld: string | null): SkaterInput {
+  return {
+    flipHeld,
+    forward: input.isDown('KeyW'), backward: input.isDown('KeyS'), left: input.isDown('KeyA'), right: input.isDown('KeyD'),
+    ollieHeld: input.isDown('Space'), spinLeft: input.isDown('KeyQ'), spinRight: input.isDown('KeyE'),
+  };
+}
 
 /** Lets go of any grind line, after a bail or a zone switch */
 function endGrind(): void {
   skater.setGrinding(null);
   grindDetector.release();
-  grindDistanceAccum = 0;
-  if (grindSound) { grindSound.stop(); grindSound = null; }
+  grindDistance = 0;
+  grindSound?.stop();
+  grindSound = null;
+}
+
+function dropCombo(): void {
+  trickSystem.bail();
+  hud.updateCombo([], 0, 0, null);
 }
 
 /** Rider and board separate; the combo is lost. A wall hit passes the speed it was hit at */
 function bail(reason: BailReason, impactSpeed?: number): void {
   riderMode.bail(reason, impactSpeed);
   endGrind();
-  trickSystem.bail();
+  dropCombo();
   special.bail();
-  hud.updateCombo([], 0, 0);
-  hud.flashTrick('BAIL', 0);
+  hud.say('Bail', { tone: 'bail' });
   audio.playBail();
   cameraShake.trigger(0.4);
   timeWarp.cancel();
   followCam.hero = false;
   hardCatch = false;
+  airTime = 0;
   if (crowd('flinch') > 0) audio.playGasp();
   stats.onBail();
+  run.onBail();
+}
+
+/** Back to the last flat ground the rider rolled over; an open combo is lost */
+function retry(): void {
+  dropCombo();
+  placeAt(safeSpot.spot);
 }
 
 /** People near the rider react; returns how many */
@@ -376,7 +446,8 @@ function crowd(kind: Reaction): number {
 function landWith(level: ImpactLevel): void {
   audio.playLand(level === 'small' ? 0.35 + 0.4 * skater.shock : level === 'medium' ? 1 : 1.3);
   cameraShake.trigger(level === 'small' ? 0.04 + 0.1 * skater.shock : 0.22);
-  for (let i = level === 'small' ? 1 : 4; i > 0; i--) emitDust(skater.position.x, skater.position.y - 0.85, skater.position.z);
+  const f = skater.feet;
+  dust.emit(f.x, f.y, f.z, level === 'small' ? 5 : 16, level === 'small' ? skater.shock * 0.5 : 0.8);
   if (level === 'small') return;
   followCam.kick();
   // Not twice in one air: a hard catch already had its freeze
@@ -385,29 +456,44 @@ function landWith(level: ImpactLevel): void {
   else crowd('watch');
 }
 
-/** Challenges, stats and the trick flash for every newly landed trick */
+/** Goals, stats and the name on screen for every newly landed trick */
 function reportLanded(big = false): void {
   for (const t of trickSystem.consumeLanded()) {
-    for (const id of t.ids) {
-      challengeManager.onTrickLanded(id);
-      stats.onTrickLanded(id);
-    }
-    hud.flashTrick(t.name, t.points, big);
+    const signature = isSignature(t.ids[0]);
+    for (const id of t.ids) goals.onTrickLanded(id);
+    if (signature) goals.onTrickLanded('signature');
+    if (/_[23]$/.test(t.ids[0])) goals.onTrickLanded('double');
+    stats.onTrickLanded();
+    hud.say(t.name, { points: t.points, big: big || signature, tone: signature ? 'special' : undefined });
+    checkGoals();
   }
 }
 
-function checkDecks(): void {
-  for (const id of newlyUnlocked({
-    completed: challengeManager.completedIds,
-    allChallenges: CHALLENGES.map(c => c.id),
-    bestCombo: save.bestCombo,
-    owned: save.unlockedBoards,
-  })) {
+/** Goals finished just now, the boards they earn, and the list on screen */
+function checkGoals(): void {
+  const done = goals.consumeCompleted();
+  for (const g of done) hud.tag(`Goal done: ${g.name}`, 'green', 3);
+  if (done.length) audio.playSpecial();
+  for (const id of newlyUnlocked({ completed: goals.completedIds, allChallenges: CHALLENGES.map((c) => c.id), bestCombo: save.bestCombo, owned: save.unlockedBoards })) {
     save.unlockedBoards.push(id);
-    hud.flashTag(`DECK UNLOCKED: ${deckById(id).name.toUpperCase()}`);
+    hud.tag(`New board: ${deckById(id).name}`, 'gold', 3.5);
+    customizeMenu.refreshDecks();
   }
-  customizeMenu.refreshDecks();
+  if (done.length) {
+    save.completedChallenges = goals.completedIds;
+    unlockManager.updateCompleted(goals.completedIds);
+    save.unlockedZones = unlockManager.unlockedZones;
+    SaveManager.save(save);
+  }
+  showGoals();
 }
+
+function showGoals(): void {
+  const open = goals.getForZone(zone.id).filter((g) => !goals.isCompleted(g.id)).map((g) => ({ id: g.id, text: g.description, progress: goals.getProgress(g.id), target: g.target }));
+  hud.setGoals(open.sort((a, b) => b.progress / b.target - a.progress / a.target));
+}
+
+function refreshScore(): void { hud.updateScore(run.active ? run.current.score : sessionScore); }
 
 function cashOut(): void {
   if (!trickSystem.comboActive) return;
@@ -415,325 +501,334 @@ function cashOut(): void {
   const wasReady = special.ready;
   // A signature move does not pay for the next one
   special.bank(trickSystem.comboIds.filter((id) => !isSignature(id)));
-  if (special.ready && !wasReady) { hud.flashTag('SPECIAL READY: K'); audio.playSpecial(); }
-  const comboScore = trickSystem.cashOut();
-  if (comboScore <= 0) return;
-  totalScore += comboScore;
-  hud.updateScore(totalScore);
-  hud.updateCombo([], 0, 0);
-  if (links > 1) hud.flashTrick(`${links} trick combo`, comboScore);
-  challengeManager.onComboCashed(comboScore);
-  stats.onComboCashed(comboScore, links);
+  if (special.ready && !wasReady) { hud.tag('Special ready: press K', 'gold'); audio.playSpecial(); }
+  const score = trickSystem.cashOut();
+  hud.updateCombo([], 0, 0, null);
+  if (score <= 0) return;
+  sessionScore += score;
+  run.onCombo(score, links);
+  refreshScore();
+  if (links > 1) {
+    hud.say(`${links} trick combo`, { points: score });
+    did.add('combo');
+  }
+  stats.onComboCashed(score);
   audio.playScoreDing();
   cameraShake.trigger(0.08);
-  const zoneId = zoneIds[currentZoneIndex];
-  if (stats.checkZoneBest(zoneId, totalScore, comboScore, 0)) hud.flashNewBest();
-  save.highScore = Math.max(save.highScore, totalScore);
-  save.bestCombo = Math.max(save.bestCombo, comboScore);
-  save.completedChallenges = challengeManager.completedIds;
-  save.unlockedZones = unlockManager.unlockedZones;
-  unlockManager.updateCompleted(challengeManager.completedIds);
-  checkDecks();
+  // The very first score in a zone beats nothing, so it is not announced
+  if (stats.record(zone.id, 'bestCombo', score)) hud.tag(`Best combo in ${zone.name}`, 'gold');
+  save.highScore = Math.max(save.highScore, sessionScore);
+  save.bestCombo = Math.max(save.bestCombo, score);
   SaveManager.save(save);
+  goals.onComboCashed(score);
+  checkGoals();
 }
 
-engine = new Engine({
-  update: (rawDelta) => {
-    // Freezes and slow motion
-    timeWarp.update(rawDelta);
-    const delta = rawDelta * timeWarp.timeScale;
-    // --- Pause toggle ---
-    if (input.justPressed('Escape')) {
-      if (pauseMenu.isVisible) {
-        pauseMenu.hide();
-        engine.resume();
-          } else if (customizeMenu.isVisible) {
-        customizeMenu.hide();
-        engine.resume();
-      } else {
-        pauseMenu.updateStats(stats.getSession());
-        pauseMenu.show();
-        engine.pause();
-      }
-      input.update(); // consume input
-      return;
+function finishRun(): void {
+  const r = run.finish();
+  if (!r) return;
+  const best = stats.best(zone.id).bestRun;
+  stats.record(zone.id, 'bestRun', r.score);
+  hud.setClock(null);
+  refreshScore();
+  stop();
+  if (r.score > best) audio.playCheer();
+  result.open(zone.name, r, best);
+}
+
+/** One step on the board: tricks, grinds, landings, bails */
+function ride(delta: number): void {
+  const presses = readTricks(input);
+  // On the ground J charges and flips on release (in Skater); in the air it flips at once
+  // J again in the middle of a flip adds a turn
+  if (presses.flip && skater.isAirborne && (skater.startFlip(presses.flip) || skater.addFlipTurn())) { audio.playFlipSwoosh(); did.add('flip'); }
+  if (presses.move) skater.pressMove(special.ready, presses.move.twist);
+  if (presses.grab) skater.startGrab(presses.grab);
+  if (presses.grabReleased) skater.releaseGrab();
+  // Shift lifts into a manual and sets it down again, or reverts on a quarter pipe
+  skater.manualLevel = trickSystem.manualsInCombo;
+  if (presses.manual) skater.pressShift(presses.manual);
+  const wasGrounded = skater.isGrounded;
+  skater.update(delta, readInput(presses.flipHeld));
+  if (skater.consumeFlipPop()) { audio.playOlliePop(); audio.playFlipSwoosh(); did.add('flip'); }
+  if (wasGrounded && skater.isAirborne && input.justReleased('Space')) { audio.playOlliePop(); did.add('ollie'); }
+  if (skater.speed > 4) did.add('push');
+  if (skater.manualTrick !== null) did.add('manual');
+  airTime = skater.isAirborne ? airTime + delta : airTime;
+
+  const move = skater.consumeMove();
+  if (move === 'short') hud.tag('Needs more air');
+  else if (move) {
+    audio.playFlipSwoosh();
+    did.add('move');
+    if (move.signature) { special.spend(); audio.playSpecial(); }
+  }
+
+  // --- Catches and big moments ---
+  const caught = skater.consumeCatch();
+  if (caught) {
+    audio.playCatch();
+    hardCatch = settings.values.slowMotion && trickSystem.multiplierWith(caught) >= HARD_COMBO;
+    if (hardCatch) timeWarp.freeze();
+  }
+  if (skater.consumeBigMoment() && settings.values.slowMotion && timeWarp.slow()) {
+    followCam.hero = true;
+    crowd('watch');
+  }
+  if (skater.isGrounded) followCam.hero = false;
+
+  // --- Grinds: the direction held when locking on picks the grind ---
+  const wasGrinding = grindDetector.isGrinding;
+  // Popped off the rail with Space or J
+  if (wasGrinding && skater.grindType === null) grindDetector.release();
+  const grind = grindDetector.update(skater.feet, input.isDown('KeyF'), delta, { yaw: skater.yaw, speed: skater.speed, ready: skater.readyToGrind });
+  if (grind) {
+    if (wasGrinding) skater.rideRail(grind.position);
+    else skater.startGrind(presses.grind ?? 'fifty_fifty', grind);
+    grindDistance += skater.speed * delta;
+    sparks.emit(grind.position.x, grind.position.y, grind.position.z, 12);
+    grindSound ??= audio.playGrindLoop();
+    did.add('grind');
+  } else {
+    if (wasGrinding && grindDistance > 0) {
+      goals.onGrindDistance(grindDistance);
+      grindDistance = 0;
+      checkGoals();
     }
+    if (skater.grindType !== null) skater.leaveRail();
+    grindSound?.stop();
+    grindSound = null;
+  }
 
-    // --- Trick list toggle (T key) ---
-    if (input.justPressed('KeyT')) {
-      trickList.toggle();
-      if (trickList.isVisible) { engine.pause(); } else { engine.resume(); }
-      input.update();
-      return;
+  // --- Bails: botched landings, hard wall hits, lost balance ---
+  const wallHit = skater.consumeWallHit();
+  const wallBail = wallHit ? judgeWallHit(wallHit.before, wallHit.after) : null;
+  if (wallHit && wallBail) bail(wallBail, wallHit.before);
+  else if (skater.consumeManualFail()) bail('manual');
+  else if (skater.consumeGrindFail()) bail('crooked');
+  else {
+    const landing = skater.consumeLanding();
+    if (landing) {
+      const verdict = judgeLanding(landing.snapshot);
+      if (!verdict.clean) bail(verdict.reason);
+      else land(landing);
     }
+    for (const id of skater.consumeStarted()) trickSystem.landTrick(id);
+  }
+  // Only plain riding runs the combo down, and then it is banked
+  const linking = skater.isAirborne || skater.grindType !== null || skater.manualTrick !== null || skater.onRamp;
+  if (comboWindow.update(delta, trickSystem.comboActive, linking)) cashOut();
+  special.update(delta, trickSystem.comboActive);
+  safeSpot.update(delta, skater);
+  Object.assign(skater.home, safeSpot.spot);
+}
 
-    // --- Zone switching (Tab) — all zones open ---
-    if (input.justPressed('Tab')) {
-      const next = regionOf(zoneIds[(currentZoneIndex + 1) % zoneIds.length]);
-      cashOut();
-      engine.pause();
-      zoneTransition.play(next.zone.config.name, async () => {
-        const spawn = openWorld.spawnOf(next);
-        riderMode.resetToSpawn({ x: spawn.x, y: spawn.y - 0.9, z: spawn.z }, Math.PI);
-        endGrind();
-        timeWarp.cancel();
-        followCam.hero = false;
-      }).then(() => engine.resume());
-    }
+function land(landing: NonNullable<ReturnType<Skater['consumeLanding']>>): void {
+  const fakieBefore = skater.fakie;
+  trickSystem.landAir(landing, fakieBefore);
+  skater.landClean(landing.halfTurns + landing.moveTurns);
+  const level = landingLevel(landing, trickSystem.comboMultiplier);
+  landWith(level);
+  if (level === 'big') reportLanded(true);
+  hardCatch = false;
+  if (airTime > BIG_AIR) hud.tag(`${airTime.toFixed(1)} seconds of air`);
+  airTime = 0;
+  if (skater.fakie !== fakieBefore) hud.tag(skater.fakie ? 'Fakie' : 'Regular');
+}
 
-    // --- Rider, board and walker ---
-    followCam.freeLook(input.isMouseDown(2), input.mouseDelta.x, input.mouseDelta.y);
-    const riding = riderMode.mode === 'riding';
-    if (riding) {
-      const presses = readTricks(input);
-      // On the ground J charges and flips on release (in Skater); in the air it flips at once
-      // J again in the middle of a flip adds a turn
-      if (presses.flip && skater.isAirborne && (skater.startFlip(presses.flip) || skater.addFlipTurn())) audio.playFlipSwoosh();
-      if (presses.move) skater.pressMove(special.ready, presses.move.twist);
-      if (presses.grab) skater.startGrab(presses.grab);
-      if (presses.grabReleased) skater.releaseGrab();
-      // Shift lifts into a manual and sets it down again, or reverts on a quarter pipe
-      skater.manualLevel = trickSystem.manualsInCombo;
-      if (presses.manual) skater.pressShift(presses.manual);
-      const wasGrounded = skater.isGrounded;
-      skater.update(delta, getSkaterInput(presses.flipHeld));
-      if (skater.consumeFlipPop()) { audio.playOlliePop(); audio.playFlipSwoosh(); }
-      if (wasGrounded && skater.isAirborne && input.justReleased('Space')) audio.playOlliePop();
+/** Moves the visible rider and board to where the physics has them */
+function drawRider(delta: number, pose: ReturnType<RiderMode['pose']>): void {
+  const riding = riderMode.mode === 'riding';
+  skaterModel.update(delta, {
+    mode: riderMode.mode, feet: pose.feet, yaw: pose.yaw,
+    speed: skater.speed, maxSpeed: skater.maxSpeed, isGrounded: skater.isGrounded, shock: skater.shock,
+    trick: skater.trick, trickProgress: skater.trickProgress, pushState: skater.pushState,
+    turn: skater.turnInput, braking: skater.braking,
+    grinding: riding && grindDetector.isGrinding, grindType: skater.grindType,
+    crouch: skater.crouch, airTuck: skater.airTuck, manualBalance: skater.manualBalance, grindBalance: skater.grindBalance, spinAngle: skater.spinAngle, fakie: skater.fakie,
+    slopePitch: pose.pitch, slopeRoll: pose.roll,
+    bail: riderMode.bailView, mountProgress: riderMode.mountProgress,
+    walkSpeed: walker.speed, stridePhase: walker.stridePhase,
+    board: { position: board.position, yaw: board.yaw, pitch: board.pitch, roll: board.roll, wheelsUp: board.wheelsUp, speed: Math.hypot(board.velocity.x, board.velocity.z) },
+  });
+  _focus.set(pose.feet.x, pose.feet.y + 0.9, pose.feet.z);
+  const under = contactUnder(physics.world, pose.feet.x, pose.feet.y, pose.feet.z, pose.yaw, pose.feet.y + 0.3);
+  if (under) groundShadow.update(pose.feet.x, under.y, pose.feet.z, Math.max(0, pose.feet.y - under.y), under);
+}
 
-      const move = skater.consumeMove();
-      if (move === 'short') hud.flashTag('MORE AIR');
-      else if (move) {
-        audio.playFlipSwoosh();
-        if (move.signature) { special.spend(); audio.playSpecial(); }
-      }
+/** What lives around the rider, whoever is in control */
+function updateWorld(delta: number, pickUp: boolean): void {
+  for (const p of population) {
+    _local.copy(_focus).sub(p.region.offset);
+    const b = p.region.bounds;
+    const near = !b || (_focus.x > b.x0 - PEOPLE_ACTIVE_RANGE && _focus.x < b.x1 + PEOPLE_ACTIVE_RANGE && _focus.z > b.z0 - PEOPLE_ACTIVE_RANGE && _focus.z < b.z1 + PEOPLE_ACTIVE_RANGE);
+    if (near) p.people.update(delta, _local);
+    if (!pickUp) continue;
+    const picked = p.pickups.update(delta, _local);
+    if (!picked) continue;
+    save.collected = [...collected];
+    SaveManager.save(save);
+    audio.playScoreDing();
+    hud.tag(`Found: ${p.pickups.nameOf(picked)}`, 'gold');
+    showPickups();
+  }
+  // Sun shadows and sky follow the rider across the city
+  sun.position.copy(_focus).add(SUN_OFFSET);
+  sun.target.position.copy(_focus);
+  sky.position.copy(followCam.camera.position);
+}
 
-      // --- Catches and big moments ---
-      const caught = skater.consumeCatch();
-      if (caught) {
-        audio.playCatch();
-        hardCatch = trickSystem.multiplierWith(caught) >= HARD_COMBO;
-        if (hardCatch) timeWarp.freeze();
-      }
-      if (skater.consumeBigMoment() && timeWarp.slow()) {
-        followCam.hero = true;
-        crowd('watch');
-      }
-      if (skater.isGrounded) followCam.hero = false;
+function showPickups(): void {
+  const c = population.find((q) => q.region === currentRegion)?.pickups.counts() ?? { found: 0, total: 0 };
+  hud.setPickups(c.found, c.total);
+}
 
-      // --- Grinds: the direction held when locking on picks the grind ---
-      const wasGrinding = grindDetector.isGrinding;
-      // Popped off the rail with Space or J
-      if (wasGrinding && skater.grindType === null) grindDetector.release();
-      const grindResult = grindDetector.update(skater.feet, input.isDown('KeyF'), delta, { yaw: skater.yaw, speed: skater.speed, ready: skater.readyToGrind });
-      if (grindResult) {
-        if (wasGrinding) skater.rideRail(grindResult.position);
-        else skater.startGrind(presses.grind ?? 'fifty_fifty', grindResult);
-        grindDistanceAccum += skater.speed * delta;
-        sparks.emit(grindResult.position.x, grindResult.position.y, grindResult.position.z, 12);
-        if (!grindSound) grindSound = audio.playGrindLoop();
-      } else {
-        if (wasGrinding && grindDistanceAccum > 0) {
-          challengeManager.onGrindDistance(grindDistanceAccum);
-          grindDistanceAccum = 0;
-        }
-        if (skater.grindType !== null) skater.leaveRail();
-        if (grindSound) { grindSound.stop(); grindSound = null; }
-      }
+/** Crossing into another part of town */
+function trackZone(): void {
+  const region = openWorld.regionAt(_focus.x, _focus.z);
+  if (!region || region === currentRegion) return;
+  currentRegion = region;
+  zone = zones.find((z) => z.region === region) ?? zone;
+  goals.zone = zone.id;
+  hud.updateZone(region.zone.config.name);
+  showPickups();
+  showGoals();
+}
 
-      // --- Bails: botched landings, hard wall hits, lost balance ---
-      const wallHit = skater.consumeWallHit();
-      const wallBail = wallHit ? judgeWallHit(wallHit.before, wallHit.after) : null;
-      if (wallHit && wallBail) bail(wallBail, wallHit.before);
-      else if (skater.consumeManualFail()) bail('manual');
-      else if (skater.consumeGrindFail()) bail('crooked');
-      else {
-        const landing = skater.consumeLanding();
-        if (landing) {
-          const verdict = judgeLanding(landing.snapshot);
-          if (!verdict.clean) bail(verdict.reason);
-          else {
-            const fakieBefore = skater.fakie;
-            trickSystem.landAir(landing, fakieBefore);
-            skater.landClean(landing.halfTurns + landing.moveTurns);
-            const level = landingLevel(landing, trickSystem.comboMultiplier);
-            landWith(level);
-            if (level === 'big') reportLanded(true);
-            hardCatch = false;
-            if (skater.fakie !== fakieBefore) hud.flashTag(skater.fakie ? 'FAKIE' : 'REGULAR');
-          }
-        }
-        for (const id of skater.consumeStarted()) trickSystem.landTrick(id);
-      }
-      // Only plain riding runs the combo down, and then it is banked
-      const linking = skater.isAirborne || skater.grindType !== null || skater.manualTrick !== null || skater.onRamp;
-      if (comboWindow.update(delta, trickSystem.comboActive, linking)) cashOut();
-      special.update(delta, trickSystem.comboActive);
-    } else {
-      riderMode.update(delta, {
-        walk: {
-          forward: input.isDown('KeyW'), back: input.isDown('KeyS'),
-          left: input.isDown('KeyA'), right: input.isDown('KeyD'),
-          jog: input.isDown('ShiftLeft') || input.isDown('ShiftRight'),
-        },
-        mount: input.justPressed('KeyE'),
-      }, followCam.getCameraYaw(), physics.world);
-    }
-    reportLanded();
-    hud.setPrompt(riderMode.canMount ? 'E: HOP ON' : null);
-    const rail = skater.grindBalance;
-    hud.setBalance(riderMode.mode === 'riding' ? rail ?? skater.manualBalance : null, rail === null ? ['S', 'W'] : ['A', 'D']);
+/** The picture behind a menu: the rider stands, the city goes on */
+function updateStage(delta: number, view: Stage): void {
+  const pose = riderMode.pose();
+  drawRider(delta, pose);
+  if (ready) updateWorld(delta, false);
+  const panel = document.querySelector<HTMLElement>('.screen:not([hidden]) .panel');
+  stageCam.update(delta, followCam.camera, view, pose.feet, pose.yaw, panel?.offsetWidth ?? 0);
+  boardTrail.clear();
+}
 
-    const pose = riderMode.pose();
-    const focus = new THREE.Vector3(pose.feet.x, pose.feet.y + 0.9, pose.feet.z);
-    skaterModel.update(delta, {
-      mode: riderMode.mode, feet: pose.feet, yaw: pose.yaw,
-      speed: skater.speed, maxSpeed: skater.maxSpeed, isGrounded: skater.isGrounded, shock: skater.shock,
-      trick: skater.trick, trickProgress: skater.trickProgress, pushState: skater.pushState,
-      turn: skater.turnInput, braking: skater.braking,
-      grinding: riding && grindDetector.isGrinding, grindType: skater.grindType,
-      crouch: skater.crouch, airTuck: skater.airTuck, manualBalance: skater.manualBalance, grindBalance: skater.grindBalance, spinAngle: skater.spinAngle, fakie: skater.fakie,
-      slopePitch: pose.pitch, slopeRoll: pose.roll,
-      bail: riderMode.bailView, mountProgress: riderMode.mountProgress,
-      walkSpeed: walker.speed, stridePhase: walker.stridePhase,
-      board: { position: board.position, yaw: board.yaw, pitch: board.pitch, roll: board.roll, wheelsUp: board.wheelsUp, speed: Math.hypot(board.velocity.x, board.velocity.z) },
-    });
-    const camMode = riding ? 'ride' : riderMode.mode === 'bailing' ? 'bail' : 'walk';
-    followCam.update(delta, focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, trickFraming.update(delta, riding ? skater.framingCue : 'off'), skaterModel.chestSide, camMode);
+function updatePlay(rawDelta: number): void {
+  timeWarp.update(rawDelta);
+  const delta = rawDelta * timeWarp.timeScale;
+  quality.frame(rawDelta);
+  stats.play(rawDelta);
 
-    // --- Combo window ---
-    comboTimer.show(trickSystem.comboActive ? comboWindow.ratio : null);
-    if (trickSystem.comboActive) {
-      hud.updateCombo(trickSystem.comboChain, trickSystem.comboMultiplier, trickSystem.comboScore);
-    }
+  if (input.justPressed('Escape')) { pause(); return; }
+  if (input.justPressed('KeyT')) {
+    stop();
+    listFromRide = true;
+    trickList.show();
+    return;
+  }
+  if (input.justPressed('Tab')) { void travel(zones[(zones.indexOf(zone) + 1) % zones.length]); return; }
+  if (input.justPressed('KeyR')) retry();
 
-    // --- Combo cash out (Enter) ---
-    if (input.justPressed('Enter') && trickSystem.comboActive) cashOut();
+  followCam.freeLook(input.isMouseDown(2) || pad.look.x !== 0 || pad.look.y !== 0, input.mouseDelta.x + pad.look.x * 700 * rawDelta, input.mouseDelta.y + pad.look.y * 400 * rawDelta);
+  const riding = riderMode.mode === 'riding';
+  if (riding) ride(delta);
+  else {
+    riderMode.update(delta, {
+      walk: {
+        forward: input.isDown('KeyW'), back: input.isDown('KeyS'), left: input.isDown('KeyA'), right: input.isDown('KeyD'),
+        jog: input.isDown('ShiftLeft') || input.isDown('ShiftRight'),
+      },
+      mount: input.justPressed('KeyE'),
+    }, followCam.getCameraYaw(), physics.world);
+  }
+  reportLanded();
+  if (input.justPressed('Enter')) cashOut();
 
-    // --- Speed HUD + cinematic speed effects ---
-    hud.updateSpeed(skater.speed / skater.maxSpeed);
-    // Chromatic aberration scales with speed (kicks in above 40% max speed)
-    const _caStrength = Math.max(0, (skater.speed / skater.maxSpeed - 0.4) / 0.6) * 0.003;
-    chromaticAberrationEffect.offset.set(_caStrength, _caStrength * 0.4);
+  const pose = riderMode.pose();
+  drawRider(delta, pose);
+  trackZone();
+  const mode = riding ? 'ride' : riderMode.mode === 'bailing' ? 'bail' : 'walk';
+  followCam.update(delta, _focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, trickFraming.update(delta, riding ? skater.framingCue : 'off'), skaterModel.chestSide, mode);
+  const shake = cameraShake.update(delta);
+  if (settings.values.shake) followCam.camera.position.add(shake);
 
-    // --- Update effects ---
-    sparks.update(delta);
-    const shakeOffset = cameraShake.update(delta);
-    followCam.camera.position.add(shakeOffset);
-    // Speed lines intensity based on speed
-    const speedRatio = riding ? skater.speed / skater.maxSpeed : 0;
-    speedLinesEl.style.opacity = speedRatio > 0.5 ? String((speedRatio - 0.5) * 2 * 0.6) : '0';
+  // --- HUD ---
+  const rail = skater.grindBalance;
+  const balance = riding ? rail ?? skater.manualBalance : null;
+  hud.setBalance(balance, rail === null ? ['S', 'W'] : ['A', 'D']);
+  const hint = settings.values.hints && riding ? hints.update(delta) : null;
+  hud.setPrompt(riderMode.canMount ? '[E] back on the board' : riderMode.mode === 'walking' ? 'Walk to your board, or [R] to start again' : balance === null && !trickSystem.comboActive ? hint : null);
+  if (trickSystem.comboActive) hud.updateCombo(trickSystem.comboChain, trickSystem.comboMultiplier, trickSystem.comboScore / trickSystem.comboMultiplier, comboWindow.ratio);
+  hud.setSpecial(special.value, special.ready);
+  hud.setSpeed(riding ? skater.speed : 0);
+  minimap.update(_focus.x, _focus.z, pose.yaw);
 
-    // Board trail
-    boardTrail.special = special.ready;
-    boardTrail.update(focus, riding ? skater.speed : 0);
-    hud.setSpecial(special.value, special.ready);
+  // --- Speed and dust ---
+  const fast = riding ? skater.speed / skater.maxSpeed : 0;
+  const fringe = Math.max(0, (fast - 0.6) / 0.4) * 0.0012;
+  aberration.offset.set(fringe, fringe * 0.4);
+  streaks.update(delta, Math.max(0, (fast - 0.72) / 0.28));
+  boardTrail.special = special.ready;
+  boardTrail.update(delta, pose.feet, riding ? skater.speed : 0, skater.isAirborne || skater.grindType !== null);
+  if (riding && skater.isGrounded && skater.speed > 5 && Math.random() < delta * skater.speed) dust.emit(pose.feet.x, pose.feet.y, pose.feet.z, 1, 0.05);
+  dust.update(delta);
+  sparks.update(delta);
 
-    // Minimap
-    minimap.update(focus.x, focus.z, pose.yaw);
+  if (riding && skater.isGrounded && skater.speed > 0.5) {
+    rollSound ??= audio.playRollLoop();
+    rollSound?.update(skater.speed);
+  } else {
+    rollSound?.stop();
+    rollSound = null;
+  }
+  updateWorld(delta, true);
 
-    // --- Rolling sound ---
-    if (riding && skater.isGrounded && skater.speed > 0.5) {
-      if (!rollSound) rollSound = audio.playRollLoop();
-      rollSound?.update(skater.speed);
-    } else {
-      if (rollSound) { rollSound.stop(); rollSound = null; }
-    }
+  // The edge of the ground under the city
+  for (const pos of [skater.body.position, walker.position]) {
+    pos.x = Math.max(WORLD_LIMITS.x0, Math.min(WORLD_LIMITS.x1, pos.x));
+    pos.z = Math.max(WORLD_LIMITS.z0, Math.min(WORLD_LIMITS.z1, pos.z));
+  }
 
-    // --- People and pickups ---
-    const region = openWorld.regionAt(focus.x, focus.z);
-    if (region && region !== currentRegion) {
-      currentRegion = region;
-      currentZoneIndex = Math.max(0, zoneIds.indexOf(region.zone.config.id as typeof zoneIds[number]));
-      hud.updateZone(region.zone.config.name);
-      showPickups();
-    }
-    for (const p of population) {
-      _local.copy(focus).sub(p.region.offset);
-      const b = p.region.bounds;
-      const near = !b || (focus.x > b.x0 - PEOPLE_ACTIVE_RANGE && focus.x < b.x1 + PEOPLE_ACTIVE_RANGE && focus.z > b.z0 - PEOPLE_ACTIVE_RANGE && focus.z < b.z1 + PEOPLE_ACTIVE_RANGE);
-      if (near) p.people.update(delta, _local);
-      const picked = p.pickups.update(delta, _local);
-      if (picked) {
-        save.collected = [...collected];
-        SaveManager.save(save);
-        hud.flashTag(`FOUND ${p.pickups.nameOf(picked).toUpperCase()}`);
-        showPickups();
-      }
-    }
+  if (run.active) {
+    run.tick(rawDelta);
+    hud.setClock(run.timeLeft);
+    if (run.overtime && !trickSystem.comboActive) finishRun();
+  }
+}
 
-    // --- Sun shadows and sky follow the skater across the open world ---
-    sun.position.copy(focus).add(SUN_OFFSET);
-    sun.target.position.copy(focus);
-    sky.position.copy(followCam.camera.position);
+// --- Input ---
+const input = new InputManager();
+input.attach(document);
+const pad = new GamepadInput();
 
-    // --- Blob shadow follows skater ---
-    blobShadow.position.set(focus.x, 0.02, focus.z);
-    // Scale shadow based on height (smaller when higher = further from ground)
-    const shadowScale = Math.max(0.3, 1 - (focus.y - 0.9) * 0.15);
-    blobShadow.scale.set(shadowScale, shadowScale, shadowScale);
-
-    // --- Dust particles update ---
-    if (riding && skater.speed > 2 && skater.isGrounded && Math.random() < 0.3) {
-      emitDust(focus.x, pose.feet.y + 0.05, focus.z);
-    }
-    for (let i = 0; i < dustCount; i++) {
-      if (dustLifetimes[i] > 0) {
-        const idx = i * 3;
-        dustPositions[idx] += dustVelocities[idx] * delta;
-        dustPositions[idx + 1] += dustVelocities[idx + 1] * delta;
-        dustPositions[idx + 2] += dustVelocities[idx + 2] * delta;
-        dustVelocities[idx + 1] -= 2 * delta; // gravity on particles
-        dustLifetimes[i] -= delta * 2;
-        if (dustLifetimes[i] <= 0) {
-          dustPositions[idx + 1] = -100; // hide expired
-        }
-      }
-    }
-    dustGeo.attributes.position.needsUpdate = true;
-
-    // --- World boundary: the edge of the ground under the open world ---
-    for (const pos of [skater.body.position, walker.position]) {
-      pos.x = Math.max(WORLD_LIMITS.x0, Math.min(WORLD_LIMITS.x1, pos.x));
-      pos.z = Math.max(WORLD_LIMITS.z0, Math.min(WORLD_LIMITS.z1, pos.z));
-    }
-
+const engine = new Engine({
+  update: (delta) => {
+    if (state === 'play') updatePlay(delta);
+    else if (stage) updateStage(delta, stage);
     input.update();
   },
   render: () => { composer.render(); },
 });
 
-// Start the engine loop, but paused on main menu
-engine.start();
-engine.pause();
-mainMenu.show();
+// The pad is read on its own, because the engine stands still under a menu
+const pollPad = () => {
+  pad.poll(state !== 'play');
+  requestAnimationFrame(pollPad);
+};
+pollPad();
 
+window.addEventListener('blur', () => { input.clear(); pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 window.addEventListener('resize', () => {
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setSize(window.innerWidth, window.innerHeight);
+  quality.resize();
   followCam.camera.aspect = window.innerWidth / window.innerHeight;
   followCam.camera.updateProjectionMatrix();
 });
 
-// Debug readout: dev server only
+settings.onChange((s) => {
+  audio.setVolume(s.sound);
+  quality.choose(s.quality);
+});
+goals.zone = zone.id;
+hud.setVisible(false);
+refreshScore();
+showRecord();
+mainMenu.show();
+engine.start();
+
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud } });
-  const debugEl = document.createElement('div');
-  Object.assign(debugEl.style, {
-    position: 'absolute', bottom: '50px', left: '16px',
-    color: '#3fb950', fontFamily: 'monospace', fontSize: '11px',
-    pointerEvents: 'none', zIndex: '999',
-  });
-  document.getElementById('hud')!.appendChild(debugEl);
-
-  // Update debug info every frame via a second rAF (runs even when engine is paused)
-  const debugLoop = () => {
-    const p = skater.body.position;
-    const v = skater.body.velocity;
-    debugEl.textContent = `pos: ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)} | vel: ${v.x.toFixed(1)}, ${v.y.toFixed(1)}, ${v.z.toFixed(1)} | spd: ${skater.speed.toFixed(1)} | grnd: ${skater.isGrounded}`;
-    requestAnimationFrame(debugLoop);
-  };
-  debugLoop();
+  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, trickSystem, run, goals, quality, settings, placeAt } });
 }
-
-console.log('AMMAN SKATEBOARD LEGEND: click to start, WASD to move, Space to ollie, Enter to cash out combo, Tab to switch zones, Escape to pause');

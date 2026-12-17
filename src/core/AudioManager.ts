@@ -1,15 +1,19 @@
 // Procedural sound effects using Web Audio API — no external files needed
 
+/** Output at full volume, leaving room for several sounds at once */
+const FULL = 0.38;
+
 export class AudioManager {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private muted = false;
+  private volume = 0.8;
 
   private getCtx(): AudioContext {
     if (!this.ctx) {
       this.ctx = new AudioContext();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.3;
+      this.masterGain.gain.value = this.volume * FULL;
       this.masterGain.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
@@ -23,11 +27,11 @@ export class AudioManager {
     return this.masterGain!;
   }
 
-  setMuted(muted: boolean): void {
-    this.muted = muted;
-    if (this.masterGain) {
-      this.masterGain.gain.value = muted ? 0 : 0.3;
-    }
+  /** 0 to 1 */
+  setVolume(volume: number): void {
+    this.volume = volume;
+    this.muted = volume <= 0;
+    if (this.masterGain) this.masterGain.gain.value = volume * FULL;
   }
 
   // Short percussive click — ollie pop sound

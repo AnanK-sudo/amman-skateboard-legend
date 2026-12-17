@@ -20,23 +20,23 @@ Anan asked for this while asleep: finish the tricks, review the whole game, buil
 Measured on laptop B (RTX 4050, 1280x720): 24 to 32 ms a frame in every zone. The CPU spends 14 to 19 ms on 1,070 to 1,950 draw calls; shadows are about half of it. Post-processing costs 1 to 3 ms.
 
 ### Broken
-- [ ] B1 Escape in the pause menu, and T in the trick list, do nothing: the engine is paused, so nobody reads the key. The trick list cannot be closed at all
-- [ ] B2 Keys stay stuck when the window loses focus while one is held
-- [ ] B3 Restart only resumes
-- [ ] B4 The minimap is blank away from the world origin, and shows nothing but the player
-- [ ] B5 15 challenges exist, but nothing shows them, their progress, or that one was completed. Every zone counts for every challenge
-- [ ] B6 Score starts at the high score, so NEW BEST shows on every banked combo
+- [x] B1 Escape in the pause menu, and T in the trick list, do nothing: the engine is paused, so nobody reads the key. The trick list cannot be closed at all
+- [x] B2 Keys stay stuck when the window loses focus while one is held
+- [x] B3 Restart only resumes
+- [x] B4 The minimap is blank away from the world origin, and shows nothing but the player
+- [x] B5 15 challenges exist, but nothing shows them, their progress, or that one was completed. Every zone counts for every challenge
+- [x] B6 Score starts at the high score, so NEW BEST shows on every banked combo
 - [ ] B7 Old Amman banks slope a quarter turn off
-- [ ] B8 Blob shadow and board trail sit at a fixed height, so they are under ramps and decks
-- [ ] B9 No way to mute or turn the sound down
-- [ ] B10 Time played counts from page load, menus included
-- [ ] B11 The bail fall-through reset puts the rider at the world origin, whatever zone they were in
+- [x] B8 Blob shadow and board trail sit at a fixed height, so they are under ramps and decks
+- [x] B9 No way to mute or turn the sound down
+- [x] B10 Time played counts from page load, menus included
+- [x] B11 The bail fall-through reset puts the rider at the world origin, whatever zone they were in
 
 ### Speed
 - [x] S1 Merge static scenery by material into blocks: far fewer draw calls
 - [x] S2 Outline materials: one shared, not one per rail
-- [ ] S3 Trail, dust, focus and camera allocate every frame
-- [ ] S4 Quality setting (high, medium, low) plus automatic pixel ratio when frames run slow; nothing handles high-density screens today
+- [x] S3 Trail, dust, focus and camera allocate every frame
+- [x] S4 Quality setting (high, medium, low) plus automatic pixel ratio when frames run slow; nothing handles high-density screens today
 - [ ] S5 Split three.js out of the 1.3 MB bundle so it stays cached between deploys
 
 ### Looks
@@ -44,32 +44,32 @@ Measured on laptop B (RTX 4050, 1280x720): 24 to 32 ms a frame in every zone. Th
 - [ ] V2 Old Amman ramps are flat cream with no texture
 - [ ] V3 Sky: sun glow, clouds, and a hazy skyline of Amman hills instead of a brown band on the horizon
 - [ ] V4 Shadows go nearly black, and the vignette is heavy. Lift them; warmer sun, cooler shade
-- [ ] V5 Depth of field blurs most of the street while riding. Keep it for big moves
+- [x] V5 Depth of field blurs most of the street while riding. Keep it for big moves
 - [ ] V6 Plazas are one huge repeated texture: break it up with large soft variation
-- [ ] V7 Board trail is a one-pixel line. Make it a ribbon that follows the board
-- [ ] V8 Dust is grey squares. Soft puffs
-- [ ] V9 Speed lines are an invisible overlay. Real streaks at high speed
+- [x] V7 Board trail is a one-pixel line. Make it a ribbon that follows the board
+- [x] V8 Dust is grey squares. Soft puffs
+- [x] V9 Speed lines are an invisible overlay. Real streaks at high speed
 - [ ] V10 Street lamps glow
 
 ### Screens
-- [ ] U1 Main menu: the game itself behind it with a slow camera, rider on show, continue, challenges, settings, controls
-- [ ] U2 Pause menu: challenges for this zone, real restart, settings, keyboard use
-- [ ] U3 Customize: one tidy screen that fits, decks shown as decks with their names, what unlocks them
-- [ ] U4 HUD: labels unreadable on light ground, messages land on top of each other, combo panel small and far away
-- [ ] U5 Trick list: grouped, in two columns, K moves and specials
-- [ ] U6 Zone switch and zone entry card
-- [ ] U7 First-run hints: a few prompts on the ground, gone once done
-- [ ] U8 Settings: sound, music, quality, camera shake, reduced motion, saved
+- [x] U1 Main menu: the game itself behind it with a slow camera, rider on show, continue, challenges, settings, controls
+- [x] U2 Pause menu: challenges for this zone, real restart, settings, keyboard use
+- [x] U3 Customize: one tidy screen that fits, decks shown as decks with their names, what unlocks them
+- [x] U4 HUD: labels unreadable on light ground, messages land on top of each other, combo panel small and far away
+- [x] U5 Trick list: grouped, in two columns, K moves and specials
+- [x] U6 Zone switch and zone entry card
+- [x] U7 First-run hints: a few prompts on the ground, gone once done
+- [x] U8 Settings: sound, music, quality, camera shake, reduced motion, saved
 
 ### More game
-- [ ] G1 Two-minute run: a timed score attack with a result screen and best per zone
-- [ ] G2 Challenges for K moves, doubles, specials, manuals and gaps
+- [x] G1 Two-minute run: a timed score attack with a result screen and best per zone
+- [x] G2 Challenges for K moves, doubles, specials, manuals and gaps
 - [ ] G3 Gaps: named jumps with bonus points
 - [ ] G4 Music made in code, off in settings
 - [ ] G5 Better rolling, grind and pop sounds; city ambience
-- [ ] G6 Gamepad support
-- [ ] G7 Touch controls for phones
-- [ ] G8 Instant retry: R puts the rider back on the board at the last safe spot
+- [x] G6 Gamepad support
+- [x] G7 Touch controls for phones
+- [x] G8 Instant retry: R puts the rider back on the board at the last safe spot
 
 ## C. Second look
 

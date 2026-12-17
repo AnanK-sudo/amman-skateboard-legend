@@ -1,0 +1,42 @@
+export type Quality = 'auto' | 'high' | 'medium' | 'low';
+
+export interface SettingsData {
+  /** 0 to 1 */
+  sound: number;
+  music: number;
+  quality: Quality;
+  shake: boolean;
+  /** Slow motion, freezes and the big-move camera */
+  slowMotion: boolean;
+  hints: boolean;
+}
+
+const KEY = 'anan_skate_settings';
+const DEFAULTS: SettingsData = { sound: 0.8, music: 0.5, quality: 'auto', shake: true, slowMotion: true, hints: true };
+
+/** Player preferences, saved as they change */
+export class Settings {
+  private data: SettingsData;
+  private listeners: ((s: SettingsData) => void)[] = [];
+
+  constructor() {
+    let saved: Partial<SettingsData> = {};
+    try { saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<SettingsData>; } catch { /* a broken save means defaults */ }
+    const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.data = { ...DEFAULTS, ...(calm ? { shake: false, slowMotion: false } : {}), ...saved };
+  }
+
+  get values(): Readonly<SettingsData> { return this.data; }
+
+  set<K extends keyof SettingsData>(key: K, value: SettingsData[K]): void {
+    this.data = { ...this.data, [key]: value };
+    try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* private windows may refuse; the change still applies */ }
+    for (const l of this.listeners) l(this.data);
+  }
+
+  /** Called now and on every change */
+  onChange(listener: (s: SettingsData) => void): void {
+    this.listeners.push(listener);
+    listener(this.data);
+  }
+}

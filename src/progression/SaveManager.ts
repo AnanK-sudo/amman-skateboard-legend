@@ -14,6 +14,8 @@ export interface GameSave {
   bestCombo: number;
   collected: string[];
   skin: string;
+  /** Zone the game starts in */
+  startZone: string;
 }
 
 const DEFAULT_SAVE: GameSave = {
@@ -28,6 +30,7 @@ const DEFAULT_SAVE: GameSave = {
   bestCombo: 0,
   collected: [],
   skin: 'teta',
+  startZone: 'skate_park',
 };
 
 export class SaveManager {

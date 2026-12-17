@@ -1,9 +1,7 @@
-// Tracks session stats and personal bests per zone
-
 export interface ZoneBest {
-  highScore: number;
   bestCombo: number;
-  bestTrickCount: number;
+  /** Best timed run */
+  bestRun: number;
 }
 
 export interface SessionStats {
@@ -12,99 +10,44 @@ export interface SessionStats {
   totalScore: number;
   timePlayedMs: number;
   bails: number;
-  tricksLanded: Record<string, number>; // trick name → count
 }
 
-export class StatsTracker {
-  private session: SessionStats = {
-    totalTricks: 0,
-    bestCombo: 0,
-    totalScore: 0,
-    timePlayedMs: 0,
-    bails: 0,
-    tricksLanded: {},
-  };
+const BESTS_KEY = 'anan_skate_zone_bests';
 
-  private zoneBests: Record<string, ZoneBest> = {};
-  private startTime = Date.now();
-  private static BESTS_KEY = 'anan_skate_zone_bests';
+/** This session's numbers, and the records for each zone */
+export class StatsTracker {
+  private session: SessionStats = { totalTricks: 0, bestCombo: 0, totalScore: 0, timePlayedMs: 0, bails: 0 };
+  private bests: Record<string, ZoneBest> = {};
 
   constructor() {
-    this.loadBests();
+    try { this.bests = JSON.parse(localStorage.getItem(BESTS_KEY) ?? '{}') as Record<string, ZoneBest>; } catch { /* a broken save starts over */ }
   }
 
-  // --- Session tracking ---
+  /** Seconds actually skated; menus do not count */
+  play(seconds: number): void { this.session.timePlayedMs += seconds * 1000; }
+  onTrickLanded(): void { this.session.totalTricks++; }
+  onBail(): void { this.session.bails++; }
 
-  onTrickLanded(trickName: string): void {
-    this.session.totalTricks++;
-    this.session.tricksLanded[trickName] = (this.session.tricksLanded[trickName] || 0) + 1;
-  }
-
-  onComboCashed(score: number, trickCount: number): void {
+  onComboCashed(score: number): void {
     this.session.totalScore += score;
-    if (score > this.session.bestCombo) {
-      this.session.bestCombo = score;
-    }
+    this.session.bestCombo = Math.max(this.session.bestCombo, score);
   }
 
-  onBail(): void {
-    this.session.bails++;
+  getSession(): SessionStats { return { ...this.session }; }
+
+  best(zone: string): ZoneBest { return { bestCombo: this.bests[zone]?.bestCombo || 0, bestRun: this.bests[zone]?.bestRun || 0 }; }
+
+  /** Records it, and returns the one it beat; null when it is not a record */
+  record(zone: string, kind: keyof ZoneBest, score: number): number | null {
+    const best = this.best(zone), was = best[kind];
+    if (score <= was) return null;
+    this.bests[zone] = { ...best, [kind]: score };
+    try { localStorage.setItem(BESTS_KEY, JSON.stringify(this.bests)); } catch { /* private windows may refuse */ }
+    return was;
   }
 
-  getSession(): SessionStats {
-    return {
-      ...this.session,
-      timePlayedMs: Date.now() - this.startTime,
-    };
-  }
-
-  // --- Zone personal bests ---
-
-  checkZoneBest(zoneId: string, score: number, comboScore: number, trickCount: number): boolean {
-    if (!this.zoneBests[zoneId]) {
-      this.zoneBests[zoneId] = { highScore: 0, bestCombo: 0, bestTrickCount: 0 };
-    }
-
-    const best = this.zoneBests[zoneId];
-    let isNewBest = false;
-
-    if (score > best.highScore) {
-      best.highScore = score;
-      isNewBest = true;
-    }
-    if (comboScore > best.bestCombo) {
-      best.bestCombo = comboScore;
-      isNewBest = true;
-    }
-    if (trickCount > best.bestTrickCount) {
-      best.bestTrickCount = trickCount;
-      isNewBest = true;
-    }
-
-    if (isNewBest) this.saveBests();
-    return isNewBest;
-  }
-
-  getZoneBest(zoneId: string): ZoneBest {
-    return this.zoneBests[zoneId] || { highScore: 0, bestCombo: 0, bestTrickCount: 0 };
-  }
-
-  private loadBests(): void {
-    try {
-      const raw = localStorage.getItem(StatsTracker.BESTS_KEY);
-      if (raw) this.zoneBests = JSON.parse(raw);
-    } catch { /* ignore corrupt data */ }
-  }
-
-  private saveBests(): void {
-    localStorage.setItem(StatsTracker.BESTS_KEY, JSON.stringify(this.zoneBests));
-  }
-
-  // Format time for display
   static formatTime(ms: number): string {
-    const seconds = Math.floor(ms / 1000);
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
+    const secs = Math.floor(ms / 1000);
+    return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
   }
 }

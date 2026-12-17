@@ -1,492 +1,177 @@
-// HUD.ts — in-game heads-up display
-// Graffiti/street-art styled overlay rendered as HTML/CSS over the game canvas.
+import { el, withKeys } from './dom';
+import type { MapView } from './Minimap';
 
-const COLORS = {
-  orange: '#ff6b35',
-  green:  '#3fb950',
-  purple: '#d2a8ff',
-  pink:   '#f778ba',
-  blue:   '#58a6ff',
-  gray:   '#8b949e',
-};
+export interface GoalView { id: string; text: string; progress: number; target: number }
 
-const FONT_STACK = '"Impact", "Arial Black", sans-serif';
+type TagTone = 'plain' | 'gold' | 'green';
 
-function labelStyle(): Partial<CSSStyleDeclaration> {
-  return {
-    display: 'block',
-    fontSize: '11px',
-    letterSpacing: '2px',
-    color: COLORS.gray,
-    fontFamily: FONT_STACK,
-    marginBottom: '2px',
-    textTransform: 'uppercase',
-  };
-}
+/** Space on screen for this many lines under the trick name */
+const MAX_TAGS = 3;
 
+/** Everything drawn over the game while riding. Each kind of message has its own place, so none covers another */
 export class HUD {
-  private root: HTMLElement;
+  private readonly root: HTMLElement;
+  private readonly score = el('div.hud-score', null, '0');
+  private readonly specialLabel = el('div.hud-special-label', null, 'Special');
+  private readonly specialFill = el('div.hud-special-fill');
+  private readonly special = el('div.hud-special', null, this.specialLabel, el('div.hud-special-bar', null, this.specialFill));
+  private readonly found = el('div.hud-found');
+  private readonly zone = el('div.hud-zone');
+  private readonly goals = el('div.hud-goals.hud-card');
+  private readonly clock = el('div.hud-clock.hud-card');
+  private readonly sayBox = el('div');
+  private readonly tagBox = el('div.hud-tags');
+  private readonly comboChain = el('div.hud-combo-chain');
+  private readonly comboScore = el('div.hud-combo-score');
+  private readonly comboTime = el('i');
+  private readonly combo = el('div.hud-combo', null, this.comboChain, this.comboScore, el('div.hud-combo-time', null, this.comboTime));
+  private readonly needle = el('i');
+  private readonly balanceKeys = [el('kbd'), el('kbd')];
+  private readonly balance = el('div.hud-balance', null, this.needle);
+  private readonly balanceRow = el('div.row', null, this.balanceKeys[0], this.balance, this.balanceKeys[1]);
+  private readonly prompt = el('div.hud-prompt');
+  private readonly speed = el('div.hud-speed');
+  /** Last values written, so an unchanged frame never touches the page */
+  private readonly last = new Map<string, string>();
+  private sayTimer = 0;
 
-  // Score
-  private scoreLabel: HTMLElement;
-  private scoreValue: HTMLElement;
-
-  // Zone
-  private zoneLabel: HTMLElement;
-  private zoneValue: HTMLElement;
-
-  // Combo panel
-  private comboPanel: HTMLElement;
-  private comboLabel: HTMLElement;
-  private comboMultiplier: HTMLElement;
-  private comboTrickList: HTMLElement;
-  private comboScore: HTMLElement;
-
-  // Trick flash
-  private trickFlash: HTMLElement;
-  private trickFlashTimer: ReturnType<typeof setTimeout> | null = null;
-
-  // Speed bar
-  private speedLabel: HTMLElement;
-  private speedBarOuter: HTMLElement;
-  private speedBarInner: HTMLElement;
-
-  // Challenge panel
-  private challengePanel: HTMLElement;
-  private challengeLabel: HTMLElement;
-  private challengeName: HTMLElement;
-  private challengeProgress: HTMLElement;
-
-  private pickupsValue!: HTMLDivElement;
-
-  constructor() {
+  constructor(map: MapView | null = null) {
     const hud = document.getElementById('hud');
     if (!hud) throw new Error('HUD container #hud not found in DOM');
     this.root = hud;
-
-    // ---- Score (top-left) ----
-    const scoreBlock = document.createElement('div');
-    Object.assign(scoreBlock.style, {
-      position: 'absolute',
-      top: '16px',
-      left: '16px',
-    });
-
-    this.scoreLabel = document.createElement('span');
-    Object.assign(this.scoreLabel.style, labelStyle());
-    this.scoreLabel.textContent = 'SCORE';
-
-    this.scoreValue = document.createElement('div');
-    Object.assign(this.scoreValue.style, {
-      fontFamily: FONT_STACK,
-      fontSize: '40px',
-      color: COLORS.orange,
-      textShadow: `3px 3px 0 #7a2d00, 6px 6px 0 rgba(0,0,0,0.4)`,
-      lineHeight: '1',
-    });
-    this.scoreValue.textContent = '0';
-
-    scoreBlock.appendChild(this.scoreLabel);
-    scoreBlock.appendChild(this.scoreValue);
-
-    this.pickupsValue = document.createElement('div');
-    Object.assign(this.pickupsValue.style, labelStyle(), { marginTop: '8px', display: 'none' });
-    scoreBlock.appendChild(this.pickupsValue);
-    this.root.appendChild(scoreBlock);
-
-    // ---- Zone (top-right) ----
-    const zoneBlock = document.createElement('div');
-    Object.assign(zoneBlock.style, {
-      position: 'absolute',
-      top: '16px',
-      right: '16px',
-      textAlign: 'right',
-    });
-
-    this.zoneLabel = document.createElement('span');
-    Object.assign(this.zoneLabel.style, labelStyle());
-    this.zoneLabel.style.textAlign = 'right';
-    this.zoneLabel.textContent = 'ZONE';
-
-    this.zoneValue = document.createElement('div');
-    Object.assign(this.zoneValue.style, {
-      fontFamily: FONT_STACK,
-      fontSize: '16px',
-      color: COLORS.green,
-      border: `2px solid ${COLORS.green}`,
-      borderRadius: '20px',
-      padding: '3px 12px',
-      display: 'inline-block',
-      textShadow: `0 0 8px ${COLORS.green}`,
-      boxShadow: `0 0 8px ${COLORS.green}44`,
-      letterSpacing: '1px',
-    });
-    this.zoneValue.textContent = '-';
-
-    zoneBlock.appendChild(this.zoneLabel);
-    zoneBlock.appendChild(this.zoneValue);
-    this.root.appendChild(zoneBlock);
-
-    // ---- Combo panel (right side, hidden by default) ----
-    this.comboPanel = document.createElement('div');
-    Object.assign(this.comboPanel.style, {
-      position: 'absolute',
-      top: '50%',
-      right: '16px',
-      transform: 'translateY(-50%)',
-      textAlign: 'right',
-      display: 'none',
-      minWidth: '140px',
-    });
-
-    this.comboLabel = document.createElement('span');
-    Object.assign(this.comboLabel.style, labelStyle());
-    this.comboLabel.style.textAlign = 'right';
-    this.comboLabel.textContent = 'COMBO';
-
-    this.comboMultiplier = document.createElement('div');
-    Object.assign(this.comboMultiplier.style, {
-      fontFamily: FONT_STACK,
-      fontSize: '36px',
-      color: COLORS.pink,
-      textShadow: `2px 2px 0 #7a0038, 0 0 12px ${COLORS.pink}`,
-      lineHeight: '1',
-    });
-    this.comboMultiplier.textContent = 'x1';
-
-    this.comboTrickList = document.createElement('div');
-    Object.assign(this.comboTrickList.style, {
-      fontFamily: FONT_STACK,
-      fontSize: '12px',
-      color: COLORS.purple,
-      lineHeight: '1.5',
-      marginTop: '6px',
-      maxHeight: '120px',
-      overflowY: 'hidden',
-    });
-
-    this.comboScore = document.createElement('div');
-    Object.assign(this.comboScore.style, {
-      fontFamily: FONT_STACK,
-      fontSize: '18px',
-      color: COLORS.blue,
-      textShadow: `0 0 8px ${COLORS.blue}`,
-      marginTop: '4px',
-    });
-    this.comboScore.textContent = '0 pts';
-
-    this.comboPanel.appendChild(this.comboLabel);
-    this.comboPanel.appendChild(this.comboMultiplier);
-    this.comboPanel.appendChild(this.comboTrickList);
-    this.comboPanel.appendChild(this.comboScore);
-    this.root.appendChild(this.comboPanel);
-
-    // ---- Trick flash (center) ----
-    this.trickFlash = document.createElement('div');
-    Object.assign(this.trickFlash.style, {
-      position: 'absolute',
-      top: '35%',
-      left: '50%',
-      transform: 'translateX(-50%) rotate(-3deg)',
-      textAlign: 'center',
-      pointerEvents: 'none',
-      opacity: '0',
-      transition: 'opacity 0.15s ease',
-      whiteSpace: 'nowrap',
-    });
-
-    const trickName = document.createElement('div');
-    trickName.className = 'trick-flash-name';
-    Object.assign(trickName.style, {
-      fontFamily: FONT_STACK,
-      fontSize: '48px',
-      color: COLORS.orange,
-      textShadow: `3px 3px 0 #7a2d00, 6px 6px 0 rgba(0,0,0,0.5), 0 0 20px ${COLORS.orange}`,
-      lineHeight: '1',
-      letterSpacing: '2px',
-      textTransform: 'uppercase',
-    });
-
-    const trickPoints = document.createElement('div');
-    trickPoints.className = 'trick-flash-points';
-    Object.assign(trickPoints.style, {
-      fontFamily: FONT_STACK,
-      fontSize: '22px',
-      color: COLORS.pink,
-      textShadow: `2px 2px 0 #7a0038`,
-      marginTop: '4px',
-      letterSpacing: '1px',
-    });
-
-    this.trickFlash.appendChild(trickName);
-    this.trickFlash.appendChild(trickPoints);
-    this.root.appendChild(this.trickFlash);
-
-    // ---- Speed bar (bottom-left) ----
-    const speedBlock = document.createElement('div');
-    Object.assign(speedBlock.style, {
-      position: 'absolute',
-      bottom: '16px',
-      left: '16px',
-    });
-
-    this.speedLabel = document.createElement('span');
-    Object.assign(this.speedLabel.style, labelStyle());
-    this.speedLabel.textContent = 'SPEED';
-
-    this.speedBarOuter = document.createElement('div');
-    Object.assign(this.speedBarOuter.style, {
-      width: '80px',
-      height: '8px',
-      background: 'rgba(255,255,255,0.1)',
-      borderRadius: '4px',
-      overflow: 'hidden',
-      border: `1px solid ${COLORS.gray}44`,
-    });
-
-    this.speedBarInner = document.createElement('div');
-    Object.assign(this.speedBarInner.style, {
-      height: '100%',
-      width: '0%',
-      background: 'linear-gradient(to right, #3fb950, #ff6b35)',
-      borderRadius: '4px',
-      transition: 'width 0.1s linear',
-    });
-
-    this.speedBarOuter.appendChild(this.speedBarInner);
-    speedBlock.appendChild(this.speedLabel);
-    speedBlock.appendChild(this.speedBarOuter);
-    this.root.appendChild(speedBlock);
-
-    // ---- Challenge panel (bottom-right, hidden by default) ----
-    this.challengePanel = document.createElement('div');
-    Object.assign(this.challengePanel.style, {
-      position: 'absolute',
-      bottom: '16px',
-      right: '16px',
-      textAlign: 'right',
-      display: 'none',
-      minWidth: '160px',
-    });
-
-    this.challengeLabel = document.createElement('span');
-    Object.assign(this.challengeLabel.style, labelStyle());
-    this.challengeLabel.style.textAlign = 'right';
-    this.challengeLabel.textContent = 'CHALLENGE';
-
-    this.challengeName = document.createElement('div');
-    Object.assign(this.challengeName.style, {
-      fontFamily: FONT_STACK,
-      fontSize: '14px',
-      color: COLORS.purple,
-      textShadow: `0 0 8px ${COLORS.purple}`,
-      marginBottom: '4px',
-      lineHeight: '1.2',
-    });
-
-    this.challengeProgress = document.createElement('div');
-    Object.assign(this.challengeProgress.style, {
-      fontFamily: FONT_STACK,
-      fontSize: '12px',
-      color: COLORS.gray,
-      letterSpacing: '1px',
-    });
-
-    this.challengePanel.appendChild(this.challengeLabel);
-    this.challengePanel.appendChild(this.challengeName);
-    this.challengePanel.appendChild(this.challengeProgress);
-    this.root.appendChild(this.challengePanel);
+    this.balance.style.margin = '0';
+    this.balanceRow.style.alignItems = 'center';
+    hud.append(
+      el('div.hud-tl', null, this.score, this.special),
+      el('div.hud-tr', null, this.zone, map?.canvas ?? null, this.found, this.goals),
+      el('div.hud-top', null, this.clock),
+      el('div.hud-mid', null, this.sayBox, this.tagBox),
+      el('div.hud-low', null, this.prompt, this.balanceRow, this.combo),
+      el('div.hud-bl', null, this.speed),
+    );
+    for (const e of [this.goals, this.clock, this.combo, this.balanceRow, this.prompt, this.found]) e.hidden = true;
+    this.setSpeed(0);
   }
 
-  // --- Public API ---
+  /** Runs write only when the value differs from the last one under this name */
+  private changed(name: string, value: string): boolean {
+    if (this.last.get(name) === value) return false;
+    this.last.set(name, value);
+    return true;
+  }
+
+  private toggle(node: HTMLElement, on: boolean): void {
+    node.hidden = !on;
+  }
+
+  setVisible(on: boolean): void { this.root.classList.toggle('off', !on); }
 
   updateScore(score: number): void {
-    this.scoreValue.textContent = score.toLocaleString();
+    if (!this.changed('score', String(score))) return;
+    this.score.textContent = score.toLocaleString('en');
+    this.score.classList.remove('bump');
+    void this.score.offsetWidth;
+    if (score > 0) this.score.classList.add('bump');
   }
 
   setPickups(found: number, total: number): void {
-    this.pickupsValue.style.display = total > 0 ? 'block' : 'none';
-    this.pickupsValue.textContent = `PICKUPS ${found}/${total}`;
+    this.toggle(this.found, total > 0);
+    this.found.textContent = `Found ${found} of ${total}`;
   }
 
-  updateZone(name: string): void {
-    this.zoneValue.textContent = name;
+  updateZone(name: string): void { this.zone.textContent = name; }
+
+  /** Goals still open in this zone, closest to done first */
+  setGoals(goals: GoalView[]): void {
+    const shown = goals.slice(0, 3);
+    if (!this.changed('goals', JSON.stringify(shown))) return;
+    const before = new Map([...this.goals.children].map((c) => [(c as HTMLElement).dataset.id, (c as HTMLElement).dataset.progress]));
+    this.toggle(this.goals, shown.length > 0);
+    this.goals.replaceChildren(...shown.map((g) => {
+      const bar = el('i');
+      bar.style.setProperty('--p', String(Math.min(1, g.progress / g.target)));
+      const count = g.target === 1 ? null : `${Math.floor(g.progress).toLocaleString('en')} / ${g.target.toLocaleString('en')}`;
+      const row = el('div.hud-goal', null, g.text, el('b', null, count), bar);
+      row.dataset.id = g.id;
+      row.dataset.progress = String(g.progress);
+      const was = before.get(g.id);
+      if (was !== undefined && was !== row.dataset.progress) row.classList.add('moved');
+      return row;
+    }));
   }
 
-  updateCombo(chain: string[], multiplier: number, score: number): void {
-    if (chain.length === 0) {
-      this.comboPanel.style.display = 'none';
-      return;
+  /** Seconds left in a timed run; null hides the clock */
+  setClock(seconds: number | null): void {
+    const text = seconds === null ? '' : seconds <= 0 ? 'Finish it!' : `${Math.floor(Math.ceil(seconds) / 60)}:${String(Math.ceil(seconds) % 60).padStart(2, '0')}`;
+    if (!this.changed('clock', text)) return;
+    this.toggle(this.clock, seconds !== null);
+    this.clock.textContent = text;
+    this.clock.classList.toggle('low', seconds !== null && seconds <= 10);
+  }
+
+  updateCombo(chain: string[], multiplier: number, base: number, timeLeft: number | null): void {
+    const open = chain.length > 0;
+    if (this.changed('comboOpen', String(open))) this.toggle(this.combo, open);
+    if (!open) return;
+    if (this.changed('combo', `${chain.length}|${multiplier}|${base}`)) {
+      const visible = chain.slice(-5);
+      this.comboChain.textContent = (chain.length > 5 ? '... + ' : '') + visible.join(' + ');
+      this.comboScore.replaceChildren(base.toLocaleString('en'), multiplier > 1 ? el('em', null, `  x ${multiplier}`) : '');
     }
-
-    this.comboPanel.style.display = 'block';
-    this.comboMultiplier.textContent = `x${multiplier}`;
-    this.comboScore.textContent = `${score.toLocaleString()} pts`;
-
-    // Show last 6 tricks to avoid overflow
-    const visible = chain.slice(-6);
-    this.comboTrickList.innerHTML = visible
-      .map((t) => `<div>${t}</div>`)
-      .join('');
+    this.comboTime.style.scale = `${timeLeft ?? 1} 1`;
+    this.comboTime.classList.toggle('late', timeLeft !== null && timeLeft < 0.35);
   }
 
-  /** big: a larger name that stays longer */
-  flashTrick(name: string, points: number, big = false): void {
-    this.trickFlash.style.scale = big ? '1.5' : '1';
-    const nameEl = this.trickFlash.querySelector<HTMLElement>('.trick-flash-name');
-    const ptsEl  = this.trickFlash.querySelector<HTMLElement>('.trick-flash-points');
-
-    if (nameEl) nameEl.textContent = name.toUpperCase();
-    if (ptsEl)  ptsEl.textContent  = `+${points.toLocaleString()}`;
-
-    // Clear any pending hide timer
-    if (this.trickFlashTimer !== null) {
-      clearTimeout(this.trickFlashTimer);
-      this.trickFlashTimer = null;
-    }
-
-    // Force reflow so transition fires even on rapid calls
-    this.trickFlash.style.transition = 'none';
-    this.trickFlash.style.opacity = '1';
-    // Re-enable transition for fade-out
-    void this.trickFlash.offsetWidth;
-    this.trickFlash.style.transition = 'opacity 0.15s ease';
-
-    this.trickFlashTimer = setTimeout(() => {
-      this.trickFlash.style.transition = 'opacity 0.4s ease';
-      this.trickFlash.style.opacity = '0';
-      this.trickFlashTimer = null;
-    }, big ? 1500 : 800);
+  /** The trick just landed, big in the middle; a newer one replaces it */
+  say(text: string, opts: { points?: number; big?: boolean; tone?: 'special' | 'bail' } = {}): void {
+    const node = el('div.hud-say', null, text, opts.points ? el('small', null, `+${opts.points.toLocaleString('en')}`) : null);
+    if (opts.big) node.classList.add('big');
+    if (opts.tone) node.classList.add(opts.tone);
+    this.sayBox.replaceChildren(node);
+    clearTimeout(this.sayTimer);
+    this.sayTimer = window.setTimeout(() => {
+      node.classList.add('gone');
+      this.sayTimer = window.setTimeout(() => node.remove(), 350);
+    }, opts.big ? 1700 : 1000);
   }
 
-  updateSpeed(ratio: number): void {
-    const clamped = Math.max(0, Math.min(1, ratio));
-    this.speedBarInner.style.width = `${clamped * 100}%`;
+  /** A line under it: stance, records, goals, unlocks. These stack */
+  tag(text: string, tone: TagTone = 'plain', seconds = 1.8): void {
+    const node = el('div', null, el('div.hud-tag', null, text));
+    if (tone !== 'plain') node.firstElementChild!.classList.add(tone);
+    while (this.tagBox.children.length >= MAX_TAGS) this.tagBox.firstElementChild!.remove();
+    this.tagBox.append(node);
+    setTimeout(() => node.firstElementChild!.classList.add('gone'), seconds * 1000);
+    setTimeout(() => node.remove(), seconds * 1000 + 400);
   }
 
-  updateChallenge(name: string, progress: number, target: number): void {
-    this.challengePanel.style.display = 'block';
-    this.challengeName.textContent = name;
-    this.challengeProgress.textContent = `${progress} / ${target}`;
-  }
-
-  hideChallenge(): void {
-    this.challengePanel.style.display = 'none';
-  }
-
-  flashNewBest(): void {
-    const el = document.createElement('div');
-    el.textContent = 'NEW BEST!';
-    Object.assign(el.style, {
-      position: 'absolute', top: '20%', left: '50%',
-      transform: 'translateX(-50%) rotate(-5deg) scale(1)',
-      fontFamily: '"Impact", "Arial Black", sans-serif',
-      fontSize: '56px', color: '#ffdd00',
-      textShadow: '3px 3px 0 #ff6b35, 6px 6px 0 rgba(0,0,0,0.5)',
-      letterSpacing: '4px', opacity: '1',
-      transition: 'opacity 0.5s ease, transform 0.5s ease',
-      pointerEvents: 'none', zIndex: '50',
-    });
-    this.root.appendChild(el);
-
-    // Animate: scale up then fade out
-    requestAnimationFrame(() => {
-      el.style.transform = 'translateX(-50%) rotate(-5deg) scale(1.3)';
-    });
-    setTimeout(() => {
-      el.style.opacity = '0';
-      el.style.transform = 'translateX(-50%) rotate(-5deg) scale(0.8)';
-    }, 1500);
-    setTimeout(() => el.remove(), 2200);
-  }
-
-  private promptEl: HTMLElement | null = null;
-  private balanceEl: HTMLElement | null = null;
-  private balanceNeedle: HTMLElement | null = null;
-  private balanceKeys: HTMLElement[] = [];
-
-  /** Centre-bottom hint such as "E: hop on"; null hides it */
+  /** Line near the bottom, with [K] for a key; null hides it */
   setPrompt(text: string | null): void {
-    if (!this.promptEl) {
-      this.promptEl = document.createElement('div');
-      Object.assign(this.promptEl.style, {
-        position: 'absolute', bottom: '22%', left: '50%', transform: 'translateX(-50%)',
-        fontFamily: '"Impact", "Arial Black", sans-serif', fontSize: '26px', color: '#fff',
-        letterSpacing: '3px', textShadow: '2px 2px 0 #ff6b35', pointerEvents: 'none', zIndex: '40',
-      });
-      this.root.appendChild(this.promptEl);
-    }
-    this.promptEl.textContent = text ?? '';
-    this.promptEl.style.display = text ? 'block' : 'none';
+    if (!this.changed('prompt', text ?? '')) return;
+    this.toggle(this.prompt, text !== null);
+    this.prompt.replaceChildren(...withKeys(text ?? ''));
   }
 
   /** Balance needle, -1 to 1, with the key that moves it each way; null hides the bar */
   setBalance(value: number | null, keys: readonly [string, string] = ['S', 'W']): void {
-    if (!this.balanceEl) {
-      this.balanceEl = document.createElement('div');
-      Object.assign(this.balanceEl.style, {
-        position: 'absolute', bottom: '16%', left: '50%', width: '220px', height: '10px', marginLeft: '-110px',
-        background: 'linear-gradient(90deg, #e63946, #ffd166 30%, #3fb950 45%, #3fb950 55%, #ffd166 70%, #e63946)',
-        borderRadius: '5px', pointerEvents: 'none', zIndex: '40',
-      });
-      this.balanceNeedle = document.createElement('div');
-      Object.assign(this.balanceNeedle.style, {
-        position: 'absolute', top: '-5px', width: '4px', height: '20px', background: '#fff', borderRadius: '2px',
-      });
-      this.balanceEl.appendChild(this.balanceNeedle);
-      for (const side of ['left', 'right'] as const) {
-        const el = document.createElement('div');
-        Object.assign(el.style, {
-          position: 'absolute', top: '-8px', [side]: '-26px', color: '#fff', fontSize: '20px',
-          fontFamily: '"Impact", "Arial Black", sans-serif', textShadow: '2px 2px 0 rgba(0,0,0,0.6)',
-        });
-        this.balanceEl.appendChild(el);
-        this.balanceKeys.push(el);
-      }
-      this.root.appendChild(this.balanceEl);
+    if (this.changed('balance', value === null ? '' : keys.join())) {
+      this.toggle(this.balanceRow, value !== null);
+      this.balanceKeys.forEach((k, i) => { k.textContent = keys[i]; });
     }
-    this.balanceEl.style.display = value === null ? 'none' : 'block';
-    this.balanceKeys.forEach((el, i) => { el.textContent = keys[i]; });
-    if (value !== null) this.balanceNeedle!.style.left = `${(Math.max(-1, Math.min(1, value)) * 0.5 + 0.5) * 216}px`;
+    if (value !== null) this.needle.style.translate = `${Math.max(-1, Math.min(1, value)) * 130}px`;
   }
-
-  private specialEl: HTMLElement | null = null;
-  private specialFill!: HTMLElement;
-  private specialLabel!: HTMLElement;
 
   /** Special meter, 0 to 1; ready: a signature move is waiting on K */
   setSpecial(value: number, ready: boolean): void {
-    if (!this.specialEl) {
-      this.specialEl = document.createElement('div');
-      this.specialEl.className = 'hud-special';
-      this.specialLabel = document.createElement('div');
-      this.specialLabel.className = 'hud-special-label';
-      const bar = document.createElement('div');
-      bar.className = 'hud-special-bar';
-      this.specialFill = document.createElement('div');
-      this.specialFill.className = 'hud-special-fill';
-      bar.appendChild(this.specialFill);
-      this.specialEl.append(this.specialLabel, bar);
-      this.scoreValue.after(this.specialEl);
-    }
-    this.specialEl.classList.toggle('ready', ready);
-    this.specialLabel.textContent = ready ? 'SPECIAL: PRESS K' : 'SPECIAL';
-    this.specialFill.style.width = `${Math.round(value * 100)}%`;
+    if (!this.changed('special', `${value.toFixed(2)}${ready}`)) return;
+    this.special.classList.toggle('ready', ready);
+    this.specialLabel.textContent = ready ? 'Special: press K' : 'Special';
+    this.specialFill.style.scale = `${value.toFixed(2)} 1`;
   }
 
-  /** Short banner under the trick flash (FAKIE, deck unlocks) */
-  flashTag(text: string): void {
-    const el = document.createElement('div');
-    el.textContent = text;
-    Object.assign(el.style, {
-      position: 'absolute', top: '38%', left: '50%', transform: 'translateX(-50%)',
-      fontFamily: '"Impact", "Arial Black", sans-serif', fontSize: '24px', color: '#a8dadc',
-      letterSpacing: '4px', textShadow: '2px 2px 0 rgba(0,0,0,0.6)', transition: 'opacity 0.6s ease',
-      pointerEvents: 'none', zIndex: '45',
-    });
-    this.root.appendChild(el);
-    setTimeout(() => { el.style.opacity = '0'; }, 1600);
-    setTimeout(() => el.remove(), 2300);
+  /** Metres a second */
+  setSpeed(speed: number): void {
+    const kmh = String(Math.round(speed * 3.6));
+    if (this.changed('speed', kmh)) this.speed.replaceChildren(kmh, el('small', null, 'km/h'));
   }
 }
-

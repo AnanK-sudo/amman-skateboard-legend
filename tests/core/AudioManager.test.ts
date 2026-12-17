@@ -62,7 +62,7 @@ describe('AudioManager trick and crowd sounds', () => {
 
   it.each(cases)('%s makes nothing at all when muted', (_name, play) => {
     const a = new AudioManager();
-    a.setMuted(true);
+    a.setVolume(0);
     play(a);
     expect(started).toEqual([]);
     expect(contexts).toBe(0);

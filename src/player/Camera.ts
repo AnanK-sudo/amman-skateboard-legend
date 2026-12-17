@@ -70,6 +70,14 @@ export class FollowCamera {
     this.camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 1000);
   }
 
+  /** Straight to behind the rider, after they were moved */
+  snap(target: THREE.Vector3, yaw: number): void {
+    this.cameraYaw = yaw + Math.PI;
+    this.yawVelocity = this.lookYaw = this.lookPitch = this.heroAt = this.kicked = 0;
+    this.distance = this.baseDistance;
+    this.currentLookTarget.copy(target).add(this.lookOffset);
+  }
+
   /** A short push in on a hard landing */
   kick(): void { this.kicked = KICK_FOV; }
 
