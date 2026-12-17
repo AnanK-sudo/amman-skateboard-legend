@@ -49,7 +49,7 @@ Measured on laptop B (RTX 4050, 1280x720): 24 to 32 ms a frame in every zone. Th
 - [x] V7 Board trail is a one-pixel line. Make it a ribbon that follows the board
 - [x] V8 Dust is grey squares. Soft puffs
 - [x] V9 Speed lines are an invisible overlay. Real streaks at high speed
-- [ ] V10 Street lamps glow
+- [x] V10 Street lamps glow
 
 ### Screens
 - [x] U1 Main menu: the game itself behind it with a slow camera, rider on show, continue, challenges, settings, controls
@@ -80,7 +80,7 @@ Play every zone again after B, list what is left here, build it, deploy.
 - [x] C2 A full ollie off a kicker counted as too high a drop. Safe drop 2.5 to 4 m, crouched 6 to 8 m
 - [x] C3 Downtown had no ramp: half-pipe, decks behind the stairs, hubbas, dumpster and dock kickers
 - [x] C4 Both bowls were a ring of boxes above a hidden floor: real bowl, open on one side
-- [ ] C5 Time of day: day, sunset and night with lamps
-- [ ] C6 The title screen shows somebody skating
+- [x] C5 Time of day: day, sunset and night with lamps
+- [x] C6 The title screen shows somebody skating
 - [x] C7 Title screen: wrong start zone marked after travelling, record line cut off at 720p, did not fit a phone
 - [x] C8 On a phone the hints named keys, and the map and speed sat under the buttons

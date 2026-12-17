@@ -205,6 +205,15 @@ export class StreetSpot implements Zone {
       this.ctx.addBody(body);
     }
     placeAll(this.ctx, STREET_SPOT_LAYOUT.placements);
+    // The kit's dumpsters over the two boxes that stop the rider
+    for (const [box, id] of [[dumpster1, 'urban-street/dumpster_full_lid_open'], [dumpster2, 'urban-street/dumpster_lid_closed_blue']] as const) {
+      const model = this.ctx.lib.instance(id);
+      if (!model) continue;
+      model.position.set(box.mesh.position.x, 0, box.mesh.position.z);
+      model.scale.setScalar(0.66);
+      this.ctx.add(model);
+      box.mesh.removeFromParent();
+    }
   }
 
   private put(scene: THREE.Scene, thing: { mesh: THREE.Object3D; body: CANNON.Body }): void {

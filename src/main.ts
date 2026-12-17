@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import '@/ui/ui.css';
-import { createSky, createLights, createComposer, SUN_OFFSET } from '@/core/environment';
+import { createSky, createLightRig, createComposer } from '@/core/environment';
+import { TimeOfDay } from '@/core/TimeOfDay';
+import { Lamps } from '@/world/Lamps';
 import { Engine } from '@/core/Engine';
 import { InputManager } from '@/core/InputManager';
 import { GamepadInput, releaseKeys } from '@/core/Gamepad';
@@ -57,6 +59,7 @@ import { HARD_COMBO, landingLevel, type ImpactLevel } from '@/effects/Impact';
 import { HUD } from '@/ui/HUD';
 import { Minimap } from '@/ui/Minimap';
 import { Hints } from '@/ui/Hints';
+import { TitleDemo } from '@/ui/TitleDemo';
 import { StageCamera, type Stage } from '@/ui/StageCamera';
 import type { Screen } from '@/ui/Screen';
 import { MainMenu } from '@/ui/MainMenu';
@@ -81,7 +84,10 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 const sky = createSky(scene);
-const sun = createLights(scene);
+const lightRig = createLightRig(scene);
+const sun = lightRig.sun;
+let lamps: Lamps | null = null;
+const timeOfDay = new TimeOfDay(scene, sky, lightRig, (level) => lamps?.set(level));
 scene.add(createHills());
 
 const settings = new Settings();
@@ -122,6 +128,7 @@ const pickSkin = (id: string) => skinSwitcher.pick(skinById(id, skins)).catch((e
 const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
 const trickFraming = new TrickFraming();
 const stageCam = new StageCamera();
+const titleDemo = new TitleDemo(skater);
 // Rolling back down a quarter pipe swings the camera behind the rider, which is into the ramp: stop in front of it
 followCam.occluder = stageCam.occluder = (from, to) => firstHit(physics.world, from, to);
 const { composer, aberration, focusPass } = createComposer(renderer, scene, followCam.camera, skaterModel.group.position);
@@ -223,6 +230,8 @@ function setStage(next: Stage | null): void {
 }
 
 function play(): void {
+  // The title rider may be in the middle of a flip
+  if (state === 'title') placeAt(homeOf(zone.region));
   for (const s of [mainMenu, pauseMenu, trickList, result]) s.hide();
   state = 'play';
   setStage(null);
@@ -387,6 +396,9 @@ Promise.all([
     const lines = mergeGrindPaths(openWorld.grindPaths());
     for (const grindPath of lines) grindDetector.register({ grindPath });
     minimap.setWorld(WORLD_LIMITS, mapShapes(physics.world), lines.map(({ start, end }) => ({ x0: start.x, z0: start.z, x1: end.x, z1: end.z })));
+    lamps = new Lamps(openWorld.lampHeads());
+    scene.add(lamps.group);
+    timeOfDay.set(settings.values.time);
     for (const p of population) {
       if (p.region.zone.people) p.people.spawn(p.region.root, p.region.zone.people);
       if (p.region.zone.pickups) p.pickups.spawn(p.region.root, p.region.zone.pickups);
@@ -717,7 +729,8 @@ function updateWorld(delta: number, pickUp: boolean): void {
     showPickups();
   }
   // Sun shadows and sky follow the rider across the city
-  sun.position.copy(_focus).add(SUN_OFFSET);
+  sun.position.copy(_focus).add(timeOfDay.sunOffset);
+  lamps?.update(_focus);
   sun.target.position.copy(_focus);
   sky.position.copy(followCam.camera.position);
 }
@@ -741,6 +754,7 @@ function trackZone(): void {
 
 /** The picture behind a menu: the rider stands, the city goes on */
 function updateStage(delta: number, view: Stage): void {
+  if (ready && state === 'title') titleDemo.update(delta);
   const pose = riderMode.pose();
   drawRider(delta, pose);
   if (ready) updateWorld(delta, false);
@@ -875,6 +889,7 @@ settings.onChange((s) => {
   music.setVolume(s.music);
   if (s.sound <= 0) stopLoops();
   quality.choose(s.quality);
+  if (lamps) timeOfDay.set(s.time);
 });
 goals.zone = zone.id;
 hud.setVisible(false);
@@ -885,5 +900,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, trickSystem, run, goals, quality, settings, placeAt } });
+  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, trickSystem, run, goals, quality, settings, placeAt, timeOfDay } });
 }

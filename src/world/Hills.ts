@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createHillLights } from './Lamps';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Centre of the playable city, and how far from it the hills start */
@@ -49,16 +50,19 @@ export function createHills(): THREE.Group {
 
   const houses = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), HOUSES);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), color = new THREE.Color();
+  const lit: THREE.Vector3[] = [];
   for (let i = 0; i < HOUSES; i++) {
     const ring = i % RINGS.length, a = rnd() * Math.PI * 2, t = 0.08 + rnd() * 0.86, [x, z] = at(a, ring, t);
     const big = 1 + ring * 0.45, w = (7 + rnd() * 9) * big, h = (6 + rnd() * rnd() * 16) * big;
     q.setFromAxisAngle(up, Math.atan2(x, z) + (rnd() - 0.5) * 0.5);
     m.compose(new THREE.Vector3(x, heightAt(a, ring, t) + h / 2 - 5, z), q, new THREE.Vector3(w, h, (6 + rnd() * 6) * big));
     houses.setMatrixAt(i, m);
+    // On the side that looks at the city, clear of the wall
+    if (i % 2 === 0) lit.push(new THREE.Vector3(x * 0.96, heightAt(a, ring, t) + h * (0.3 + rnd() * 0.6) - 3, z * 0.96));
     houses.setColorAt(i, color.setHex(WALLS[Math.floor(rnd() * WALLS.length)]).multiplyScalar(0.85 + rnd() * 0.2));
   }
   houses.frustumCulled = false;
-  group.add(houses);
+  group.add(houses, createHillLights(lit));
   group.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
   return group;
 }
