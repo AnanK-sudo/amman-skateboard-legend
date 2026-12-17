@@ -88,6 +88,8 @@ Play every zone again after B, list what is left here, build it, deploy.
 - [x] C10 A long grind scored the same as a short one: grinds and manuals earn as they go
 - [x] C11 Bare plazas: painted murals in all three zones (`Murals.ts`)
 - [x] C12 Bowls and wedges were squares on the minimap
-- [ ] C13 Wall rides
+- [x] C13 Wall rides: F in the air beside a wall, Space to jump off. Painted walls downtown and in the Skate Park (`artWalls.ts`), a goal for it
+- [x] C17 After a bail you had to find out about E: walking up to the board is enough
+- [x] C16 With something solid right behind the rider the camera went inside it: it climbs over them now
 - [ ] C14 A real phone and a real gamepad, by hand
 - [ ] C15 Listen to every sound and the tune, and set the levels by ear

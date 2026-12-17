@@ -38,7 +38,7 @@ describe('RiderMode', () => {
     expect(mode.riderFeet.distanceTo(new THREE.Vector3(at.x, 0, at.z))).toBeLessThan(2.2);
   });
 
-  it('gets up and walks after the fall, then hops back on with E near the board', () => {
+  it('gets up and walks after the fall, then hops back on by walking up to the board', () => {
     const { w, mode, skater } = setup();
     mode.bail('crooked');
     step(mode, w, 2.3);
@@ -46,18 +46,33 @@ describe('RiderMode', () => {
     step(mode, w, 10); // let the board settle
     expect(mode.canMount).toBe(false);
     // Walk straight at the board: put the camera behind the walker relative to the board
-    for (let i = 0; i < 1200 && !mode.canMount; i++) {
+    for (let i = 0; i < 1200 && mode.mode === 'walking'; i++) {
       const toBoard = mode.board.position.clone().sub(mode.walker.position);
       const cameraYaw = Math.atan2(-toBoard.x, -toBoard.z);
       step(mode, w, 1 / 60, { walk: { ...idle.walk, forward: true, jog: true } }, cameraYaw);
     }
-    expect(mode.canMount).toBe(true);
-    step(mode, w, 1 / 60, { mount: true });
     expect(mode.mode).toBe('mounting');
     step(mode, w, 0.6);
     expect(mode.mode).toBe('riding');
     expect(skater.speed).toBe(0);
     expect(skater.position.distanceTo(mode.board.position.clone().setY(0.9))).toBeLessThan(0.1);
+  });
+
+  it('stays on foot beside the board until E is pressed, and when walking away from it', () => {
+    const { w, mode } = setup();
+    mode.bail('crooked');
+    step(mode, w, 2.3);
+    const beside = () => mode.board.placeAt(mode.walker.position.clone().add(new THREE.Vector3(0, 0, 0.8)), 0, w);
+    beside();
+    step(mode, w, 1);
+    expect([mode.mode, mode.canMount]).toEqual(['walking', true]);
+    // Camera on the far side of the board: forward is away from it
+    step(mode, w, 1, { walk: { ...idle.walk, forward: true } }, 0);
+    expect(mode.walker.position.z).toBeLessThan(mode.board.position.z - 1);
+    expect(mode.mode).toBe('walking');
+    beside();
+    step(mode, w, 1 / 60, { mount: true });
+    expect(mode.mode).toBe('mounting');
   });
 
   it('ignores E when far from the board, and while riding', () => {

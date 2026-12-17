@@ -10,6 +10,7 @@ export const CHALLENGES: Challenge[] = [
   { id: 'park_backflip',     zone: 'skate_park', name: 'Head Over Heels',   type: 'trick_count',    target: 1,     description: 'Backflip off a quarter pipe (K)',           trickName: 'backflip' },
   { id: 'park_handplant_2',  zone: 'skate_park', name: 'Hands On',          type: 'trick_count',    target: 2,     description: 'Land 2 handplants (K going up to the lip)', trickName: 'handplant' },
   { id: 'park_signature',    zone: 'skate_park', name: 'Something Special', type: 'trick_count',    target: 1,     description: 'Land a signature move with a full meter',   trickName: 'signature' },
+  { id: 'park_wallride_3',   zone: 'skate_park', name: 'Off the Wall',      type: 'trick_count',    target: 3,     description: 'Do 3 wall rides (F in the air by a wall)',  trickName: 'wallride' },
   { id: 'park_gaps',         zone: 'skate_park', name: 'Park Surveyor',     type: 'gap',            target: 5,     description: 'Clear all 5 gaps in the park' },
   { id: 'street_heelflip_5', zone: 'street',     name: 'Heel Yeah',         type: 'trick_count',    target: 5,     description: 'Land 5 heelflips',          trickName: 'heelflip' },
   { id: 'street_combo_5k',   zone: 'street',     name: 'Street 5K',         type: 'combo_score',    target: 5000,  description: 'Bank a 5,000 point combo' },

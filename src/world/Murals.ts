@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { RAMPS } from '@/shaders/GraffitiMaterial';
+import { ART_WALL, ART_WALLS } from './artWalls';
 
 type Ink = CanvasRenderingContext2D;
-interface Mural { x: number; z: number; w: number; d: number; /** Above the ground it lies on */ y?: number; rot?: number; paint: (c: Ink, w: number, d: number) => void }
+interface Mural { x: number; z: number; w: number; d: number; /** Above the ground it lies on */ y?: number; rot?: number; /** Up on the two long faces of an art wall, d being its height */ wall?: boolean; paint: (c: Ink, w: number, d: number) => void }
 
 const CREAM = '#f3e6c8', RED = '#b8432f', GREEN = '#2f6b4f', GOLD = '#e0a83a', BLUE = '#2d5d84', DARK = '#2a2622';
 
@@ -44,9 +45,40 @@ function weave(c: Ink, x: number, y: number, w: number, h: number, cell: number)
   }
 }
 
+/** The hills of Amman: houses stacked on houses, under a low sun */
+function hillside(sky: string, sun: string, houses: string[], word: string, ink: string, rim: string) {
+  return (c: Ink, w: number, d: number): void => {
+    c.fillStyle = sky;
+    c.fillRect(0, 0, w, d);
+    c.fillStyle = sun;
+    c.beginPath();
+    c.arc(w * 0.5, d * 0.5, d * 0.46, 0, Math.PI * 2);
+    c.fill();
+    let seed = 41;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let row = 0; row < 4; row++) {
+      for (let x = -0.3; x < w; ) {
+        const bw = 0.55 + rnd() * 0.6;
+        // Two hills with the valley between them
+        const hill = 0.5 + 0.5 * Math.cos((x / w) * Math.PI * 2);
+        const top = d * (0.94 - 0.62 * hill) + row * 0.5 + rnd() * 0.3;
+        c.fillStyle = houses[Math.floor(rnd() * houses.length)];
+        c.fillRect(x, top, bw + 0.02, d - top);
+        c.fillStyle = DARK;
+        for (let wy = top + 0.14; wy < top + 0.5; wy += 0.26) for (let wx = x + 0.1; wx < x + bw - 0.12; wx += 0.24) c.fillRect(wx, wy, 0.09, 0.13);
+        x += bw;
+      }
+    }
+    text(c, word, w / 2, d * 0.56, 2.1, ink, rim);
+  };
+}
+
+const onWall = (at: { x: number; z: number }) => ({ ...at, w: ART_WALL.width, d: ART_WALL.height, wall: true });
+
 /** In metres; every zone's own coordinates */
 export const MURALS: Record<string, Mural[]> = {
   street: [
+    { ...onWall(ART_WALLS.street), paint: hillside('#e58a4e', '#f6cf6a', [CREAM, '#d9b98a', RED, '#c98f5c'], 'وسط البلد', CREAM, RED) },
     {
       x: 0, z: 11.5, w: 13.4, d: 5.4,
       paint: (c, w, d) => {
@@ -67,6 +99,7 @@ export const MURALS: Record<string, Mural[]> = {
     },
   ],
   skate_park: [
+    { ...onWall(ART_WALLS.skate_park), paint: hillside('#1f3f5c', GOLD, [BLUE, '#4f86a8', GREEN, CREAM], 'اركب الحيط', GOLD, DARK) },
     {
       x: -18.4, z: 0, w: 8, d: 8,
       paint: (c, w) => {
@@ -106,7 +139,7 @@ export async function createMurals(zone: string): Promise<THREE.Group> {
   const group = new THREE.Group();
   group.name = 'murals';
   // The Arabic letters sit in their own font file, fetched only when asked for
-  await document.fonts?.load('40px Lalezar', 'عمّان تزلّج').catch(() => undefined);
+  await document.fonts?.load('40px Lalezar', 'عمّان تزلّج وسط البلد اركب الحيط').catch(() => undefined);
   for (const m of MURALS[zone] ?? []) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(m.w * PIXELS);
@@ -119,14 +152,16 @@ export async function createMurals(zone: string): Promise<THREE.Group> {
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
-    const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(m.w, m.d).rotateX(-Math.PI / 2),
-      new THREE.MeshToonMaterial({ map, color: 0x9a938a, gradientMap: RAMPS.r3, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    );
-    mesh.position.set(m.x, (m.y ?? 0) + 0.02, m.z);
-    mesh.rotation.y = m.rot ?? 0;
-    mesh.receiveShadow = true;
-    group.add(mesh);
+    const material = new THREE.MeshToonMaterial({ map, color: 0x9a938a, gradientMap: RAMPS.r3, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const geometry = new THREE.PlaneGeometry(m.w, m.d);
+    if (!m.wall) geometry.rotateX(-Math.PI / 2);
+    for (const face of m.wall ? [1, -1] : [0]) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(m.x, (m.wall ? m.d / 2 : 0.02) + (m.y ?? 0), m.z + face * (ART_WALL.depth / 2 + 0.01));
+      mesh.rotation.y = (m.rot ?? 0) + (face < 0 ? Math.PI : 0);
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
   }
   return group;
 }

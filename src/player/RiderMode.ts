@@ -16,6 +16,7 @@ export interface ModeInput {
 
 const MOUNT_TIME = 0.5;
 const MOUNT_RADIUS = 1.2;
+const WALKING = 0.3;
 const RESPAWN_DELAY = 3;
 const OUT_OF_REACH = 1.5;
 
@@ -108,7 +109,9 @@ export class RiderMode {
           this.board.placeAt(this.walker.position.clone().add(ahead), this.walker.yaw, world);
           this.respawnTimer = 0;
         }
-        if (input.mount && this.canMount) {
+        const toBoard = (this.board.position.x - this.walker.position.x) * Math.sin(this.walker.yaw) + (this.board.position.z - this.walker.position.z) * Math.cos(this.walker.yaw);
+        // Walking up to the board is asking for it; walking away from it is not
+        if (this.canMount && (input.mount || (this.walker.speed > WALKING && toBoard > 0))) {
           // Ride off from whichever end of the board is closer to the way the walker faces
           const d = Math.atan2(Math.sin(this.walker.yaw - this.board.yaw), Math.cos(this.walker.yaw - this.board.yaw));
           this.mountYaw = Math.abs(d) <= Math.PI / 2 ? this.board.yaw : this.board.yaw + Math.PI;

@@ -265,6 +265,7 @@ construction();
 volumes.push({ x: 53, z: -12, w: 7, h: 6.5, d: 6, tex: 'concrete_bare', tint: 0xd0ccc4 });
 
 const keepClear: Rect[] = [
+  { x: -22, z: 12.6, w: 16, d: 5 },
   { x: -10, z: -4.6, w: 7, d: 14 },
   { x: 0, z: -7.3, w: 8, d: 14 },
   { x: 13, z: -5, w: 12, d: 15 },

@@ -5,6 +5,7 @@ import { Rail } from '../objects/Rail';
 import { Stairs } from '../objects/Stairs';
 import { Ledge } from '../objects/Ledge';
 import { Platform } from '../objects/Platform';
+import { ART_WALL, ART_WALLS } from '@/world/artWalls';
 import { Bank } from '../objects/Bank';
 import { LaunchRamp } from '../objects/LaunchRamp';
 import { QuarterPipe } from '../objects/QuarterPipe';
@@ -75,6 +76,7 @@ export class StreetSpot implements Zone {
     this.put(scene, new Ledge({ position: at(-2.2, 0.9, -4.7), length: 3.6, height: 0.4, width: 0.5, rotation: Math.PI / 2 }, world));
 
     // Half-pipe, open toward the middle of the plaza
+    this.put(scene, new Platform({ position: at(ART_WALLS.street.x, 0, ART_WALLS.street.z), ...ART_WALL }, world));
     this.put(scene, new QuarterPipe({ position: at(25, 0, 15.5), width: 11, height: 2.3, rotation: -Math.PI / 2 }, world));
     this.put(scene, new QuarterPipe({ position: at(25, 0, 0.5), width: 11, height: 2.3, rotation: Math.PI / 2 }, world));
 

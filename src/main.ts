@@ -432,6 +432,7 @@ const _takeoff = new THREE.Vector3();
 function readInput(flipHeld: string | null): SkaterInput {
   return {
     flipHeld,
+    wallHeld: input.isDown('KeyF'),
     forward: input.isDown('KeyW'), backward: input.isDown('KeyS'), left: input.isDown('KeyA'), right: input.isDown('KeyD'),
     ollieHeld: input.isDown('Space'), spinLeft: input.isDown('KeyQ'), spinRight: input.isDown('KeyE'),
   };
@@ -661,6 +662,7 @@ function ride(delta: number): void {
       if (!verdict.clean) bail(verdict.reason);
       else land(landing);
     }
+    if (skater.wallRiding) trickSystem.extend(skater.speed * delta * GRIND_METRE);
     if (skater.manualTrick !== null && trickSystem.comboActive) trickSystem.extend(delta * MANUAL_SECOND);
     for (const id of skater.consumeStarted()) trickSystem.landTrick(id);
   }
@@ -815,7 +817,7 @@ function updatePlay(rawDelta: number): void {
   const balance = riding ? rail ?? skater.manualBalance : null;
   hud.setBalance(balance, rail === null ? ['S', 'W'] : ['A', 'D']);
   const hint = settings.values.hints && riding ? hints.update(delta) : null;
-  hud.setPrompt(riderMode.canMount ? '[E] back on the board' : riderMode.mode === 'walking' ? 'Walk to your board, or [R] to start again' : balance === null && !trickSystem.comboActive ? hint : null);
+  hud.setPrompt(riderMode.canMount ? '[E] back on the board' : riderMode.mode === 'walking' ? 'Walk to your board to get back on, or [R] to start again' : balance === null && !trickSystem.comboActive ? hint : null);
   if (trickSystem.comboActive) hud.updateCombo(trickSystem.comboChain, trickSystem.comboMultiplier, trickSystem.comboScore / trickSystem.comboMultiplier, comboWindow.ratio);
   hud.setSpecial(special.value, special.ready);
   hud.setSpeed(riding ? skater.speed : 0);
