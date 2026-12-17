@@ -29,6 +29,8 @@ export class QuarterPipe {
   readonly footLocalX: number;
   /** Local X (rotation 0) of the coping */
   readonly topLocalX: number;
+  /** Along the coping */
+  readonly grindPath: { start: THREE.Vector3; end: THREE.Vector3 };
 
   constructor(config: QuarterPipeConfig, world: CANNON.World) {
     const { position, width, height, deckDepth = 1.2, rotation = 0 } = config;
@@ -57,5 +59,8 @@ export class QuarterPipe {
     this.mesh.add(ramp, copingMesh(this.topLocalX, height, width));
     this.mesh.position.copy(position);
     this.mesh.rotation.y = rotation;
+    const end = (z: number) => new THREE.Vector3(this.topLocalX, height, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotation).add(position);
+    this.grindPath = { start: end(-width / 2), end: end(width / 2) };
+    this.mesh.userData.grindPath = this.grindPath;
   }
 }

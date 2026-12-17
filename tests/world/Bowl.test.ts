@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { Bowl } from '@/world/objects/Bowl';
+import { QuarterPipe } from '@/world/objects/QuarterPipe';
+import { GrindDetector } from '@/player/GrindDetector';
 import { Skater, type SkaterInput } from '@/player/Skater';
 import { judgeLanding } from '@/player/LandingJudge';
 
@@ -65,5 +67,40 @@ describe('Bowl', () => {
     expect(peak).toBeGreaterThan(2.6);
     expect(landings).toBeGreaterThan(0);
     expect(clean).toBe(landings);
+  });
+});
+
+describe('coping', () => {
+  const lines = (o: THREE.Object3D) => { const out: { start: THREE.Vector3; end: THREE.Vector3 }[] = []; o.traverse((c) => { if (c.userData.grindPath) out.push(c.userData.grindPath); }); return out; };
+
+  it('is ground round the bowl in one go, the rider turning with it', () => {
+    const { world, bowl } = setup();
+    const grinds = new GrindDetector(), skater = new Skater(world, { x: 0, y: 0.9, z: 0 });
+    for (const grindPath of lines(bowl.mesh)) grinds.register({ grindPath });
+    const first = grinds.update(new THREE.Vector3(-bowl.copingRadius, 2.4, 0), true, 1 / 60, { yaw: 0, speed: 6, ready: true })!;
+    skater.startGrind('fifty_fifty', first);
+    let turned = 0, yaw = first.yaw, steps = 0;
+    for (; steps < 600; steps++) {
+      const g = grinds.update(skater.feet, true, 1 / 60, { yaw: skater.yaw, speed: 6, ready: true });
+      if (!g) break;
+      skater.rideRail(g.position, g.yaw);
+      expect(Math.hypot(skater.feet.x, skater.feet.z)).toBeCloseTo(bowl.copingRadius, 0);
+      turned += Math.abs(Math.atan2(Math.sin(g.yaw - yaw), Math.cos(g.yaw - yaw)));
+      yaw = g.yaw;
+    }
+    // From the back to one side of the opening: a half turn less half the opening
+    expect(turned).toBeGreaterThan(Math.PI - 1 - 0.3);
+    expect(steps).toBeLessThan(600);
+  });
+
+  it('runs along the top edge of a quarter pipe, whichever way it faces', () => {
+    for (const rotation of [0, Math.PI / 2, Math.PI, -0.7]) {
+      const world = new CANNON.World(), qp = new QuarterPipe({ position: new THREE.Vector3(4, 0, 9), width: 8, height: 2.5, rotation }, world);
+      const { start, end } = qp.grindPath, mid = start.clone().lerp(end, 0.5);
+      expect(start.distanceTo(end)).toBeCloseTo(8);
+      expect(ray(world, [mid.x + Math.cos(rotation) * 0.1, 9, mid.z - Math.sin(rotation) * 0.1], [mid.x + Math.cos(rotation) * 0.1, -1, mid.z - Math.sin(rotation) * 0.1]).hitPointWorld.y).toBeCloseTo(2.5, 2);
+      const before = ray(world, [mid.x - Math.cos(rotation) * 0.3, 9, mid.z + Math.sin(rotation) * 0.3], [mid.x - Math.cos(rotation) * 0.3, -1, mid.z + Math.sin(rotation) * 0.3]).hitPointWorld.y;
+      expect(before).toBeLessThan(2.3);
+    }
   });
 });

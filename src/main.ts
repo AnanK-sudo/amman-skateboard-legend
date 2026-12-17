@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import '@/ui/ui.css';
 import { createSky, createLightRig, createComposer } from '@/core/environment';
 import { TimeOfDay } from '@/core/TimeOfDay';
+import { createMurals } from '@/world/Murals';
 import { Lamps } from '@/world/Lamps';
 import { Engine } from '@/core/Engine';
 import { InputManager } from '@/core/InputManager';
@@ -399,6 +400,7 @@ Promise.all([
     lamps = new Lamps(openWorld.lampHeads());
     scene.add(lamps.group);
     timeOfDay.set(settings.values.time);
+    for (const r of openWorld.regions) void createMurals(r.zone.config.id).then((m) => r.root.add(m));
     for (const p of population) {
       if (p.region.zone.people) p.people.spawn(p.region.root, p.region.zone.people);
       if (p.region.zone.pickups) p.pickups.spawn(p.region.root, p.region.zone.pickups);
@@ -420,6 +422,10 @@ let airTime = 0;
 const BIG_AIR = 1.3;
 
 const _focus = new THREE.Vector3();
+/** Points for every metre ground and every second of a manual, on top of the trick itself */
+const GRIND_METRE = 30;
+const MANUAL_SECOND = 120;
+
 const _local = new THREE.Vector3();
 const _takeoff = new THREE.Vector3();
 
@@ -621,8 +627,9 @@ function ride(delta: number): void {
   if (wasGrinding && skater.grindType === null) grindDetector.release();
   const grind = grindDetector.update(skater.feet, input.isDown('KeyF'), delta, { yaw: skater.yaw, speed: skater.speed, ready: skater.readyToGrind });
   if (grind) {
-    if (wasGrinding) skater.rideRail(grind.position);
+    if (wasGrinding) skater.rideRail(grind.position, grind.yaw);
     else skater.startGrind(presses.grind ?? 'fifty_fifty', grind);
+    if (wasGrinding) trickSystem.extend(skater.speed * delta * GRIND_METRE);
     grindDistance += skater.speed * delta;
     sparks.emit(grind.position.x, grind.position.y, grind.position.z, 12);
     grindSound ??= audio.playGrindLoop();
@@ -654,6 +661,7 @@ function ride(delta: number): void {
       if (!verdict.clean) bail(verdict.reason);
       else land(landing);
     }
+    if (skater.manualTrick !== null && trickSystem.comboActive) trickSystem.extend(delta * MANUAL_SECOND);
     for (const id of skater.consumeStarted()) trickSystem.landTrick(id);
   }
   // Only plain riding runs the combo down, and then it is banked

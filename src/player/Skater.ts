@@ -466,8 +466,10 @@ export class Skater {
     this.started.push(type);
   }
 
-  /** Holds the board on a grind line; point is where it touches */
-  rideRail(point: { x: number; y: number; z: number }): void {
+  /** Holds the board on a grind line; point is where it touches. yaw: the way the line runs there, for lines that bend */
+  rideRail(point: { x: number; y: number; z: number }, yaw = this.railYaw): void {
+    this._yaw += Math.atan2(Math.sin(yaw - this.railYaw), Math.cos(yaw - this.railYaw));
+    this.railYaw = yaw;
     this.body.position.set(point.x, point.y + HALF_HEIGHT, point.z);
   }
 

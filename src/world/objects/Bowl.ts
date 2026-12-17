@@ -70,6 +70,12 @@ export class Bowl {
     );
     coping.castShadow = true;
     this.mesh.add(coping);
+    // One short line per segment of the coping; a grind carries on from each into the next
+    for (let i = 0; i < around; i++) {
+      const line = new THREE.Object3D();
+      line.userData.grindPath = { start: pipe[i].clone().setY(height).add(position), end: pipe[i + 1].clone().setY(height).add(position) };
+      this.mesh.add(line);
+    }
     this.mesh.position.copy(position);
 
     this.body = new CANNON.Body({ type: CANNON.Body.STATIC, mass: 0 });

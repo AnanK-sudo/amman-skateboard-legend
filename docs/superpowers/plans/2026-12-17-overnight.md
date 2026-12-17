@@ -84,3 +84,10 @@ Play every zone again after B, list what is left here, build it, deploy.
 - [x] C6 The title screen shows somebody skating
 - [x] C7 Title screen: wrong start zone marked after travelling, record line cut off at 720p, did not fit a phone
 - [x] C8 On a phone the hints named keys, and the map and speed sat under the buttons
+- [x] C9 Copings could not be ground: now they can, all the way round the bowls (`GrindDetector.carryOn`)
+- [x] C10 A long grind scored the same as a short one: grinds and manuals earn as they go
+- [x] C11 Bare plazas: painted murals in all three zones (`Murals.ts`)
+- [x] C12 Bowls and wedges were squares on the minimap
+- [ ] C13 Wall rides
+- [ ] C14 A real phone and a real gamepad, by hand
+- [ ] C15 Listen to every sound and the tune, and set the levels by ear

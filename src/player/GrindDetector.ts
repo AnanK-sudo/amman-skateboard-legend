@@ -25,6 +25,9 @@ const SNAP_DISTANCE = 1.5;
 const MIN_AHEAD = 0.3;
 /** Headings within about 6 degrees of square to the line go the longer way */
 const SQUARE = 0.1;
+/** Lines whose ends touch, at no more than this angle, are ridden as one: the coping of a bowl */
+const JOINED = 0.08;
+const BEND = Math.cos(THREE.MathUtils.degToRad(25));
 
 /** Finds the line to grind and moves along it. Speed, balance and popping off belong to the Skater */
 export class GrindDetector {
@@ -64,7 +67,7 @@ export class GrindDetector {
 
     if (this.target) {
       this.progress += (this.way * rider.speed * delta) / this.length(this.target);
-      if (this.way > 0 ? this.progress >= 1 : this.progress <= 0) { this.release(); return null; }
+      if ((this.way > 0 ? this.progress >= 1 : this.progress <= 0) && !this.carryOn()) { this.release(); return null; }
       if (!held) { this.target = null; return null; }
       return this.point();
     }
@@ -85,6 +88,29 @@ export class GrindDetector {
       this.way = way;
     }
     return this.target ? this.point() : null;
+  }
+
+  /** Past the end of a line: onto the one that begins there, if there is one */
+  private carryOn(): boolean {
+    const from = this.target!, tip = this.way > 0 ? from.grindPath.end : from.grindPath.start, going = this.direction(from, this.way);
+    const over = (this.way > 0 ? this.progress - 1 : -this.progress) * this.length(from);
+    for (const obj of this.grindables) {
+      if (obj === from) continue;
+      for (const way of [1, -1] as const) {
+        const begin = way > 0 ? obj.grindPath.start : obj.grindPath.end;
+        if (begin.distanceTo(tip) > JOINED || this.direction(obj, way).dot(going) < BEND) continue;
+        this.target = obj;
+        this.way = way;
+        const t = Math.min(0.99, over / this.length(obj));
+        this.progress = way > 0 ? t : 1 - t;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private direction(obj: GrindableObject, way: 1 | -1): THREE.Vector3 {
+    return new THREE.Vector3().subVectors(obj.grindPath.end, obj.grindPath.start).normalize().multiplyScalar(way);
   }
 
   private wayAlong(obj: GrindableObject, t: number, yaw: number): 1 | -1 {
