@@ -4,6 +4,7 @@ import type { Zone } from './ZoneBase';
 import { zoneKits } from './ZoneManager';
 import { library, type AssetLibrary } from './assets/AssetLibrary';
 import type { GrindPath } from '@/player/grindMerge';
+import { bakeStatic } from './geometry/bakeStatic';
 
 export interface Bounds { x0: number; x1: number; z0: number; z1: number }
 export interface Region { zone: Zone; offset: THREE.Vector3; root: THREE.Scene; bounds: Bounds | null }
@@ -58,7 +59,16 @@ export class OpenWorld {
     return r.zone.config.spawnPoint.clone().add(r.offset);
   }
 
+  private paths: GrindPath[] | null = null;
+
+  /** Merges each zone's scenery to cut draw calls. Once, after load and before people and pickups are added */
+  bake(): void {
+    this.paths = this.grindPaths();
+    for (const r of this.regions) bakeStatic(r.root);
+  }
+
   grindPaths(): GrindPath[] {
+    if (this.paths) return this.paths;
     const out: GrindPath[] = [];
     for (const r of this.regions) {
       r.root.traverse((o) => {

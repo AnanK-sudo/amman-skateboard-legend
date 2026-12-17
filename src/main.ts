@@ -129,7 +129,7 @@ function registerGrindables() {
   for (const grindPath of mergeGrindPaths(openWorld.grindPaths())) grindDetector.register({ grindPath });
 }
 // skinReady is assigned once the save is read, before any of this resolves
-Promise.all([bootZone.then(() => { registerGrindables(); populate(); }), bootZone.then(() => skinReady)])
+Promise.all([bootZone.then(() => { openWorld.bake(); registerGrindables(); populate(); }), bootZone.then(() => skinReady)])
   .then(() => mainMenu.setLoading(1, 1));
 
 

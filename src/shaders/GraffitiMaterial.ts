@@ -68,14 +68,21 @@ export function createGraffitiMaterial(baseColor: number): THREE.MeshToonMateria
 }
 
 // Emissive neon -- stays MeshStandardMaterial so it blooms in postprocessing
+const neons = new Map<string, THREE.MeshStandardMaterial>();
+
 export function createNeonMaterial(color: number, intensity = 2): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+  const key = `${color}|${intensity}`;
+  const hit = neons.get(key);
+  if (hit) return hit;
+  const mat = new THREE.MeshStandardMaterial({
     color,
     emissive: color,
     emissiveIntensity: intensity,
     metalness: 0.5,
     roughness: 0.3,
   });
+  neons.set(key, mat);
+  return mat;
 }
 
 export function createStoneMaterial(baseColor: number, _roughness = 0.88): THREE.MeshToonMaterial {
