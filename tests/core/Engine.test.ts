@@ -45,3 +45,16 @@ describe('Engine', () => {
     expect(update).toHaveBeenCalledOnce();
   });
 });
+
+describe('Engine loop', () => {
+  it('goes on after a frame that threw', () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
+    let drawn = 0;
+    new Engine({ update: () => { if (++drawn === 1) throw new Error('one bad frame'); }, render: () => undefined }).start();
+    expect(() => frames.shift()!(performance.now() + 16)).toThrow('one bad frame');
+    frames.shift()!(performance.now() + 32);
+    expect(drawn).toBe(2);
+    vi.unstubAllGlobals();
+  });
+});

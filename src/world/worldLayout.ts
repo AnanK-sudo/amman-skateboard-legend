@@ -6,12 +6,12 @@ import { StreetSpot } from './zones/StreetSpot';
 import { OldAmman } from './zones/OldAmman';
 import { TheWadi } from './zones/TheWadi';
 import { Connectors } from './zones/Connectors';
+import { WORLD_LIMITS } from './zones/layouts/connectors';
 
 // Downtown (Street Spot) at the origin, Old Amman up the hill to the west through its east gate,
 // the Skate Park to the east along downtown's south road. The connector boulevards line up with both.
 // The Wadi, a whole skatepark, is south of the Skate Park, down the street between its houses.
-/** Edge of the ground plate under the whole world (Connectors), less a margin */
-export const WORLD_LIMITS = { x0: -275, x1: 265, z0: -165, z1: 185 };
+export { WORLD_LIMITS };
 
 export function buildOpenWorld(scene: THREE.Scene, world: CANNON.World): OpenWorld {
   const ow = new OpenWorld(scene, world);

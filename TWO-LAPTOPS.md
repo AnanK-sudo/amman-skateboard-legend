@@ -13,7 +13,7 @@ Overwrite this section at the end of every session. It stands in for Claude's me
 
 - **Updated:** 2026-12-26, laptop B
 - **Branch with the latest work:** `main`
-- **Live:** https://skate.var.it.com, same as `main` (the visual upgrade, The Wadi and the new traffic; deployed 2026-12-26). Run `npm ci` after pulling: `n8ao` is a new package.
+- **Live:** https://skate.var.it.com, same as `main` (the visual upgrade, The Wadi, the new traffic, then the grind fix and the review pass; deployed 2026-12-26). Run `npm ci` after pulling: `n8ao` is a new package.
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done. Deploying from it needs the two Windows fixes under "Deploy".
 - **Feel-check fixes, five pieces.** Designs and plans are in `docs/superpowers/`:
   1. Ramps: merged (PR #2), live.

@@ -17,7 +17,7 @@ export interface Gap {
 /** Named jumps. Every one is ridden in tests/world/gaps.test.ts, so none is out of reach */
 export const GAPS: Gap[] = [
   { id: 'street-dumpsters', zone: 'street', name: 'Trash Talk', points: 600, from: [-17.6, -12, 3, 7], to: [-33, -22.7, 1, 9] },
-  { id: 'street-dock', zone: 'street', name: 'Special Delivery', points: 500, from: [-17, -13, -10.6, -6.6], to: [-18, -12, -32, -13.2] },
+  { id: 'street-dock', zone: 'street', name: 'Special Delivery', points: 500, from: [-17, -13, -11.4, -7.2], to: [-18, -12, -32, -13.2] },
   { id: 'street-three', zone: 'street', name: 'Three Down', points: 200, from: [-12, -8, -4.6, 2.3], to: [-14, -6, -22, -5] },
   { id: 'street-five', zone: 'street', name: 'Five Down', points: 350, from: [-2.5, 2.5, -7, 1.3], to: [-5, 5, -26, -8] },
   { id: 'street-eight', zone: 'street', name: 'Eight Down', points: 600, from: [9, 15, -3.2, 2.2], to: [6, 18, -26, -5] },

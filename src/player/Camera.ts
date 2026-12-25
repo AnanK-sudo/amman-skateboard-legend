@@ -13,16 +13,23 @@ const LOOK_RETURN = 1 / 0.4;
 
 /** The look-at point eases after the rider, but never trails by more than this (high air) */
 const LOOK_MAX_TRAIL = 0.5;
+/** Close up even that takes the rider out of the picture: no more than this share of the way to them */
+const LOOK_MAX_SHARE = 0.12;
 /** How fast the trick swing changes sides (chest side flips on a landed 180): per second, from one side to the other in 0.5 s */
 const SWING_SIDE_RATE = 4;
+
+/** The camera aims this much lower for a trick, which lifts the board clear of the balance bar and the combo */
+const TRICK_AIM = 0.34;
 
 /** How far in front of a blocking surface the camera stops, and how close to the rider it may come */
 const OCCLUDED_GAP = 0.25;
 const OCCLUDED_MIN = 0.8;
 /** With less room than this behind the rider the camera climbs over them, by the first of these angles that has it, or the one with most */
-const ROOM = 1.9;
+const ROOM = 2.8;
 const CLIMBS = [0.35, 0.7, 1.05];
 const CLIMB_RATE = 9;
+/** Going up it hurries: a ramp comes up behind the rider in a fifth of a second */
+const CLIMB_FAST = 22;
 
 /** Big moves: the camera drops below the rider and comes in close with a wide view, so they fill it against the sky */
 const HERO_PITCH = -0.5;
@@ -208,7 +215,7 @@ export class FollowCamera {
       if (r > room) { room = r; wanted = c; }
       if (r >= ROOM) break;
     }
-    this.climb += (wanted - this.climb) * (1 - Math.exp(-CLIMB_RATE * delta));
+    this.climb += (wanted - this.climb) * (1 - Math.exp(-(wanted > this.climb ? CLIMB_FAST : CLIMB_RATE) * delta));
     place(level + this.climb);
     const blocked = this.occluder?.(target, this.camera.position) ?? null;
     if (blocked !== null) {
@@ -220,7 +227,9 @@ export class FollowCamera {
     const lookAt = target.clone().add(this.lookOffset);
     this.currentLookTarget.lerp(lookAt, 1 - Math.exp(-this.lookSmooth * delta));
     const trail = this.currentLookTarget.distanceTo(lookAt);
-    if (trail > LOOK_MAX_TRAIL) this.currentLookTarget.sub(lookAt).multiplyScalar(LOOK_MAX_TRAIL / trail).add(lookAt);
-    this.camera.lookAt(this.currentLookTarget);
+    const most = Math.min(LOOK_MAX_TRAIL, LOOK_MAX_SHARE * this.camera.position.distanceTo(lookAt));
+    if (trail > most) this.currentLookTarget.sub(lookAt).multiplyScalar(most / trail).add(lookAt);
+    const { x, y, z } = this.currentLookTarget;
+    this.camera.lookAt(x, y - TRICK_AIM * f * (1 - this.heroAt), z);
   }
 }

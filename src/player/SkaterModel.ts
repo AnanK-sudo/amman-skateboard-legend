@@ -192,6 +192,8 @@ export class SkaterModel {
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh) return;
       mesh.castShadow = true;
+      // Its bounds are taken once, in the first pose it is seen in: rolling out of that pose it would blink away
+      mesh.frustumCulled = false;
       if (!tintable) return;
       for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
         if ((m as THREE.MeshStandardMaterial).color) this.tintMaterials.push(m as THREE.MeshStandardMaterial);

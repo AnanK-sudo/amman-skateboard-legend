@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { TILING } from '@/world/assets/catalog.gen';
-import { createSurface, type SurfaceKind } from './surface';
+import { createSurface, gritty, type SurfaceKind } from './surface';
 
 const cache = new WeakMap<THREE.Material, THREE.MeshStandardMaterial>();
 
@@ -74,12 +74,13 @@ export function createTextured(name: keyof typeof TILING, tileMeters: number, ti
   map.repeat.set(1 / tileMeters, 1 / tileMeters);
   map.anisotropy = 8;
   const mat = new THREE.MeshStandardMaterial({ color: tint, map, bumpMap: map, bumpScale: 1, roughness: name === 'metal' ? 0.5 : 0.85, metalness: 0 });
+  if (name === 'road2') gritty(mat);
   tilingCache.set(key, mat);
   return mat;
 }
 
 /** Concrete that is there to be skated: plain grey, so it stands out from the warm paving without looking blue */
-export const RIDDEN = 0xd3d0c9;
+export const RIDDEN = 0xc1beb7;
 
 export function createConcreteMaterial(baseColor: number): THREE.MeshStandardMaterial {
   return createSurface('concrete', baseColor, 0.72);

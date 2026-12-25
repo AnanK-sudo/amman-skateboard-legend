@@ -46,7 +46,9 @@ export class RiderMode {
     if (this._mode !== 'walking') return false;
     const d = Math.hypot(this.board.position.x - this.walker.position.x, this.board.position.z - this.walker.position.z);
     const slow = Math.hypot(this.board.velocity.x, this.board.velocity.z) < 0.3;
-    return d <= MOUNT_RADIUS && slow && Math.abs(this.board.position.y - this.walker.position.y) < 0.5;
+    const up = this.board.position.y - this.walker.position.y;
+    // Up on a ledge it is still in reach; past that it comes back by itself
+    return d <= MOUNT_RADIUS && slow && up > -0.5 && up <= OUT_OF_REACH;
   }
 
   /** impactSpeed: the speed before a wall hit, when the hit has already taken it away */

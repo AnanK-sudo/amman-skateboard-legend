@@ -31,8 +31,9 @@ export class Engine {
     const loop = (now: number) => {
       const deltaMs = now - lastTime;
       lastTime = now;
-      this.tick(deltaMs);
+      // Asked for first: an error in one frame must not stop the game for good
       requestAnimationFrame(loop);
+      this.tick(deltaMs);
     };
     requestAnimationFrame(loop);
   }

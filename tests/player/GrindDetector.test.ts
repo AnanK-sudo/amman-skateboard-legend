@@ -93,4 +93,22 @@ describe('GrindDetector', () => {
     expect(detector.isGrinding).toBe(false);
     expect(detector.update(v(0, 0.5, 0), true, DT, rider())).toBeNull();
   });
+
+  it('is not pulled across the map by a line with no length, nor by the lines after it', () => {
+    detector.register(makeRail(500, 500, 500, 500));
+    detector.register(makeRail(200, 200, 206, 200));
+    expect(detector.update(v(0, 0, 0), true, DT, rider())).toBeNull();
+    expect(detector.isGrinding).toBe(false);
+    expect(detector.nearest(v(0, 0, 0), 5)).toBeNull();
+  });
+
+  it('catches a round coping, made of pieces too short to be worth it alone, and goes on round it', () => {
+    const at = (i: number) => v(1.5 * Math.cos(i * Math.PI / 24), 1, 1.5 * Math.sin(i * Math.PI / 24));
+    for (let i = 0; i < 48; i++) detector.register({ grindPath: { start: at(i), end: at(i + 1) } });
+    let p = detector.update(v(1.6, 1, 0), true, DT, rider({ yaw: 0 }));
+    expect(p).not.toBeNull();
+    for (let i = 0; i < 30; i++) p = detector.update(v(0, 0, 0), true, DT, rider({ yaw: p!.yaw, speed: 6 }));
+    expect(p).not.toBeNull();
+    expect(Math.hypot(p!.position.x, p!.position.z)).toBeCloseTo(1.5, 1);
+  });
 });

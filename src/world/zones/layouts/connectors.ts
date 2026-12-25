@@ -10,6 +10,9 @@ const ROAD_Y = -0.12;
 const SIDE_Y = -0.15;
 const SW = 0.25;
 
+/** Edge of the ground plate under the whole world, less a margin */
+export const WORLD_LIMITS = { x0: -275, x1: 265, z0: -165, z1: 185 };
+
 const placements: Placement[] = [];
 const add = (p: Placement) => { placements.push(p); };
 
@@ -44,6 +47,13 @@ add({ id: 'urban-street/Jersey_barrier', x: 100, z: 16.2 });
 // The street south to the Wadi
 for (const z of [40, 52, 64]) add({ id: 'cityprops/StreetLight', x: z === 52 ? 116.4 : 125.6, z, rotY: z === 52 ? HALF_PI : -HALF_PI });
 add({ id: 'cars/Car_01', x: 118.2, z: 58 });
+
+// The far east end: trees and parked cars up to the wall at the edge of town
+[-60, -42, -20, 2, 14, 44, 58, 78, 98, 118].forEach((z, i) => {
+  add({ id: i % 2 ? 'trees/Tree_04_V' : 'trees/Tree_06_V', x: 261.5, z, scale: 0.34 + (i % 3) * 0.05 });
+  if (i % 3 === 1) add({ id: i % 2 ? 'cars/Car_01' : 'cars/Car_04', x: 256.5, z: z + 6 });
+});
+for (const x of [200, 216, 232, 248]) for (const s of [-1, 1]) add({ id: 'cityprops/StreetLight', x: x + s * 3, z: 28 + s * 6.4, rotY: s > 0 ? Math.PI : 0 });
 
 export const CONNECTORS_LAYOUT: ZoneLayout = {
   placements,

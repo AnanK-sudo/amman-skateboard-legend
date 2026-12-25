@@ -42,6 +42,27 @@ export function paintedPanel(width: number, height: number, letters: string, pai
 
 export interface SignStyle { back: string; ink: string; /** Lit from inside, so it reads the same day and night */ lit?: boolean; /** Letter height as a share of the sign */ size?: number }
 
+/** Boards of one size painted on one sheet, so a street full of them is one draw. Returns the nth, again from the start after the last */
+export function signSheet(boards: { text: string; back: string; ink: string }[], width: number, height: number): (n: number) => THREE.Mesh {
+  const sheet = paintedPanel(width, height * boards.length, boards.map((b) => b.text).join(''), (c) => boards.forEach(({ text, back, ink }, i) => {
+    c.fillStyle = ink;
+    c.fillRect(0, i * height, width, height);
+    c.fillStyle = back;
+    c.fillRect(0.04, i * height + 0.04, width - 0.08, height - 0.08);
+    lettering(c, text, width / 2, (i + 0.54) * height, height * 0.74, ink, width * 0.86);
+  }));
+  const material = sheet.material as THREE.Material;
+  material.transparent = false;
+  material.depthWrite = true;
+  return (n) => {
+    const geo = new THREE.PlaneGeometry(width, height), uv = geo.attributes.uv, row = n % boards.length;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (row + 1 - uv.getY(i)) / boards.length);
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.name = 'sign';
+    return mesh;
+  };
+}
+
 /** A board with one line of lettering */
 export function paintedSign(text: string, width: number, height: number, { back, ink, lit = false, size = 0.78 }: SignStyle): THREE.Mesh {
   return paintedPanel(width, height, text, (c) => {

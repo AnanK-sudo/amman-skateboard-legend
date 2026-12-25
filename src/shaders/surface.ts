@@ -5,7 +5,7 @@ import { patch, worldVaryings } from './patch';
  * Built surfaces drawn from world position instead of texture coordinates, so nothing stretches on a ramp,
  * repeats visibly across a plaza, or shows a join where two pieces meet.
  */
-export type SurfaceKind = 'concrete' | 'paving' | 'stone' | 'plaster' | 'asphalt';
+export type SurfaceKind = 'concrete' | 'slab' | 'paving' | 'stone' | 'plaster' | 'asphalt';
 
 const NOISE = 256;
 
@@ -80,15 +80,27 @@ vec3 shade = vec3(1.0);
 float relief = 0.0, dull = 0.85;
 `;
 
-const BODY: Record<SurfaceKind, string> = {
-  // Trowelled, with soft clouds and the odd darker stain
-  concrete: /* glsl */ `
+/** Trowelled, with soft clouds and the odd darker stain */
+const CONCRETE = /* glsl */ `
     tone += (n2.g - 0.5) * 0.4 + (n1.g - 0.5) * 0.26 + (n1.r - 0.5) * 0.16 + grain * 0.12;
     tone -= smoothstep(0.58, 0.85, n2.r) * 0.18;
     shade = mix(vec3(1.03, 1.0, 0.95), vec3(0.97, 1.0, 1.03), n2.b);
     relief = n1.r * 0.004 + n2.r * 0.02;
     // Polished where wheels go most
     dull = mix(0.6, 0.88, smoothstep(0.3, 0.7, n2.g)) + (n1.r - 0.5) * 0.2;
+    // Dirt gathers where a ramp or a wall comes out of the ground: that line is what a skater steers by
+    if (sn.y < 0.992) tone *= mix(0.66, 1.0, smoothstep(0.0, 0.34, vWorldP.y + (n1.g - 0.5) * 0.16));
+  `;
+
+const BODY: Record<SurfaceKind, string> = {
+  concrete: CONCRETE,
+  // A floor of it, poured in bays and sawn between them
+  slab: `${CONCRETE}
+    vec2 bay = sp / vec2(3.2);
+    float pour = surfHash(floor(bay)), saw = surfJoint(bay, vec2(3.2), 0.009);
+    tone = 1.0 + (tone - 1.0) * 0.7 + (pour - 0.5) * 0.16 - saw * 0.4 + (texture2D(surfNoise, sp * 0.55).a - 0.5) * 0.14;
+    relief -= saw * 0.006;
+    dull += (pour - 0.5) * 0.12;
   `,
   // Square slabs, each its own shade
   paving: /* glsl */ `
@@ -122,12 +134,15 @@ const BODY: Record<SurfaceKind, string> = {
     dull = 0.9;
   `,
   asphalt: /* glsl */ `
-    tone += (n2.g - 0.5) * 0.2 + (n1.r - 0.5) * 0.1 + grain * 0.2;
+    tone += (n2.g - 0.5) * 0.2 + (n1.r - 0.5) * 0.1 + grain * 0.2 + (texture2D(surfNoise, sp * 0.55).a - 0.5) * 0.34;
     tone -= smoothstep(0.7, 0.95, n2.r) * 0.12;
     relief = grain * 0.004 + n1.r * 0.006;
     dull = 0.88 - smoothstep(0.7, 0.95, n2.r) * 0.25;
   `,
 };
+
+/** Where a drawn surface settles how rough it is; what is painted on top of it goes in after this */
+export const DULL = 'float roughnessFactor = clamp(dull, 0.2, 1.0);';
 
 const cache = new Map<string, THREE.MeshStandardMaterial>();
 
@@ -146,9 +161,26 @@ export function createSurface(kind: SurfaceKind, color: number, light = 1): THRE
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${PARS}`)
       .replace('#include <map_fragment>', `${START}${BODY[kind]}\ndiffuseColor.rgb *= tone * shade;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(dull, 0.2, 1.0);')
+      .replace('#include <roughnessmap_fragment>', DULL)
       .replace('#include <normal_fragment_maps>', `normal = surfBump(normal, -vViewPosition, relief * (1.0 - smoothstep(${RELIEF[0]}.0, ${RELIEF[1]}.0, vViewPosition.z)));`);
   });
   cache.set(key, mat);
   return mat;
+}
+
+/** Stones in the tar, and the darker lines tyres leave, over a road picture too small to show them */
+export function gritty<T extends THREE.MeshStandardMaterial>(mat: T): T {
+  return patch(mat, 'gritty', (shader) => {
+    shader.uniforms.surfNoise = { value: surfaceNoise() };
+    worldVaryings(shader);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <clipping_planes_pars_fragment>', '#include <clipping_planes_pars_fragment>\nuniform sampler2D surfNoise;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      {
+        vec2 sp = vWorldP.xz;
+        float stones = (texture2D(surfNoise, sp * 0.55).a - 0.5) * 0.5 + (texture2D(surfNoise, sp * 2.3).a - 0.5) * 0.3;
+        float wear = (texture2D(surfNoise, sp * 0.045).g - 0.5) * 0.35 + (texture2D(surfNoise, sp * 0.32).r - 0.5) * 0.2;
+        diffuseColor.rgb *= 1.0 + stones + wear;
+      }`);
+  });
 }

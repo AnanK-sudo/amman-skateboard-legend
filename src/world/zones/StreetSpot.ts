@@ -16,7 +16,8 @@ import { placeAll, kitsFor } from '@/world/assets/place';
 import { STREET_SPOT_PEOPLE } from './layouts/streetSpot.people';
 import { STREET_SPOT_PICKUPS } from './layouts/streetSpot.pickups';
 import { roofGear, roofsOf } from '../objects/RoofGear';
-import { STREET_SPOT_LAYOUT, STREET_SPOT_ROOFS, STREET_SPOT_VOLUMES } from './layouts/streetSpot';
+import { rowFloors } from '../objects/RowFloors';
+import { STREET_SPOT_FLOORS, STREET_SPOT_LAYOUT, STREET_SPOT_ROOFS, STREET_SPOT_VOLUMES } from './layouts/streetSpot';
 
 const SIDEWALK = createTextured('sidewalk', 2, 0xe8dcc4);
 const DUMPSTER_GREEN = createTextured('metal', 2, 0x4f7a58);
@@ -84,7 +85,7 @@ export class StreetSpot implements Zone {
     // Over the dumpsters, and up onto the loading dock
     this.put(scene, new LaunchRamp({ position: at(-15.6, 0, 5), width: 3.2, height: 1.25, rotation: Math.PI }, world));
     this.put(scene, new Bank({ position: at(-27, 0, 5), width: 5, height: 1.1, depth: 4, rotation: -Math.PI / 2 }, world));
-    this.put(scene, new LaunchRamp({ position: at(-15, 0, -8.6), width: 3.2, height: 1, rotation: Math.PI / 2 }, world));
+    this.put(scene, new LaunchRamp({ position: at(-15, 0, -9.3), width: 3.2, height: 1.25, rotation: Math.PI / 2 }, world));
 
     // Long ledge
     const ledge1 = new Ledge({ position: new THREE.Vector3(-8, 0, 8), length: 8, height: 0.4, width: 0.5 }, world);
@@ -132,15 +133,11 @@ export class StreetSpot implements Zone {
     }
 
     // Front/back curbs
-    const edgeCurbPositions: [number, number, number][] = [
-      [0, 0, -35],
-      [15, 0, -35],
-      [-15, 0, -35],
-      [0, 0, 35],
-    ];
-    for (const [cx, cy, cz] of edgeCurbPositions) {
+    // The north one in one strip: in pieces it left holes in the kerb. Last: how long
+    const edgeCurbPositions: [number, number, number, number][] = [[0, 0, -35, 44], [0, 0, 35, 14]];
+    for (const [cx, cy, cz, width] of edgeCurbPositions) {
       const curb = new Platform(
-        { position: new THREE.Vector3(cx, cy, cz), width: 14, height: 0.15, depth: 2 },
+        { position: new THREE.Vector3(cx, cy, cz), width, height: 0.15, depth: 2 },
         world,
       );
       curb.mesh.material = SIDEWALK;
@@ -208,6 +205,7 @@ export class StreetSpot implements Zone {
       this.ctx.addBody(body);
     }
     placeAll(this.ctx, STREET_SPOT_LAYOUT.placements);
+    for (const f of STREET_SPOT_FLOORS) this.ctx.add(rowFloors(f));
     [...STREET_SPOT_ROOFS, ...roofsOf(STREET_SPOT_LAYOUT.placements)].forEach((r, i) => this.ctx!.add(roofGear(r, i)));
     // The kit's dumpsters over the two boxes that stop the rider
     for (const [box, id] of [[dumpster1, 'urban-street/dumpster_full_lid_open'], [dumpster2, 'urban-street/dumpster_lid_closed_blue']] as const) {

@@ -50,7 +50,8 @@ export function copingLine(bends: Bend[], closed = false): Along[] {
     }
   });
   if (closed) out.push({ ...out[0] });
-  return out;
+  // Where two round corners meet with nothing between them, one place is enough
+  return out.filter((p, i) => i === 0 || Math.hypot(p.x - out[i - 1].x, p.z - out[i - 1].z) > 1e-6);
 }
 
 /**

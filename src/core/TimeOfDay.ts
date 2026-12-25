@@ -27,7 +27,7 @@ const LOOKS: Record<Time, Look> = {
   day: {
     sun: [60, 58, 34], sunColor: 0xffe2b8, sunLevel: 3.9,
     zenith: 0x2f74b8, middle: 0x8dbcd6, horizon: 0xf3cf9d, haze: 0xe2bd8e, fog: 0.0026, cloud: 0xfff4e2,
-    skyLight: 0x9cc4ea, groundLight: 0xc9a878, hemisphere: 0.35, ambient: 0.1, fill: 0.15, dome: 0.8, rim: 0.4, lamps: 0, stars: 0,
+    skyLight: 0x9cc4ea, groundLight: 0xc9a878, hemisphere: 0.42, ambient: 0.18, fill: 0.15, dome: 0.88, rim: 0.4, lamps: 0, stars: 0,
   },
   sunset: {
     sun: [78, 25, 34], sunColor: 0xff9a52, sunLevel: 4.6,
@@ -35,9 +35,9 @@ const LOOKS: Record<Time, Look> = {
     skyLight: 0xa3a0b8, groundLight: 0xc0906c, hemisphere: 0.4, ambient: 0.12, fill: 0.2, dome: 0.85, rim: 0.7, lamps: 0.55, stars: 0.12,
   },
   night: {
-    sun: [-46, 66, 40], sunColor: 0x9db9ff, sunLevel: 1.5,
-    zenith: 0x060a1f, middle: 0x141d40, horizon: 0x4a3a4c, haze: 0x2c2838, fog: 0.0036, cloud: 0x343a5c,
-    skyLight: 0x6f86cc, groundLight: 0x4a4258, hemisphere: 0.7, ambient: 0.22, fill: 0.2, dome: 1.6, rim: 0.9, lamps: 1, stars: 1,
+    sun: [-46, 66, 40], sunColor: 0xb4c6f4, sunLevel: 2,
+    zenith: 0x0b0f1c, middle: 0x1c2438, horizon: 0x54434a, haze: 0x2f2b38, fog: 0.0036, cloud: 0x363c52,
+    skyLight: 0x8494c4, groundLight: 0x5c5058, hemisphere: 0.85, ambient: 0.3, fill: 0.25, dome: 1.7, rim: 1.3, lamps: 1, stars: 1,
   },
 };
 

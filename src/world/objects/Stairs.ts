@@ -53,9 +53,9 @@ export class Stairs {
       // Convert local position to world space accounting for group rotation
       const cosR = Math.cos(rotation);
       const sinR = Math.sin(rotation);
-      const worldX = position.x + localX * cosR - localZ * sinR;
+      const worldX = position.x + localX * cosR + localZ * sinR;
       const worldY = position.y + localY;
-      const worldZ = position.z + localX * sinR + localZ * cosR;
+      const worldZ = position.z - localX * sinR + localZ * cosR;
 
       body.position.set(worldX, worldY, worldZ);
       body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), rotation);

@@ -17,6 +17,7 @@ const EDGE = 0.05, PROUD = 0.004;
 export class Ledge {
   readonly mesh: THREE.Group;
   readonly body: CANNON.Body;
+  /** The edge on the +Z side; the other one is on a child of the mesh */
   readonly grindPath: { start: THREE.Vector3; end: THREE.Vector3 };
 
   constructor(config: LedgeConfig, world: CANNON.World) {
@@ -55,24 +56,19 @@ export class Ledge {
     this.body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), rotation);
     world.addBody(this.body);
 
-    // --- Grind path along top edge (world space) ---
-    const topY = position.y + height;
-    const cosR = Math.cos(rotation);
-    const sinR = Math.sin(rotation);
-    this.grindPath = {
-      start: new THREE.Vector3(
-        position.x - halfLen * cosR,
-        topY,
-        position.z + halfLen * sinR,
-      ),
-      end: new THREE.Vector3(
-        position.x + halfLen * cosR,
-        topY,
-        position.z - halfLen * sinR,
-      ),
-    };
+    // --- Grind paths (world space): one on the steel of each long edge, so the board locks onto the side it came from ---
+    const cosR = Math.cos(rotation), sinR = Math.sin(rotation);
+    const [far, near] = [-1, 1].map((side) => {
+      const out = side * (width / 2 - EDGE);
+      const at = (along: number) => new THREE.Vector3(position.x + along * cosR + out * sinR, position.y + height, position.z - along * sinR + out * cosR);
+      return { start: at(-halfLen), end: at(halfLen) };
+    });
+    this.grindPath = near;
 
-    // Store grindPath on mesh userData so scene traversal can find it
-    this.mesh.userData.grindPath = this.grindPath;
+    // On userData, so scene traversal can find them
+    this.mesh.userData.grindPath = near;
+    const other = new THREE.Object3D();
+    other.userData.grindPath = far;
+    this.mesh.add(other);
   }
 }

@@ -17,6 +17,8 @@ export interface Zone {
   readonly layout?: ZoneLayout;
   readonly people?: PeopleLayout;
   readonly pickups?: PickupSpot[];
+  /** Lamp heads of its own, besides the street lamps in the layout */
+  readonly lamps?: readonly THREE.Vector3[];
   load(scene: THREE.Scene, world: CANNON.World): void;
   unload(scene: THREE.Scene, world: CANNON.World): void;
 }

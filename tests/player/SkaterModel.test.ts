@@ -109,6 +109,13 @@ describe('SkaterModel riders', () => {
     expect(model.group.getObjectById(b.id)).toBe(b);
   });
 
+  // three.js keeps the size of a skinned mesh from its first pose, and culled a rider who had moved out of it
+  it('never leaves a rider out of the picture', () => {
+    const model = make(), a = rider();
+    model.setCharacter(a, true);
+    a.traverse((o) => { if ((o as THREE.Mesh).isMesh) expect(o.frustumCulled).toBe(false); });
+  });
+
   it('tints only a tintable rider, and re-tints the original when it comes back', () => {
     const model = make();
     const original = rider(), textured = rider();

@@ -64,9 +64,10 @@ export class OpenWorld {
 
   /** The light of every street lamp, in the world */
   lampHeads(): THREE.Vector3[] {
-    return this.regions.flatMap((r) => (r.zone.layout?.placements ?? [])
-      .filter((p) => p.id === 'cityprops/StreetLight')
-      .map((p) => new THREE.Vector3(p.x, (p.y ?? 0) + LAMP_HEAD, p.z).add(r.offset)));
+    return this.regions.flatMap((r) => [
+      ...(r.zone.layout?.placements ?? []).filter((p) => p.id === 'cityprops/StreetLight').map((p) => new THREE.Vector3(p.x, (p.y ?? 0) + LAMP_HEAD, p.z)),
+      ...(r.zone.lamps ?? []).map((l) => l.clone()),
+    ].map((at) => at.add(r.offset)));
   }
 
   private paths: GrindPath[] | null = null;

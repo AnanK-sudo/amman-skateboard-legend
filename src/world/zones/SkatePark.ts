@@ -22,6 +22,9 @@ import { SKATE_PARK_PICKUPS } from './layouts/skatePark.pickups';
 /** Size of a hill's flat top, next to its foot */
 const TOP = 0.4;
 
+/** The park side of the hedges to the street side of the fence, half the width of the gate, and how high the edge stops riders */
+const PARK_EDGE = [25.5, 27.05], PARK_GATE = 3.2, EDGE_HEIGHT = 4.5;
+
 export class SkatePark implements Zone {
   readonly kits = kitsFor(SKATE_PARK_LAYOUT.placements);
   readonly layout = SKATE_PARK_LAYOUT;
@@ -99,13 +102,13 @@ export class SkatePark implements Zone {
     this.addMesh(scene, art.mesh);
     this.bodies.push(art.body);
 
-    // Bank leading up to the platform (south face)
-    this.createBank(scene, world, 0, -12.5, 12, platHeight, 3, 0);
+    // Bank leading up to the platform (south face): its top is the platform's edge
+    this.createBank(scene, world, 0, -11.5, 12, platHeight, 3, 0);
 
-    // Rails on top of the elevated platform
+    // Rail on top of the elevated platform, along the way up the bank and not across it
     const topRail = new Rail({
-      position: new THREE.Vector3(0, platHeight, -18),
-      length: 8, height: 0.5,
+      position: new THREE.Vector3(2.6, platHeight, -18.2),
+      length: 7, height: 0.5, rotation: Math.PI / 2,
     }, world);
     this.addMesh(scene, topRail.mesh);
     this.bodies.push(topRail.body);
@@ -155,8 +158,8 @@ export class SkatePark implements Zone {
     this.bodies.push(funbox.body);
 
     // Bank up to fun box
-    this.createBank(scene, world, 0, 2, 4, 0.7, 1.5, 0);
-    this.createBank(scene, world, 0, -2, 4, 0.7, 1.5, Math.PI);
+    this.createBank(scene, world, 0, 2.25, 4, 0.7, 1.5, 0);
+    this.createBank(scene, world, 0, -2.25, 4, 0.7, 1.5, Math.PI);
 
     // Center rail
     const rail1 = new Rail({
@@ -177,7 +180,7 @@ export class SkatePark implements Zone {
 
     // Down rail (from platform area): 0.6 above the bank, one post through it and one on the flat beside it
     const downRail = new Rail({
-      position: new THREE.Vector3(6, 0, -12),
+      position: new THREE.Vector3(6, 0, -11),
       length: 5, height: 1.1,
       rotation: 0,
     }, world);
@@ -213,30 +216,14 @@ export class SkatePark implements Zone {
 
 
     // === PYRAMID ===
-    const pyramid = new Platform({
-      position: new THREE.Vector3(-10, 0, -8),
-      width: 4, height: 1.0, depth: 4,
+    const pyramid = new Pyramid({
+      position: new THREE.Vector3(-9.7, 0, -8),
+      width: 7, depth: 7, height: 1.0, topWidth: 3.4, topDepth: 3.4,
     }, world);
     this.addMesh(scene, pyramid.mesh);
     this.bodies.push(pyramid.body);
-    // Banks on all 4 sides of pyramid
-    this.createBank(scene, world, -10, -5.5, 4, 1.0, 2, 0);
-    this.createBank(scene, world, -10, -10.5, 4, 1.0, 2, Math.PI);
-    this.createBank(scene, world, -7.5, -8, 4, 1.0, 2, Math.PI / 2);
-    this.createBank(scene, world, -12.5, -8, 4, 1.0, 2, -Math.PI / 2);
 
-    // === AMBIENT, ground wear and the street outside the gate ===
-    const patchColors = [0x9a9080, 0xa8988a, 0x908878, 0x9c9282];
-    for (let i = 0; i < 8; i++) {
-      const patch = new THREE.Mesh(
-        planeWithWorldUVs(3 + ((i * 7) % 4), 3 + ((i * 5) % 4)),
-        createTextured('sidewalk', 3, patchColors[i % patchColors.length]),
-      );
-      patch.rotation.x = -Math.PI / 2;
-      patch.position.set(((i * 29) % 50) - 25, 0.01, ((i * 17) % 50) - 25);
-      this.addMesh(scene, patch);
-    }
-
+    // === The street outside the gate ===
     const outskirts = new THREE.Mesh(planeWithWorldUVs(150, 150), createTextured('asphalt', 6));
     outskirts.rotation.x = -Math.PI / 2;
     outskirts.position.y = -0.03;
@@ -255,9 +242,21 @@ export class SkatePark implements Zone {
     road.receiveShadow = true;
     this.addMesh(scene, road);
 
+    this.closeHedges(world);
+
     this.ctx = new ZoneContext(scene, world);
     placeAll(this.ctx, SKATE_PARK_LAYOUT.placements);
     roofsOf(SKATE_PARK_LAYOUT.placements).forEach((r, i) => this.ctx!.add(roofGear(r, 100 + i)));
+  }
+
+  /** Hedge, fence and the slot between them are one wall, higher than anybody flies: there is no way out of that slot */
+  private closeHedges(world: CANNON.World): void {
+    const [inner, outer] = PARK_EDGE, middle = (inner + outer) / 2, deep = outer - inner, half = (outer - PARK_GATE) / 2;
+    for (const [x, z, w, d] of [[0, -middle, outer * 2, deep], [-middle, 0, deep, outer * 2], [middle, 0, deep, outer * 2], [-PARK_GATE - half, middle, half * 2, deep], [PARK_GATE + half, middle, half * 2, deep]]) {
+      const body = new CANNON.Body({ type: CANNON.Body.STATIC, mass: 0, shape: new CANNON.Box(new CANNON.Vec3(w / 2, EDGE_HEIGHT / 2, d / 2)) });
+      body.position.set(x, EDGE_HEIGHT / 2, z);
+      this.addBody(world, body);
+    }
   }
 
   unload(scene: THREE.Scene, world: CANNON.World): void {

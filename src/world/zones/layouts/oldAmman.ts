@@ -13,12 +13,16 @@ const SOUTH_PLATEAU = 10;
 
 type Row = [number, number, number, number, number];
 
+/** The terraces cut into the hills above the first row */
+const WEST_TERRACE = 14;
+const NORTH_TOP = 20;
+
 const north = (rows: Row[], y0 = 0, zc = 0): BuildingSpec[] =>
   rows.map(([x, w, h, d, color]) => ({ x, z: zc || NORTH_FRONT - d / 2, w, h, d, color, rotY: 0, y0 }));
-const south = (rows: Row[]): BuildingSpec[] =>
-  rows.map(([x, w, h, d, color]) => ({ x, z: SOUTH_FRONT + d / 2, w, h, d, color, rotY: Math.PI, y0: 0 }));
-const west = (rows: Row[]): BuildingSpec[] =>
-  rows.map(([z, w, h, d, color]) => ({ x: WEST_FRONT - d / 2, z, w, h, d, color, rotY: Math.PI / 2, y0: 0 }));
+const south = (rows: Row[], y0 = 0, front = SOUTH_FRONT): BuildingSpec[] =>
+  rows.map(([x, w, h, d, color]) => ({ x, z: front + d / 2, w, h, d, color, rotY: Math.PI, y0 }));
+const west = (rows: Row[], y0 = 0, front = WEST_FRONT): BuildingSpec[] =>
+  rows.map(([z, w, h, d, color]) => ({ x: front - d / 2, z, w, h, d, color, rotY: Math.PI / 2, y0 }));
 
 export const OLD_AMMAN_BUILDINGS: BuildingSpec[] = [
   ...north([
@@ -26,6 +30,10 @@ export const OLD_AMMAN_BUILDINGS: BuildingSpec[] = [
     [16, 11, 10, 8, 0xc8b890], [26, 8, 6, 7, 0xd4c4a0], [35, 9, 8, 8, 0xc8b890],
   ]),
   ...north([[-15, 14, 6, 10, 0xd4c4a0], [10, 12, 7, 10, 0xdccead], [28, 10, 5, 9, 0xd0c09a]], NORTH_PLATEAU, -41),
+  ...north([[-27, 8, 6, 8, 0xc8b890], [-2, 10, 6, 8, 0xd0c09a], [20, 6, 7, 8, 0xe0d0b0]], NORTH_PLATEAU, -41),
+  ...north([[-38, 10, 6, 8, 0xdccead], [-24, 8, 9, 8, 0xe0d0b0], [-7, 12, 6, 8, 0xc8b890], [9, 9, 8, 8, 0xd4c4a0], [24, 11, 6, 8, 0xe0d0b0], [38, 9, 9, 8, 0xd0c09a]], NORTH_TOP, -53),
+  ...west([[-28, 9, 6, 6.5, 0xd4c4a0], [-15, 11, 7, 6.5, 0xe0d0b0], [-2, 9, 6, 6.5, 0xd0c09a], [10, 10, 9, 6.5, 0xc8b890], [24, 11, 6, 6.5, 0xdccead]], WEST_TERRACE, -41.2),
+  ...south([[-38, 9, 6, 7, 0xe0d0b0], [-19, 11, 7, 7, 0xd0c09a], [1, 10, 6, 7, 0xdccead], [18, 11, 8, 7, 0xc8b890]], SOUTH_PLATEAU, 38.8),
   ...south([
     [-32, 9, 9, 9, 0xd4c4a0], [-22, 11, 9, 8, 0xc8b890], [-10, 10, 7, 9, 0xd4c4a0], [2, 12, 11, 8, 0xe0d0b0],
     [14, 9, 8, 8, 0xd0c09a], [24, 10, 6, 7, 0xc8b890], [34, 11, 10, 8, 0xe0d0b0],
@@ -35,6 +43,9 @@ export const OLD_AMMAN_BUILDINGS: BuildingSpec[] = [
     [6, 10, 9, 9, 0xd4c4a0], [16.5, 9, 9, 10, 0xd0c09a],
   ]),
 ];
+
+/** The middles of the shops at the foot of a house, along its front */
+export const shopFronts = (b: BuildingSpec): number[] => (b.y0 > 0 ? [] : b.w >= 10 ? [-b.w / 2 + 2.9, b.w / 2 - 2.9] : [b.w / 2 - 2.9]);
 
 export const OLD_AMMAN_MINARETS: MinaretSpec[] = [
   { x: -35, z: -40, h: 11, y0: NORTH_PLATEAU },
@@ -74,6 +85,8 @@ const line = (id: string, x1: number, z1: number, x2: number, z2: number, step: 
 const POTS = ['plants/pot', 'plants/pot2', 'plants/pot3', 'plants/pot4', 'plants/pot5'];
 const GREEN = ['plants/sanseveria', 'plants/Bird_of_paradise_single', 'plants/calathea', 'plants/Bird_of_paradise_cluster_1'];
 const SHOP_FRONTS = ['facades/wall_shutter2', 'facades/building_garage', 'facades/shutters_1', 'facades/wall_shutter3', 'facades/wall_shutter2', 'facades/building_garage', 'facades/wall_shutter1'];
+/** What closes the kth shop of the ith house */
+export const shopKind = (i: number, k: number): string => SHOP_FRONTS[(i + k) % SHOP_FRONTS.length];
 const TREES = ['trees/Tree_03_V', 'trees/Tree_04_V', 'trees/Tree_05_V', 'trees/Tree_07_V', 'trees/Tree_06_V'];
 
 const place = (b: BuildingSpec, lx: number, lz: number): [number, number] => {
@@ -98,10 +111,9 @@ OLD_AMMAN_BUILDINGS.forEach((b, i) => {
   }
 
   if (b.y0 > 0) return;
-  const fronts = b.w >= 10 ? [-b.w / 2 + 2.9, b.w / 2 - 2.9] : [b.w / 2 - 2.9];
-  fronts.forEach((lx, k) => {
+  shopFronts(b).forEach((lx, k) => {
     const [fx, fz] = place(b, lx, b.d / 2 + 0.19);
-    put(SHOP_FRONTS[(i + k) % SHOP_FRONTS.length], fx, fz, b.rotY);
+    put(shopKind(i, k), fx, fz, b.rotY);
     const [p1x, p1z] = place(b, lx + 2.3, b.d / 2 + 0.7);
     put(pick(POTS), p1x, p1z, rnd() * 6);
     const [g1x, g1z] = place(b, lx + 2.9, b.d / 2 + 0.7);

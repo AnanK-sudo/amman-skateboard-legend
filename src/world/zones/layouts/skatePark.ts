@@ -56,7 +56,7 @@ const furniture: Placement[] = [
   P('urban-street/trash_can_overflowing', -22, 16), P('urban-street/trash_can_alt2', 22, 16.2),
   P('urban-street/metaltrashcan_closed', -20, 23), P('urban-street/metaltrashcan_open_filled', 20, 23),
   P('urban-street/trash_can_full', -3.5, 23.5), P('urban-street/trash_can_alt1_overflowing', 3.5, 23.5),
-  P('cityprops/Portaloo', 23, -24, Math.PI), P('cityprops/Portaloo', -19, -24, 0),
+  P('cityprops/Portaloo', 23, -24, Math.PI),
   P('cityprops/StreetLight', -23, -9, 0), P('cityprops/StreetLight', 23, -11, 0),
   P('cityprops/StreetLight', -23, 12, 0), P('cityprops/StreetLight', 24, 13, 0),
   P('cityprops/StreetLight', -14, 24, 0), P('cityprops/StreetLight', 14, 24, 0),
@@ -118,7 +118,7 @@ export const SKATE_PARK_LAYOUT: ZoneLayout = {
   keepClear: [
     { x: 9.5, z: 20.6, w: 13, d: 3.4 },
     { x: 0, z: -17.5, w: 23, d: 14 },
-    { x: 6, z: -12, w: 8, d: 8 },
+    { x: 6, z: -11, w: 8, d: 8 },
     { x: -18, z: 0, w: 15, d: 15 },
     { x: 18, z: 0, w: 8, d: 20 },
     { x: 10, z: 10, w: 7, d: 7 },

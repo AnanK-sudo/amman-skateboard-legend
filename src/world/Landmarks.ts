@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { patch, worldVaryings } from '@/shaders/patch';
 
 const STONE = 0xe6d8bb, GLASS = 0x5f7f9c, DARK_GLASS = 0x34465c, DOME = 0x3f86a3, SHADE = 0x6f7683;
 
@@ -86,11 +87,25 @@ export function createLandmarks(ground: Ground, lit: THREE.Vector3[]): THREE.Gro
 
   const group = new THREE.Group();
   group.name = 'landmarks';
-  group.add(new THREE.Mesh(mergeGeometries(parts), new THREE.MeshLambertMaterial({ vertexColors: true })), flag);
+  group.add(new THREE.Mesh(mergeGeometries(parts), withFloors(new THREE.MeshLambertMaterial({ vertexColors: true }))), flag);
   return group;
 }
 
-/** Black, white and green, with the red triangle and its seven pointed star, flying from its left edge */
+/** Floors and bays of glass on the dark walls of the towers, which are plain slabs without them */
+function withFloors(mat: THREE.MeshLambertMaterial): THREE.MeshLambertMaterial {
+  return patch(mat, 'floors', (shader) => {
+    worldVaryings(shader);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      // Not the dome: it is far greener than it is red
+      if (abs(vWorldN.y) < 0.3 && dot(vColor.rgb, vec3(0.33)) < 0.26 && vColor.g < vColor.r * 4.0) {
+        vec2 at = vec2((abs(vWorldN.x) > abs(vWorldN.z) ? vWorldP.z : vWorldP.x) / 3.4, vWorldP.y / 3.8), soft = fwidth(at);
+        vec2 pane = smoothstep(vec2(0.34) + soft, vec2(0.34) - soft, abs(fract(at) - 0.5));
+        diffuseColor.rgb = mix(diffuseColor.rgb * 1.7 + 0.06, diffuseColor.rgb * 0.55, pane.x * pane.y);
+      }`);
+  });
+}
+
+/** Out of the haze, or its black turns tan and its green yellow. Black, white and green, with the red triangle and its seven pointed star, flying from its left edge */
 function jordanFlag(w: number, h: number): THREE.Mesh {
   const canvas = document.createElement('canvas');
   canvas.width = 512; canvas.height = 256;
@@ -115,5 +130,5 @@ function jordanFlag(w: number, h: number): THREE.Mesh {
     p.setX(i, t * w * 0.94);
   }
   geo.computeVertexNormals();
-  return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide }));
+  return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, fog: false }));
 }

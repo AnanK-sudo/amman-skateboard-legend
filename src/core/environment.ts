@@ -44,7 +44,7 @@ export function createSky(scene: THREE.Scene): THREE.Mesh {
           vec2 s = vec2(atan(d.z, d.x) * 60.0, d.y * 95.0), id = floor(s);
           float r = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5453);
           vec2 off = fract(s) - 0.5 - (vec2(fract(r * 91.7), fract(r * 37.3)) - 0.5) * 0.7;
-          col += vec3(0.9, 0.93, 1.0) * step(0.9, r) * smoothstep(0.13, 0.0, length(off)) * smoothstep(0.08, 0.4, h) * (0.4 + fract(r * 71.0)) * stars;
+          col += vec3(0.9, 0.93, 1.0) * step(0.88, r) * smoothstep(0.075, 0.0, length(off)) * smoothstep(0.08, 0.4, h) * (0.15 + 1.5 * pow(fract(r * 71.0), 3.0)) * stars;
         }
         // Cloud sheet far overhead, thinned out toward the horizon
         vec2 p = d.xz / (h + 0.12);

@@ -1,129 +1,100 @@
 import * as THREE from 'three';
 
+const SPARKS = 220;
+/** Sparks a second off a rail at full speed, whatever the frame rate */
+const RATE = 150;
+/** Seconds of its own flight each one is drawn over */
+const STREAK = 0.03;
+const GRAVITY = 11;
+
+/** Steel on steel: short hot streaks that cool from white to orange as they fall */
 export class SparkSystem {
-  private coreParticles: THREE.Points;
-  private outerParticles: THREE.Points;
-
-  private corePos: Float32Array;
-  private coreVel: Float32Array;
-  private coreLt:  Float32Array;
-  private coreCol: Float32Array;
-  private coreCount = 60;
-  private coreIdx   = 0;
-
-  private outerPos: Float32Array;
-  private outerVel: Float32Array;
-  private outerLt:  Float32Array;
-  private outerCol: Float32Array;
-  private outerCount = 140;
-  private outerIdx   = 0;
+  private readonly at = new Float32Array(SPARKS * 3);
+  private readonly going = new Float32Array(SPARKS * 3);
+  private readonly left = new Float32Array(SPARKS);
+  private readonly life = new Float32Array(SPARKS).fill(1);
+  private next = 0;
+  private due = 0;
+  private live = false;
+  private readonly geo = new THREE.BufferGeometry();
+  private readonly mesh: THREE.Mesh;
 
   constructor(scene: THREE.Scene) {
-    this.corePos = new Float32Array(this.coreCount * 3);
-    this.coreVel = new Float32Array(this.coreCount * 3);
-    this.coreLt  = new Float32Array(this.coreCount);
-    this.coreCol = new Float32Array(this.coreCount * 3);
-
-    this.outerPos = new Float32Array(this.outerCount * 3);
-    this.outerVel = new Float32Array(this.outerCount * 3);
-    this.outerLt  = new Float32Array(this.outerCount);
-    this.outerCol = new Float32Array(this.outerCount * 3);
-
-    for (let i = 0; i < this.coreCount;  i++) this.corePos[i * 3 + 1]  = -100;
-    for (let i = 0; i < this.outerCount; i++) this.outerPos[i * 3 + 1] = -100;
-
-    // White-hot core — larger, brighter, short-lived
-    const coreGeo = new THREE.BufferGeometry();
-    coreGeo.setAttribute('position', new THREE.BufferAttribute(this.corePos, 3));
-    coreGeo.setAttribute('color',    new THREE.BufferAttribute(this.coreCol, 3));
-    this.coreParticles = new THREE.Points(coreGeo, new THREE.PointsMaterial({
-      size: 0.14, vertexColors: true, transparent: true, opacity: 1.0,
-      depthWrite: false, blending: THREE.AdditiveBlending,
+    const corner = new Float32Array(SPARKS * 8), index: number[] = [];
+    for (let i = 0; i < SPARKS; i++) {
+      corner.set([-1, 0, 1, 0, -1, 1, 1, 1], i * 8);
+      const v = i * 4;
+      index.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+    }
+    this.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPARKS * 12), 3));
+    this.geo.setAttribute('going', new THREE.BufferAttribute(new Float32Array(SPARKS * 12), 3));
+    this.geo.setAttribute('heat', new THREE.BufferAttribute(new Float32Array(SPARKS * 4), 1));
+    this.geo.setAttribute('corner', new THREE.BufferAttribute(corner, 2));
+    this.geo.setIndex(index);
+    this.mesh = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: `
+        attribute vec3 going; attribute vec2 corner; attribute float heat; varying float vHeat; varying vec2 vCorner;
+        void main() {
+          vHeat = heat; vCorner = corner;
+          vec3 head = (modelViewMatrix * vec4(position, 1.0)).xyz, tail = head - (modelViewMatrix * vec4(going, 0.0)).xyz * ${STREAK};
+          vec2 along = head.xy - tail.xy;
+          along = length(along) > 1e-4 ? normalize(along) : vec2(0.0, 1.0);
+          vec3 p = mix(tail, head, corner.y);
+          // Never thinner than about a pixel, so far ones do not flicker
+          p.xy += vec2(-along.y, along.x) * corner.x * max(0.011, -p.z * 0.0011);
+          gl_Position = projectionMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: `
+        varying float vHeat; varying vec2 vCorner;
+        void main() {
+          float a = (1.0 - vCorner.x * vCorner.x) * smoothstep(0.0, 0.5, vCorner.y) * smoothstep(0.0, 0.25, vHeat);
+          gl_FragColor = vec4(mix(vec3(1.0, 0.24, 0.03), vec3(1.0, 0.82, 0.5), vHeat * vHeat) * (0.8 + 2.4 * vHeat), a);
+        }`,
     }));
-    scene.add(this.coreParticles);
-
-    // Orange/yellow outer spray
-    const outerGeo = new THREE.BufferGeometry();
-    outerGeo.setAttribute('position', new THREE.BufferAttribute(this.outerPos, 3));
-    outerGeo.setAttribute('color',    new THREE.BufferAttribute(this.outerCol, 3));
-    this.outerParticles = new THREE.Points(outerGeo, new THREE.PointsMaterial({
-      size: 0.07, vertexColors: true, transparent: true, opacity: 0.95,
-      depthWrite: false, blending: THREE.AdditiveBlending,
-    }));
-    scene.add(this.outerParticles);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
   }
 
-  emit(x: number, y: number, z: number, count = 8) {
-    // White-hot core sparks (tight cluster, very bright)
-    const coreEmit = Math.max(1, Math.floor(count * 0.4));
-    for (let i = 0; i < coreEmit; i++) {
-      const idx = (this.coreIdx % this.coreCount);
-      const i3  = idx * 3;
-      this.corePos[i3]     = x + (Math.random() - 0.5) * 0.15;
-      this.corePos[i3 + 1] = y + Math.random() * 0.15;
-      this.corePos[i3 + 2] = z + (Math.random() - 0.5) * 0.15;
-      this.coreVel[i3]     = (Math.random() - 0.5) * 2.5;
-      this.coreVel[i3 + 1] = Math.random() * 2.5 + 1.0;
-      this.coreVel[i3 + 2] = (Math.random() - 0.5) * 2.5;
-      // Near-white, slightly warm — will bloom heavily
-      this.coreCol[i3]     = 1.0;
-      this.coreCol[i3 + 1] = 0.95;
-      this.coreCol[i3 + 2] = 0.80;
-      this.coreLt[idx] = 0.2 + Math.random() * 0.15;
-      this.coreIdx++;
-    }
-
-    // Orange/yellow outer spray
-    const outerEmit = count - coreEmit;
-    for (let i = 0; i < outerEmit; i++) {
-      const idx = (this.outerIdx % this.outerCount);
-      const i3  = idx * 3;
-      this.outerPos[i3]     = x + (Math.random() - 0.5) * 0.4;
-      this.outerPos[i3 + 1] = y + Math.random() * 0.25;
-      this.outerPos[i3 + 2] = z + (Math.random() - 0.5) * 0.4;
-      this.outerVel[i3]     = (Math.random() - 0.5) * 5.5;
-      this.outerVel[i3 + 1] = Math.random() * 4.0 + 0.5;
-      this.outerVel[i3 + 2] = (Math.random() - 0.5) * 5.5;
-      this.outerCol[i3]     = 1.0;
-      this.outerCol[i3 + 1] = 0.45 + Math.random() * 0.45;
-      this.outerCol[i3 + 2] = Math.random() * 0.1;
-      this.outerLt[idx] = 0.4 + Math.random() * 0.35;
-      this.outerIdx++;
-    }
+  /** A shower all at once, in every direction */
+  emit(x: number, y: number, z: number, count = 8): void {
+    for (let i = 0; i < count; i++) this.throw(x, y, z, 0, 0, 1);
   }
 
-  update(delta: number) {
-    for (let i = 0; i < this.coreCount; i++) {
-      if (this.coreLt[i] <= 0) continue;
-      const i3 = i * 3;
-      this.corePos[i3]     += this.coreVel[i3]     * delta;
-      this.corePos[i3 + 1] += this.coreVel[i3 + 1] * delta;
-      this.corePos[i3 + 2] += this.coreVel[i3 + 2] * delta;
-      this.coreVel[i3 + 1] -= 10 * delta;
-      this.coreLt[i] -= delta;
-      const f = Math.max(0, this.coreLt[i] * 6);
-      this.coreCol[i3]     = Math.min(1, f);
-      this.coreCol[i3 + 1] = Math.min(1, f * 0.95);
-      this.coreCol[i3 + 2] = Math.min(1, f * 0.7);
-      if (this.coreLt[i] <= 0) this.corePos[i3 + 1] = -100;
+  /** Off a rail for one frame: mostly dragged along with the board, which goes at vx, vz */
+  grind(dt: number, x: number, y: number, z: number, vx: number, vz: number): void {
+    this.due += RATE * dt * Math.min(1, 0.3 + Math.hypot(vx, vz) / 9);
+    for (; this.due >= 1; this.due--) this.throw(x, y, z, vx * 0.45, vz * 0.45, 0.62);
+  }
+
+  update(dt: number): void {
+    if (!this.live) return;
+    const position = this.geo.attributes.position as THREE.BufferAttribute, going = this.geo.attributes.going as THREE.BufferAttribute, heat = this.geo.attributes.heat as THREE.BufferAttribute;
+    this.live = false;
+    for (let i = 0; i < SPARKS; i++) {
+      this.left[i] = Math.max(0, this.left[i] - dt);
+      const on = this.left[i] > 0, k = i * 3;
+      if (on) {
+        this.live = true;
+        this.going[k + 1] -= GRAVITY * dt;
+        for (let a = 0; a < 3; a++) this.at[k + a] += this.going[k + a] * dt;
+      }
+      for (let v = i * 4; v < i * 4 + 4; v++) {
+        position.setXYZ(v, this.at[k], this.at[k + 1], this.at[k + 2]);
+        going.setXYZ(v, this.going[k], this.going[k + 1], this.going[k + 2]);
+        heat.setX(v, this.left[i] / this.life[i]);
+      }
     }
-    for (let i = 0; i < this.outerCount; i++) {
-      if (this.outerLt[i] <= 0) continue;
-      const i3 = i * 3;
-      this.outerPos[i3]     += this.outerVel[i3]     * delta;
-      this.outerPos[i3 + 1] += this.outerVel[i3 + 1] * delta;
-      this.outerPos[i3 + 2] += this.outerVel[i3 + 2] * delta;
-      this.outerVel[i3 + 1] -= 14 * delta;
-      this.outerLt[i] -= delta;
-      const f = Math.max(0, this.outerLt[i] * 2.5);
-      this.outerCol[i3]     = Math.min(1, f);
-      this.outerCol[i3 + 1] = Math.min(1, f * 0.55);
-      this.outerCol[i3 + 2] = 0;
-      if (this.outerLt[i] <= 0) this.outerPos[i3 + 1] = -100;
-    }
-    this.coreParticles.geometry.attributes.position.needsUpdate = true;
-    this.coreParticles.geometry.attributes.color.needsUpdate    = true;
-    this.outerParticles.geometry.attributes.position.needsUpdate = true;
-    this.outerParticles.geometry.attributes.color.needsUpdate    = true;
+    this.mesh.visible = this.live;
+    position.needsUpdate = going.needsUpdate = heat.needsUpdate = true;
+  }
+
+  private throw(x: number, y: number, z: number, vx: number, vz: number, spread: number): void {
+    const i = this.next++ % SPARKS, turn = Math.random() * Math.PI * 2, out = (0.4 + Math.random() * Math.random() * 3.4) * spread;
+    this.at.set([x, y + 0.02, z], i * 3);
+    this.going.set([vx + Math.cos(turn) * out, (0.3 + Math.random() * 3) * spread, vz + Math.sin(turn) * out], i * 3);
+    this.life[i] = this.left[i] = 0.16 + Math.random() * 0.34;
+    this.live = true;
   }
 }

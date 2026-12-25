@@ -53,7 +53,7 @@ const furniture: Placement[] = [
   // Round the floor
   P('cityprops/StreetBench', -5.5, -27, HALF_PI), P('cityprops/StreetBench', 5.5, -28.7, HALF_PI),
   P('urban-street/busstop_bench_long', 40.2, 17, 0), P('urban-street/busstop_bench_long', 40.2, 23, 0),
-  P('cityprops/Portaloo', 39.6, 9.4, -HALF_PI), P('urban-street/trash_can', 40.3, 20), P('urban-street/trash_can_alt1', -7.6, -27.4),
+  P('urban-street/trash_can', 40.3, 20), P('urban-street/trash_can_alt1', -7.6, -27.4),
   P('urban-street/trash_can_overflowing', 7.8, -27), P('urban-street/trashpile_1', 17.6, 28.8, 1), P('cityprops/ATM', 7.9, -30, 0),
   P('urban-street/Construction_cone', 10.2, 9.8), P('urban-street/Traffic_cone_round', 11, 8.9),
   // Lamps, in pairs down the sides and along the terrace

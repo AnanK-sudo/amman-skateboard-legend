@@ -504,9 +504,13 @@ Promise.all([
 }).catch((e) => console.error('[boot] the city failed to load', e));
 
 // --- Riding: state that lasts a trick ---
+/** Metres per second into something, from which it is heard */
+const BUMP_HEARD = 2;
 /** The last flip was caught with a freeze */
 let hardCatch = false;
 let grindDistance = 0;
+/** Metres per second on the readout */
+let shownSpeed = 0;
 let airTime = 0;
 /** Seconds in the air since the last trick was finished */
 let settled = 0;
@@ -623,12 +627,13 @@ function checkGoals(): void {
   const done = goals.consumeCompleted();
   for (const g of done) hud.tag(`Goal done: ${g.name}`, 'green', 3);
   if (done.length) audio.playSpecial();
-  for (const id of newlyUnlocked({ completed: goals.completedIds, allChallenges: CHALLENGES.map((c) => c.id), bestCombo: save.bestCombo, owned: save.unlockedBoards })) {
+  const won = newlyUnlocked({ completed: goals.completedIds, allChallenges: CHALLENGES.map((c) => c.id), bestCombo: save.bestCombo, owned: save.unlockedBoards });
+  for (const id of won) {
     save.unlockedBoards.push(id);
     hud.tag(`New board: ${deckById(id).name}`, 'gold', 3.5);
     customizeMenu.refreshDecks();
   }
-  if (done.length) {
+  if (done.length || won.length) {
     save.completedChallenges = goals.completedIds;
     unlockManager.updateCompleted(goals.completedIds);
     save.unlockedZones = unlockManager.unlockedZones;
@@ -638,8 +643,10 @@ function checkGoals(): void {
 }
 
 function showGoals(): void {
-  const open = goals.getForZone(zone.id).filter((g) => !goals.isCompleted(g.id)).map((g) => ({ id: g.id, text: g.description, progress: goals.getProgress(g.id), target: g.target }));
-  hud.setGoals(open.sort((a, b) => b.progress / b.target - a.progress / a.target));
+  const open = goals.getForZone(zone.id).filter((g) => !goals.isCompleted(g.id)).map((g) => ({ id: g.id, text: g.description, progress: goals.getProgress(g.id), target: g.target, combo: g.type === 'combo_score' }));
+  // One big combo to aim for at a time: the next one up
+  const combos = open.filter((g) => g.combo).sort((a, b) => a.target - b.target).slice(1);
+  hud.setGoals(open.filter((g) => !combos.includes(g)).sort((a, b) => b.progress / b.target - a.progress / a.target));
 }
 
 function refreshScore(): void { hud.updateScore(run.active ? run.current.score : sessionScore); }
@@ -772,7 +779,7 @@ function ride(delta: number): void {
     else skater.startGrind(presses.grind ?? 'fifty_fifty', grind);
     if (wasGrinding) trickSystem.extend(skater.speed * delta * GRIND_METRE);
     grindDistance += skater.speed * delta;
-    sparks.emit(grind.position.x, grind.position.y, grind.position.z, 12);
+    sparks.grind(delta, grind.position.x, grind.position.y, grind.position.z, Math.sin(skater.yaw) * skater.speed, Math.cos(skater.yaw) * skater.speed);
     grindSound ??= audio.playGrindLoop();
     grindSound?.update(skater.speed);
     // Off a rail counts from where the rail was left
@@ -792,6 +799,7 @@ function ride(delta: number): void {
   // --- Bails: botched landings, hard wall hits, lost balance ---
   const wallHit = skater.consumeWallHit();
   const wallBail = wallHit ? judgeWallHit(wallHit.before, wallHit.after, skater.rider) : null;
+  if (wallHit && !wallBail && wallHit.before > BUMP_HEARD && wallHit.after < wallHit.before * 0.5) audio.playLand(Math.min(1, wallHit.before / 9));
   if (wallHit && wallBail) bail(wallBail, wallHit.before);
   else if (skater.consumeManualFail()) bail('manual');
   else if (skater.consumeGrindFail() || street.lost) bail('crooked');
@@ -1018,7 +1026,9 @@ function updatePlay(rawDelta: number): void {
   hud.setStyle(style);
   hud.setWord(word.lit, word.held);
   hud.setSpecial(special.value, special.ready);
-  hud.setSpeed(riding ? skater.speed : 0, riding && skater.cruising);
+  // In the air only the level part of the speed is left, and over a vert ramp that is nothing: the last speed on wheels stays up
+  if (!riding || !skater.isAirborne) shownSpeed = riding ? skater.speed : 0;
+  hud.setSpeed(shownSpeed, riding && skater.cruising);
   minimap.update(_focus.x, _focus.z, pose.yaw);
   runGoals.update(delta, _focus, zone.id, riding);
 

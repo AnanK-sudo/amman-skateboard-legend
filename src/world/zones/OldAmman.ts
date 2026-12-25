@@ -1,4 +1,3 @@
-import { lightAtNight } from '@/shaders/night';
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { Zone, ZoneConfig } from '../ZoneBase';
@@ -8,6 +7,7 @@ import { LaunchRamp } from '../objects/LaunchRamp';
 import { Ledge } from '../objects/Ledge';
 import { Platform } from '../objects/Platform';
 import { createConcreteMaterial, createTextured } from '@/shaders/GraffitiMaterial';
+import { lightAtNight } from '@/shaders/night';
 import { boxWithWorldUVs, planeWithWorldUVs } from '@/world/geometry/worldUV';
 import { ZoneContext } from '@/world/assets/ZoneContext';
 import { mergeStatic } from '@/world/geometry/mergeStatic';
@@ -15,11 +15,27 @@ import { placeAll, kitsFor } from '@/world/assets/place';
 import { OLD_AMMAN_PEOPLE } from './layouts/oldAmman.people';
 import { OLD_AMMAN_PICKUPS } from './layouts/oldAmman.pickups';
 import { roofGear } from '../objects/RoofGear';
-import { OLD_AMMAN_LAYOUT, OLD_AMMAN_BUILDINGS, OLD_AMMAN_MINARETS, OLD_AMMAN_ROOFS, type BuildingSpec, type MinaretSpec } from './layouts/oldAmman';
+import { signSheet } from '../objects/PaintedSign';
+import { stoneHouse } from '../objects/StoneHouse';
+import { OLD_AMMAN_LAYOUT, OLD_AMMAN_BUILDINGS, OLD_AMMAN_MINARETS, OLD_AMMAN_ROOFS, shopFronts, shopKind, type BuildingSpec, type MinaretSpec } from './layouts/oldAmman';
 
 // 7 Hills Skate Park, Amman, Jordan — daytime, limestone architecture
 /** Plain grey for everything that is skated, so it stands out from the warm stone around it */
 const RIDDEN = 0xbcb9b2;
+
+/** Height of the wall in front of the shops */
+const WALL = 0.75;
+
+const SHOP_BOARD = { width: 3.4, height: 0.62 };
+/** Its shutter comes with a tyre shop's sign, which a balcony may half hide */
+const TYRE_SHOP = 'facades/wall_shutter2';
+const SHOP_BOARDS = [
+  { text: 'إطارات وزيوت', back: '#1f2c6a', ink: '#ffffff' },
+  { text: 'قهوة الدرج', back: '#5a2f1c', ink: '#f3dfb4' }, { text: 'عطارة البلد', back: '#24503a', ink: '#f2d680' },
+  { text: 'فلافل وحمص', back: '#b8281f', ink: '#fff4dc' }, { text: 'خياط رجالي', back: '#efe7d3', ink: '#22314f' },
+  { text: 'خضار وفواكه', back: '#2f7a3a', ink: '#ffffff' }, { text: 'تصليح ساعات', back: '#1f2c4a', ink: '#e9d9b0' },
+  { text: 'حلويات شرقية', back: '#7d1230', ink: '#f3dc7a' }, { text: 'نحاسيات وتحف', back: '#2b2a27', ink: '#e0a95a' },
+];
 
 export class OldAmman implements Zone {
   readonly kits = kitsFor(OLD_AMMAN_LAYOUT.placements);
@@ -32,9 +48,13 @@ export class OldAmman implements Zone {
     spawnPoint: new THREE.Vector3(0, 1, 5),
   };
 
+  readonly lamps = [-20, -10, 5.4, 12, 20].map((x) => new THREE.Vector3(x, 4.26, -22.7));
+
   private objects: THREE.Object3D[] = [];
   private bodies: CANNON.Body[] = [];
   private ctx: ZoneContext | null = null;
+  private board: ((n: number) => THREE.Mesh) | null = null;
+  private shops = 0;
 
   private addMesh(scene: THREE.Scene, mesh: THREE.Object3D): void {
     scene.add(mesh);
@@ -44,18 +64,6 @@ export class OldAmman implements Zone {
   private addBody(world: CANNON.World, body: CANNON.Body): void {
     world.addBody(body);
     this.bodies.push(body);
-  }
-
-  // Flat box — no physics (purely visual: decals, markings)
-  private addDecal(scene: THREE.Scene, x: number, y: number, z: number, w: number, d: number, color: number, rotY = 0): void {
-    const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, d),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.95, depthWrite: false })
-    );
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.rotation.z = rotY;
-    mesh.position.set(x, y, z);
-    this.addMesh(scene, mesh);
   }
 
   // Static box with physics
@@ -81,208 +89,27 @@ export class OldAmman implements Zone {
     this.addBody(world, body);
   }
 
-  // Build a pointed Islamic arch window using ExtrudeGeometry
-  private makeArchWindow(winW: number, winH: number): THREE.BufferGeometry {
-    const archH = winH * 0.35; // pointed tip portion
-    const shape = new THREE.Shape();
-    shape.moveTo(-winW / 2, 0);
-    shape.lineTo(-winW / 2, winH - archH);
-    // Pointed arch: two curves meeting at the tip
-    shape.quadraticCurveTo(-winW / 2, winH + archH * 0.4, 0, winH + archH * 0.55);
-    shape.quadraticCurveTo(winW / 2, winH + archH * 0.4, winW / 2, winH - archH);
-    shape.lineTo(winW / 2, 0);
-    shape.closePath();
-    return new THREE.ShapeGeometry(shape);
-  }
-
-  // Limestone Amman building — Islamic arch windows, facade bands, cornice, balconies
   private addBuilding(scene: THREE.Scene, world: CANNON.World, spec: BuildingSpec): void {
-    const { w, h, d, color: baseColor } = spec;
-    const stoneMat   = createTextured('stonewall', 3, baseColor);
-    const lightMat   = createTextured('stonewall', 3, Math.min(0xffffff, baseColor + 0x141410));
-    const darkMat    = createTextured('stonewall', 3, 0xe8dcc0);
-
-    const group = new THREE.Group();
+    const shops = shopFronts(spec), group = stoneHouse(spec, shops);
+    const house = OLD_AMMAN_BUILDINGS.indexOf(spec);
+    shops.forEach((x, k) => {
+      // Leaning out under the first floor, over the awning
+      const board = this.board!(shopKind(house, k) === TYRE_SHOP ? 0 : 1 + (this.shops++ % (SHOP_BOARDS.length - 1)));
+      board.position.set(x, Math.min(spec.h, 3) - 0.38, spec.d / 2 + 0.82);
+      board.rotation.x = 0.12;
+      group.add(board);
+    });
     group.position.set(spec.x, spec.y0, spec.z);
     group.rotation.y = spec.rotY;
-    scene.add(group);
-    this.objects.push(group);
-    const x = 0, z = 0, rotY = 0;
-    const addMesh = (_s: THREE.Scene, m: THREE.Object3D): void => { group.add(m); };
+    this.addMesh(scene, group);
 
-    // ── Main body ──
-    const bodyMesh = new THREE.Mesh(boxWithWorldUVs(w, h, d), stoneMat);
-    bodyMesh.position.set(x, h / 2, z);
-    bodyMesh.rotation.y = rotY;
-    bodyMesh.castShadow = true;
-    bodyMesh.receiveShadow = true;
-    addMesh(scene, bodyMesh);
-
-    // Physics box
     const phys = new CANNON.Body({
       type: CANNON.Body.STATIC,
-      shape: new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2)),
-      position: new CANNON.Vec3(spec.x, spec.y0 + h / 2, spec.z),
+      shape: new CANNON.Box(new CANNON.Vec3(spec.w / 2, spec.h / 2, spec.d / 2)),
+      position: new CANNON.Vec3(spec.x, spec.y0 + spec.h / 2, spec.z),
     });
     if (spec.rotY !== 0) phys.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), spec.rotY);
     this.addBody(world, phys);
-
-    // ── Horizontal facade bands every ~2.8m (floor lines) ──
-    const floors = Math.max(1, Math.floor(h / 2.8));
-    const bandMat = darkMat;
-    for (let f = 1; f < floors; f++) {
-      const by = (f / floors) * h;
-      const band = new THREE.Mesh(boxWithWorldUVs(w + 0.1, 0.12, d + 0.1), bandMat);
-      band.position.set(x, by, z);
-      band.rotation.y = rotY;
-      addMesh(scene, band);
-    }
-
-    // ── Islamic arch windows ──
-    const winMat = lightAtNight(new THREE.MeshStandardMaterial({
-      color: 0x1a2e3a, roughness: 0.05, metalness: 0.7,
-    }), 'pane');
-    const archFrameMat = lightMat;
-    const shutterMat = new THREE.MeshStandardMaterial({ color: 0x6b4520, roughness: 0.85 });
-
-    const cols = Math.max(1, Math.floor(w / 2.6));
-    const winW = 0.72, winH = 1.05;
-    const archGeo = this.makeArchWindow(winW, winH);
-
-    for (let face = 0; face < 2; face++) {
-      const faceOffset = face === 0 ? d / 2 : -(d / 2);
-      const faceRot    = face === 0 ? 0 : Math.PI;
-      const faceDir    = face === 0 ? 1 : -1;
-
-      for (let fl = 0; fl < floors; fl++) {
-        const wy = 1.1 + fl * (h / floors);
-        for (let c = 0; c < cols; c++) {
-          const wx = x + (-w / 2 + (c + 0.5) * (w / cols));
-          const wz = z + faceOffset * 1.01;
-
-          // Glass pane (arch shape)
-          const pane = new THREE.Mesh(archGeo, winMat);
-          pane.position.set(wx, wy, wz);
-          pane.rotation.y = rotY + faceRot;
-          addMesh(scene, pane);
-
-          // Arch frame — thin box surround
-          const frameW = winW + 0.12, frameH = winH + 0.18;
-          const frame = new THREE.Mesh(
-            boxWithWorldUVs(frameW, frameH, 0.08),
-            archFrameMat
-          );
-          frame.position.set(wx, wy + winH * 0.05, wz + faceDir * 0.03);
-          frame.rotation.y = rotY + faceRot;
-          addMesh(scene, frame);
-
-          // Wooden shutters (open, flanking)
-          for (const side of [-1, 1] as const) {
-            const shutter = new THREE.Mesh(
-              boxWithWorldUVs(0.2, winH, 0.04), shutterMat
-            );
-            shutter.position.set(
-              wx + side * (winW / 2 + 0.12),
-              wy + winH * 0.05,
-              wz + faceDir * 0.05
-            );
-            shutter.rotation.y = rotY + faceRot;
-            addMesh(scene, shutter);
-          }
-        }
-      }
-    }
-
-    // ── Decorative cornice (pronounced overhang at roofline) ──
-    const corniceBot = new THREE.Mesh(boxWithWorldUVs(w + 0.5, 0.15, d + 0.5), darkMat);
-    corniceBot.position.set(x, h - 0.3, z);
-    corniceBot.rotation.y = rotY;
-    corniceBot.castShadow = true;
-    addMesh(scene, corniceBot);
-
-    const corniceTop = new THREE.Mesh(boxWithWorldUVs(w + 0.7, 0.22, d + 0.7), lightMat);
-    corniceTop.position.set(x, h, z);
-    corniceTop.rotation.y = rotY;
-    corniceTop.castShadow = true;
-    addMesh(scene, corniceTop);
-
-    // ── Roof parapet with crenellations ──
-    const crenH = 0.55, crenW = 0.5;
-    const perimX = [-w / 2, w / 2];
-    for (const px of perimX) {
-      const count = Math.floor(d / (crenW * 2));
-      for (let i = 0; i < count; i++) {
-        if (i % 2 === 0) {
-          const cr = new THREE.Mesh(boxWithWorldUVs(0.3, crenH, crenW), lightMat);
-          const lx = x + px + (px > 0 ? -0.15 : 0.15);
-          cr.position.set(lx, h + crenH / 2 + 0.22, z - d / 2 + i * crenW * 2 + crenW);
-          cr.rotation.y = rotY;
-          cr.castShadow = true;
-          addMesh(scene, cr);
-        }
-      }
-    }
-    const perimZ = [-d / 2, d / 2];
-    for (const pz of perimZ) {
-      const count = Math.floor(w / (crenW * 2));
-      for (let i = 0; i < count; i++) {
-        if (i % 2 === 0) {
-          const cr = new THREE.Mesh(boxWithWorldUVs(crenW, crenH, 0.3), lightMat);
-          cr.position.set(x - w / 2 + i * crenW * 2 + crenW, h + crenH / 2 + 0.22, z + pz + (pz > 0 ? -0.15 : 0.15));
-          cr.rotation.y = rotY;
-          cr.castShadow = true;
-          addMesh(scene, cr);
-        }
-      }
-    }
-
-    // ── Balconies every other floor on front face ──
-    if (floors >= 2) {
-      const balMat = lightMat;
-      const railMat = new THREE.MeshStandardMaterial({ color: 0x443322, roughness: 0.6, metalness: 0.2 });
-      for (let fl = 1; fl < floors; fl += 2) {
-        const by = 1.1 + fl * (h / floors);
-        const bw = w * 0.5;
-        const cosR = Math.cos(rotY), sinR = Math.sin(rotY);
-        const balOffZ = d / 2 + 0.4;
-
-        // Slab
-        const slab = new THREE.Mesh(boxWithWorldUVs(bw, 0.12, 0.85), balMat);
-        slab.position.set(
-          x + (-sinR) * balOffZ,
-          by,
-          z + cosR * balOffZ
-        );
-        slab.rotation.y = rotY;
-        slab.castShadow = true;
-        slab.receiveShadow = true;
-        addMesh(scene, slab);
-
-        // Railing posts
-        const posts = Math.floor(bw / 0.38);
-        for (let p = 0; p <= posts; p++) {
-          const localX = -bw / 2 + p * (bw / posts);
-          const post = new THREE.Mesh(boxWithWorldUVs(0.07, 0.65, 0.07), railMat);
-          post.position.set(
-            x + localX * cosR + (-sinR) * balOffZ,
-            by + 0.38,
-            z + localX * sinR + cosR * balOffZ
-          );
-          post.rotation.y = rotY;
-          addMesh(scene, post);
-        }
-
-        // Top rail bar
-        const rail = new THREE.Mesh(boxWithWorldUVs(bw + 0.08, 0.06, 0.06), railMat);
-        rail.position.set(
-          x + (-sinR) * balOffZ,
-          by + 0.7,
-          z + cosR * balOffZ
-        );
-        rail.rotation.y = rotY;
-        addMesh(scene, rail);
-      }
-    }
   }
 
   // Minaret — tall slender tower with Islamic tiers, typical of Amman mosques
@@ -401,11 +228,6 @@ export class OldAmman implements Zone {
     concrete.receiveShadow = true;
     this.addMesh(scene, concrete);
 
-    // Road markings — painted lines on concrete
-    this.addDecal(scene, 0, 0.025, 2, 44, 0.12, 0xfaf5e0, 0);       // center line
-    this.addDecal(scene, -14, 0.025, 2, 0.12, 32, 0xfaf5e0, 0);      // left edge
-    this.addDecal(scene, 14, 0.025, 2, 0.12, 32, 0xfaf5e0, 0);       // right edge
-
     // =========================================================
     // THE THEATRE: a bowl open toward the square, after the Roman one across the valley
     // =========================================================
@@ -505,27 +327,28 @@ export class OldAmman implements Zone {
     // =========================================================
     // LIMESTONE BUILDINGS — proper 3D architecture
     // =========================================================
+    this.board = signSheet(SHOP_BOARDS, SHOP_BOARD.width, SHOP_BOARD.height);
+    this.shops = 0;
     for (const spec of OLD_AMMAN_BUILDINGS) this.addBuilding(scene, world, spec);
 
     // =========================================================
     // RETAINING WALL + STREET LAMPS
     // =========================================================
     const wallMat = createTextured('stonewall', 3, 0xece0c4);
-    this.addBox(scene, world, 0, 0, -24, 50, 2.0, 0.6, wallMat);
-    this.addBox(scene, world, -25, 0, -16, 0.6, 2.0, 16, wallMat);
-    this.addBox(scene, world, 25, 0, -16, 0.6, 2.0, 16, wallMat);
+    // Low, and open in the middle, so the shops behind it are seen and can be walked to
+    for (const [x0, x1] of [[-25, -2.4], [4.4, 25]]) this.addBox(scene, world, (x0 + x1) / 2, 0, -24, x1 - x0, WALL, 0.6, wallMat);
+    this.addBox(scene, world, -25, 0, -16, 0.6, WALL, 16, wallMat);
+    this.addBox(scene, world, 25, 0, -16, 0.6, WALL, 16, wallMat);
 
     // =========================================================
     // MINARETS — north and south hillsides
     // =========================================================
     for (const m of OLD_AMMAN_MINARETS) this.addMinaret(scene, world, m);
 
-    // Street lamps along the wall — with warm point lights casting pools on ground
+    // Street lamps along the wall; Lamps lights them after dark
     const lampMat = new THREE.MeshStandardMaterial({ color: 0x888878, roughness: 0.3, metalness: 0.7 });
-    const lampHeadMat = new THREE.MeshStandardMaterial({
-      color: 0xfff8e0, emissive: 0xffee88, emissiveIntensity: 2.0, roughness: 0.3
-    });
-    for (const lx of [-20, -10, 0, 10, 20]) {
+    const lampHeadMat = lightAtNight(new THREE.MeshStandardMaterial({ color: 0xd8d2c0, roughness: 0.3 }), 'lamp');
+    for (const { x: lx } of this.lamps) {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 4.5, 8), lampMat);
       pole.position.set(lx, 2.25, -23.5);
       pole.castShadow = true;
@@ -538,12 +361,6 @@ export class OldAmman implements Zone {
       const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.15, 0.3), lampHeadMat);
       head.position.set(lx, 4.42, -22.7);
       this.addMesh(scene, head);
-
-      // Point light — warm golden pool on the ground below
-      const pt = new THREE.PointLight(0xffdd88, 6, 12, 1.8);
-      pt.position.set(lx, 4.0, -22.7);
-      scene.add(pt);
-      this.objects.push(pt);
     }
 
     // About 1200 code-built window, balcony and crenellation meshes collapse into one draw per material

@@ -7,6 +7,8 @@ import { lightAtNight } from '@/shaders/night';
 import { litMaterial, type Finish } from '@/shaders/GraffitiMaterial';
 import { limestone } from '@/shaders/limestone';
 import { rimLit } from '@/shaders/rim';
+import { paintWindows, planWalls } from '@/shaders/windows';
+import { gritty } from '@/shaders/surface';
 import { withArabicSign } from './shopSigns';
 
 export interface KitLoader { load(url: string): Promise<THREE.Object3D> }
@@ -55,13 +57,15 @@ const SHOPS_TOP = 4.4;
 /** Buildings to face with stone, and from what height */
 const STONE: Record<string, number> = { facades: SHOPS_TOP, 'elbo-buildings': SHOPS_TOP, 'urban-buildings': 0 };
 
-const TARMAC = 0x85868c;
+const TARMAC = 0x8d8c8e, HEDGE = 0xaea98a;
 /** Fronts with a shop in them, up to SHOPS_TOP. The flats stacked on top of them are stone all the way down */
 const SHOP = /shop|shutter|corrugated|garage|building_5c/i;
 /** Flats whose pale panes are too stained to pass for lit windows */
 const PATCHY = /building_center|building_front2/;
 /** Side and back walls of the big buildings: no shops in them, so stone from the ground up */
 const BLANK = /^brick/i;
+/** The square flats have windows on two sides; the other two are bands of brick this far apart */
+const FLAT_STOREY = 4.25;
 /** Their shopfronts are pictures of their own, and some signs reach past SHOPS_TOP: never stone */
 const FRONT = /^Shops/;
 
@@ -70,10 +74,14 @@ function dress(src: THREE.Material, kit: string): THREE.Material {
   const mat = litMaterial(src, FINISH[kit]);
   if (kit.startsWith('people/')) return rimLit(mat);
   // The kit's tarmac is as pale as the paving next to it
-  if (kit === 'urban-roads' && mat.name === 'Road') mat.color.set(TARMAC);
+  if (kit === 'urban-roads' && mat.name === 'Road') { mat.color.set(TARMAC); return gritty(mat); }
+  // Clipped box and laurel, not plastic: the pack's green is far too bright for a dusty street
+  if (kit === 'hedges') mat.color.set(HEDGE);
   if (!(kit in STONE)) return mat;
   const flats = kit === 'facades' && !SHOP.test(mat.name), from = flats || BLANK.test(mat.name) ? 0 : FRONT.test(mat.name) ? 99 : STONE[kit];
-  return lightAtNight(limestone(mat, from), 'facade', from, flats && !PATCHY.test(mat.name));
+  if (kit === 'elbo-buildings' && BLANK.test(mat.name)) return paintWindows(limestone(mat, 0));
+  const wall = lightAtNight(limestone(mat, from), 'facade', from, flats && !PATCHY.test(mat.name));
+  return kit === 'urban-buildings' ? paintWindows(wall, FLAT_STOREY) : wall;
 }
 
 function gltfKitLoader(): KitLoader {
@@ -83,12 +91,15 @@ function gltfKitLoader(): KitLoader {
 }
 
 function prepare(root: THREE.Object3D, kit: string): void {
+  root.updateMatrixWorld(true);
   for (const node of root.children) {
     const entry = CATALOG[kit.startsWith('people/') ? kit : `${kit}/${node.name}`];
     const castShadow = !entry || Math.max(...entry.size) >= SMALL;
     node.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
+      if (kit === 'elbo-buildings' && !Array.isArray(mesh.material) && BLANK.test(mesh.material.name)) planWalls(mesh, _rel.copy(node.matrixWorld).invert().multiply(mesh.matrixWorld).clone());
+      if (kit === 'urban-buildings') planWalls(mesh, _rel.copy(node.matrixWorld).invert().multiply(mesh.matrixWorld).clone(), FLAT_STOREY, 0, (nx, nz) => Math.abs(nz) > Math.abs(nx));
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => dress(m, kit)) : dress(mesh.material, kit);
       mesh.castShadow = castShadow;
       mesh.receiveShadow = true;

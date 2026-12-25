@@ -23,6 +23,8 @@ export interface GrindPoint {
 const SNAP_DISTANCE = 1.5;
 /** A line with less than this left ahead is not worth catching */
 const MIN_AHEAD = 0.3;
+/** A line shorter than this goes nowhere, and sums with it come out as no number at all */
+const SHORTEST = 0.01;
 /** Headings within about 6 degrees of square to the line go the longer way */
 const SQUARE = 0.1;
 /** Lines whose ends touch, at no more than this angle, are ridden as one: the coping of a bowl */
@@ -39,7 +41,7 @@ export class GrindDetector {
   private finished: GrindableObject | null = null; // left behind; F has to be let go before it catches again
 
   register(obj: GrindableObject): void {
-    this.grindables.push(obj);
+    if (this.length(obj) > SHORTEST) this.grindables.push(obj);
   }
 
   clear(): void {
@@ -81,7 +83,7 @@ export class GrindDetector {
       if (dist >= closest) continue;
       const way = this.wayAlong(obj, t, rider.yaw);
       const ahead = (way > 0 ? 1 - t : t) * this.length(obj);
-      if (ahead < MIN_AHEAD) continue;
+      if (ahead < MIN_AHEAD && !this.next(obj, way)) continue;
       closest = dist;
       this.target = obj;
       this.progress = t;
@@ -106,21 +108,28 @@ export class GrindDetector {
 
   /** Past the end of a line: onto the one that begins there, if there is one */
   private carryOn(): boolean {
-    const from = this.target!, tip = this.way > 0 ? from.grindPath.end : from.grindPath.start, going = this.direction(from, this.way);
+    const from = this.target!, on = this.next(from, this.way);
+    if (!on) return false;
     const over = (this.way > 0 ? this.progress - 1 : -this.progress) * this.length(from);
+    const t = Math.min(0.99, over / this.length(on.obj));
+    this.target = on.obj;
+    this.way = on.way;
+    this.progress = on.way > 0 ? t : 1 - t;
+    return true;
+  }
+
+  /** The line that begins where this one ends, and runs on much the same way */
+  private next(from: GrindableObject, along: 1 | -1): { obj: GrindableObject; way: 1 | -1 } | null {
+    const tip = along > 0 ? from.grindPath.end : from.grindPath.start, going = this.direction(from, along);
     for (const obj of this.grindables) {
       if (obj === from) continue;
       for (const way of [1, -1] as const) {
         const begin = way > 0 ? obj.grindPath.start : obj.grindPath.end;
         if (begin.distanceTo(tip) > JOINED || this.direction(obj, way).dot(going) < BEND) continue;
-        this.target = obj;
-        this.way = way;
-        const t = Math.min(0.99, over / this.length(obj));
-        this.progress = way > 0 ? t : 1 - t;
-        return true;
+        return { obj, way };
       }
     }
-    return false;
+    return null;
   }
 
   private direction(obj: GrindableObject, way: 1 | -1): THREE.Vector3 {

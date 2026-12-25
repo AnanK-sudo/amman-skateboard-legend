@@ -73,6 +73,13 @@ export class Pedestrians {
       scene.add(root);
       root.updateMatrixWorld(true);
       const rig = new Rig(root);
+      root.traverse((o) => {
+        const mesh = o as THREE.SkinnedMesh;
+        if (!mesh.isSkinnedMesh) return;
+        // Measured once, so with room for every pose they will strike
+        mesh.computeBoundingSphere();
+        mesh.boundingSphere!.radius *= 1.7;
+      });
       const person: Person = {
         root, rig,
         route: slot.walker?.route ?? null, distance: slot.walker?.offset ?? 0,

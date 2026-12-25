@@ -106,8 +106,13 @@ describe('Skater collision', () => {
       const world = makeWorld();
       setup(world);
       const skater = new Skater(world, { x: 0, y: 0.9, z: 0 });
-      ride(world, skater, 180);
-      expect(skater.body.position.z).toBeGreaterThan(-5);
+      const box = world.bodies.find((b) => b.shapes[0] instanceof CANNON.Box && b !== skater.body)!;
+      // Still pushing they are turned along it, and may ride off past its end
+      for (let i = 0; i < 180; i++) {
+        ride(world, skater, 1);
+        const { x, z } = skater.body.position, half = (box.shapes[0] as CANNON.Box).halfExtents;
+        expect(Math.abs(x - box.position.x) < half.x && Math.abs(z - box.position.z) < half.z).toBe(false);
+      }
       expect(skater.body.position.y - 0.9).toBeLessThan(0.05);
     });
   }

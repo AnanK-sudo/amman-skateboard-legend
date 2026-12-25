@@ -5,6 +5,8 @@ const WARM = 0xffb765;
 /** Real lights at once: the lamps nearest the rider. The rest only glow */
 const LIGHTS = 4;
 const REACH = 21;
+/** More than this and the wall behind the lamp burns out */
+const LAMP_POWER = 42;
 const POOL = 5.2;
 
 /** Street lamps after dark: a glowing head and a pool of light on every one, and real light from the nearest */
@@ -52,7 +54,7 @@ export class Lamps {
       light.position.copy(n.h);
       // The last one fades out before the next lamp takes its place, so nothing pops
       const limit = near[LIGHTS]?.d ?? Infinity;
-      light.intensity = 70 * this.level * THREE.MathUtils.clamp((limit - n.d) / 6, 0, 1);
+      light.intensity = LAMP_POWER * this.level * THREE.MathUtils.clamp((limit - n.d) / 6, 0, 1);
     });
   }
 }

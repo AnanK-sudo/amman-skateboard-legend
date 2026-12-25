@@ -151,6 +151,10 @@ const RAIL_HALF_WIDTH = 0.12;
 const RAIL_HOP_OFF = 1.5;
 /** Share of a flip after which the feet are back on the board */
 const FLIP_CATCH = 0.8;
+/** Running into something: the share of the speed that comes back, at most, and how fast the roll back dies out. Slower than BUMP_FROM is just leaning on it */
+const BUMP = 0.3, BUMP_MAX = 2.4, BUMP_FADE = 4.5, BUMP_FROM = 2;
+/** Radians per second a rider who keeps pushing is turned along what is in the way, and how far past it */
+const SHY_RATE = 3, SHY_PAST = 0.12;
 /** Wall rides: how near the wall has to be, how square to it is too square, how long they last, and the lean */
 const WALL_REACH = 1.15;
 const WALL_ALONG = 0.45;
@@ -221,6 +225,9 @@ export class Skater {
   private popGrace = 0;
   /** Sideways speed in the air after letting go of a rail */
   private driftX = 0;
+  /** Rolling back off something just hit */
+  private bumpX = 0;
+  private bumpZ = 0;
   private driftZ = 0;
 
   private charge = 0;
@@ -750,7 +757,7 @@ export class Skater {
     this.flipPopPending = false;
     this._crouched = false;
     this.cruiseSpeed = null;
-    this.driftX = this.driftZ = 0;
+    this.driftX = this.driftZ = this.bumpX = this.bumpZ = 0;
     this._spinAngle = 0;
     this.airTricks = [];
     this.grabTicksTotal = 0;
@@ -886,6 +893,15 @@ export class Skater {
       const before = this._speed;
       this._speed *= Math.hypot(dx, dz) / wanted;
       if (this._speed < before * 0.9) this.pendingWallHit = { before, after: this._speed };
+      // Straight into the face of it: what the wall took out of the movement
+      const nx = (wantX - dx) / wanted, nz = (wantZ - dz) / wanted, into = Math.hypot(nx, nz);
+      if (into > 0.7 && before > BUMP_FROM) {
+        const back = Math.min(BUMP_MAX, before * BUMP);
+        this.bumpX = (-nx / into) * back;
+        this.bumpZ = (-nz / into) * back;
+        this.landingShock = Math.max(this.landingShock, Math.min(0.8, before / 9));
+      }
+      if (into > 0.05 && onSurface && input.forward && !input.backward && turnInput === 0) this.shyFrom(Math.atan2(nx, nz), delta);
     }
     this.body.position.x += dx;
     this.body.position.z += dz;
@@ -893,6 +909,16 @@ export class Skater {
       const [sx, sz] = resolveWalls(this.world, this.body.position.x, feetY, this.body.position.z, this.driftX * delta, this.driftZ * delta, RIDER_PROBE);
       this.body.position.x += sx;
       this.body.position.z += sz;
+    }
+
+    if (this.bumpX !== 0 || this.bumpZ !== 0) {
+      const [bx, bz] = resolveWalls(this.world, this.body.position.x, feetY, this.body.position.z, this.bumpX * delta, this.bumpZ * delta, RIDER_PROBE);
+      this.body.position.x += bx;
+      this.body.position.z += bz;
+      const fade = Math.exp(-BUMP_FADE * delta);
+      this.bumpX *= fade;
+      this.bumpZ *= fade;
+      if (onRail || Math.hypot(this.bumpX, this.bumpZ) < 0.05) this.bumpX = this.bumpZ = 0;
     }
 
     // ── Ground ──
@@ -1077,6 +1103,12 @@ export class Skater {
       this.verticalVel = 0;
       this.airborne = false;
     }
+  }
+
+  /** Turns the rider along what they are pushing against, the shorter way round. wall: the way straight into it */
+  private shyFrom(wall: number, delta: number): void {
+    const off = Math.atan2(Math.sin(this._yaw - wall), Math.cos(this._yaw - wall)), side = off < 0 ? -1 : 1;
+    this._yaw += side * Math.min(SHY_RATE * delta, Math.max(0, Math.PI / 2 + SHY_PAST - Math.abs(off)));
   }
 
   /** Rolling slowly off the deck of a ramp: down the face with it, not out over it */

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { SkatePark } from '@/world/zones/SkatePark';
 import { Skater, SkaterInput } from '@/player/Skater';
+import { rideLine } from './rideZone';
 
 const input: SkaterInput = {
   forward: true, backward: false, left: false, right: false, ollieHeld: false, spinLeft: false, spinRight: false,
@@ -48,11 +49,23 @@ describe('SkatePark quarter pipes', () => {
       world.step(1 / 60);
       peak = Math.max(peak, skater.body.position.y - 0.9);
       if (Math.sin(skater.yaw) < -0.9) reversed = true;
+      // Back on the flat: rolling on would end on the pyramid
+      if (reversed && skater.isGrounded && skater.body.position.y - 0.9 < 0.05) break;
     }
     expect(peak).toBeGreaterThan(2.5);
     expect(reversed).toBe(true);
     expect(skater.isGrounded).toBe(true);
     expect(skater.body.position.y - 0.9).toBeLessThan(0.05);
     expect(skater.body.position.x).toBeLessThan(18);
+  });
+});
+
+describe('the edge of the park', () => {
+  // Off the back of the platform, W held: the rider used to come down between the hedge and the fence, with no way out
+  it.each([[0, 0.5, Math.PI], [1, 0.5, Math.PI], [-1.5, 0.5, Math.PI]])('keeps a rider from (%f, %f) out of the slot behind the hedge', (x, z, yaw) => {
+    let far = 0;
+    for (const pop of [undefined, 14, 22, 24]) rideLine('skate_park', { x, z, yaw, pop }, (s) => { far = Math.min(far, s.feet.z); return false; }, 9);
+    expect(far).toBeLessThan(-22);
+    expect(far).toBeGreaterThan(-25.4);
   });
 });

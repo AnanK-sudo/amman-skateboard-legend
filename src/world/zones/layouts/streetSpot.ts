@@ -3,6 +3,7 @@ import type { Placement, Rect } from '@/world/assets/place';
 import type { CoasterPaint } from '@/world/objects/Coaster';
 import type { LoopShape } from '@/world/traffic/StreetLoop';
 import type { Roof } from '@/world/objects/RoofGear';
+import { FLOOR_HEIGHT, type RowFloor } from '@/world/objects/RowFloors';
 import type { ZoneLayout } from './types';
 
 interface Stop { side: 'north' | 'south'; x: number }
@@ -47,19 +48,25 @@ export const SIGNED_SHOPS = [
   'facades/shop_front11', 'facades/shop_front13', 'facades/shop_front14', 'facades/shop_front15', 'facades/shop_front16',
   'facades/building_5c', 'facades/shutters_1', 'facades/warehouse_shutters1',
 ];
-const FILLERS = ['facades/wall_shutter2', 'facades/wall_shutter3', 'facades/building_garage', 'facades/wall_steel_corrugated_door'];
+const FILLERS = ['facades/wall_shutter2', 'facades/wall_shutter3', 'facades/building_garage'];
 export const SHOP_POOL = [...SIGNED_SHOPS, ...FILLERS];
 const UPPERS = [
   'facades/apartment_block7', 'facades/apartment_block8', 'facades/apartments9', 'facades/building_dock_apartments',
   'facades/building_empty', 'facades/building_front2', 'facades/building_l2', 'facades/building_office5',
   'facades/apartment_block5',
 ];
+/** Whole blocks of flats squeezed onto a five metre panel: over a shop their windows came out the size of a book. Built as real floors instead */
+const MINIATURE = new Set(UPPERS.filter((id) => id !== 'facades/building_front2'));
 const TALL = ['facades/building_h_windows', 'facades/building_center', 'facades/building_front3'];
 const TINTS = [0xf2ece0, 0xe6dccb, 0xdad2c4, 0xf0e4cf, 0xe4d6c0, 0xd9cdb8];
+
+/** The flats over the shops */
+const FLATS = [0xfaecd0, 0xf2e2c2, 0xfff4de, 0xecd8b2, 0xf6ead6];
 
 const placements: Placement[] = [];
 const volumes: StreetVolume[] = [];
 const roofs: Roof[] = [];
+const rowFloorList: RowFloor[] = [];
 const add = (p: Placement) => { placements.push(p); };
 
 const frontOf = (id: string, x: number, y: number, side: number, scale = 1): Placement => ({
@@ -80,8 +87,12 @@ function shopRows(): void {
       let guard = 0;
       while (top < target && guard++ < 4) {
         const up = top > 3 && rand() < 0.3 ? pick(TALL) : pick(UPPERS);
-        add(frontOf(up, x, SW + top, side));
-        top += size(up)[1];
+        if (!MINIATURE.has(up)) { add(frontOf(up, x, SW + top, side)); top += size(up)[1]; continue; }
+        // One flat on top of another is one house
+        const below = rowFloorList[rowFloorList.length - 1], n = rowFloorList.length;
+        if (below?.x === x && Math.sign(below.z) === side && Math.abs(below.y + below.floors * FLOOR_HEIGHT - SW - top) < 0.01) below.floors++;
+        else rowFloorList.push({ x, y: SW + top, z: side * FRONT, w: CELL, floors: 1, rotY: side < 0 ? 0 : Math.PI, tex: n % 5 < 3 ? 'stonewall' : 'stucco', tint: FLATS[(n * 3) % FLATS.length], balcony: [1, 0, -1, 0, 1, -1, 0][n % 7], draw: n + 1 });
+        top += FLOOR_HEIGHT;
       }
       tops.push(SW + top);
 
@@ -93,7 +104,8 @@ function shopRows(): void {
         const pz = side * (FRONT - 0.3);
         for (let i = 0; i < 4; i++) add({ id: 'urban-street/pipe', x: px, y: SW + i, z: pz });
       }
-      if (rand() < 0.3) add({ id: 'urban-street/vent_cover', x: x + (rand() - 0.5) * 2, y: SW + shopH + 1.4, z: side * (FRONT - 0.06), rotY: HALF_PI });
+      // In the middle, between the windows
+      if (rand() < 0.3) add({ id: 'urban-street/vent_cover', x, y: SW + shopH + 1.4, z: side * (FRONT - 0.06), rotY: HALF_PI });
       if (rand() < 0.25) {
         add({ id: 'industrial/Gas_Cylinder', x: x - 1.8, y: SW, z: side * (FRONT - 0.4) });
         add({ id: 'industrial/Gas_Cylinder', x: x - 1.35, y: SW, z: side * (FRONT - 0.4) });
@@ -222,7 +234,6 @@ function plazaFurniture(): void {
   add({ id: 'cityprops/Mailbox', x: -60.5, z: -6, rotY: HALF_PI });
   add({ id: 'urban-street/busstop_three_seats', x: -60.4, z: -12, rotY: HALF_PI });
   add({ id: 'cityprops/Parking_Meter', x: 60.5, z: 10, rotY: -HALF_PI });
-  add({ id: 'cityprops/Portaloo', x: 59.5, z: 16, rotY: -HALF_PI });
 }
 
 function construction(): void {
@@ -306,6 +317,8 @@ export const STREET_SPOT_TRAFFIC: {
 
 export const STREET_SPOT_VOLUMES: StreetVolume[] = volumes;
 /** Of the row houses */
+export const STREET_SPOT_FLOORS: RowFloor[] = rowFloorList;
+
 export const STREET_SPOT_ROOFS: Roof[] = roofs;
 
 export const STREET_SPOT_LAYOUT: ZoneLayout = {

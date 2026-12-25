@@ -9,7 +9,7 @@ export const SKATE_PARK_GOALS: ZoneGoals = {
     // Above the coping of the quarter pipe nearest the platform
     { x: 18.6, y: 4.6, z: -6 },
     // Off the platform, over the down rail
-    { x: 7.5, y: 3.6, z: -11.4 },
+    { x: 7.5, y: 3.6, z: -10.4 },
     // The far wall of the bowl, away from everything else
     { x: -24.8, y: 4.4, z: 0 },
   ],

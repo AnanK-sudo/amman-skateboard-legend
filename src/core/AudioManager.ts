@@ -336,7 +336,6 @@ export class AudioManager {
     }
   }
 
-  /** Body, then board, then the scrape */
   /** A vehicle's horn, as loud as it is near */
   playHorn(distance: number, pitch: number): void {
     const near = Math.max(0, 1 - distance / HORN_REACH);
@@ -360,6 +359,7 @@ export class AudioManager {
     }
   }
 
+  /** Body, then board, then the scrape */
   playBail(): void {
     if (this.muted) return;
     this.knock(110, 35, 0.24, 0.9);

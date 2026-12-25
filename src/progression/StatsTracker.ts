@@ -20,7 +20,7 @@ export class StatsTracker {
   private bests: Record<string, ZoneBest> = {};
 
   constructor() {
-    try { this.bests = JSON.parse(localStorage.getItem(BESTS_KEY) ?? '{}') as Record<string, ZoneBest>; } catch { /* a broken save starts over */ }
+    try { this.bests = JSON.parse(localStorage.getItem(BESTS_KEY) ?? '{}') as Record<string, ZoneBest> | null ?? {}; } catch { /* a broken save starts over */ }
   }
 
   /** Seconds actually skated; menus do not count */

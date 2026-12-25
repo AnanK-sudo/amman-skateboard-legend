@@ -76,6 +76,22 @@ describe('RiderMode', () => {
     expect(mode.mode).toBe('mounting');
   });
 
+  it('takes the board off a ledge, too high to step on but not to reach', () => {
+    const { w, mode, skater } = setup();
+    mode.bail('crooked');
+    step(mode, w, 2.3);
+    const at = mode.walker.position;
+    const ledge = new CANNON.Body({ type: CANNON.Body.STATIC, shape: new CANNON.Box(new CANNON.Vec3(1, 0.5, 0.5)), position: new CANNON.Vec3(at.x, 0.5, at.z + 1) });
+    w.addBody(ledge);
+    mode.board.placeAt(new THREE.Vector3(at.x, 1, at.z + 0.8), 0, w);
+    step(mode, w, 4);
+    expect(mode.canMount).toBe(true);
+    step(mode, w, 1 / 60, { mount: true });
+    step(mode, w, 0.6);
+    expect(mode.mode).toBe('riding');
+    expect(skater.feet.y).toBeCloseTo(1);
+  });
+
   it('ignores E when far from the board, and while riding', () => {
     const { w, mode } = setup();
     step(mode, w, 0.1, { mount: true });

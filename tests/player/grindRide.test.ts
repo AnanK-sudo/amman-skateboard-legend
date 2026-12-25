@@ -70,7 +70,7 @@ describe('riding a grind', () => {
       frame(true);
       expect(detector.isGrinding).toBe(true);
       expect(skater.feet.y).toBeCloseTo(path.start.y);
-      expect(skater.feet.z).toBeCloseTo(0);
+      expect(skater.feet.z).toBeCloseTo(path.start.z);
     }
   });
 

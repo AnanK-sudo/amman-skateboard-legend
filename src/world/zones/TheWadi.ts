@@ -14,6 +14,7 @@ import { Transition } from '../objects/Transition';
 import { roofGear, roofsOf } from '../objects/RoofGear';
 import { ART_WALL, ART_WALLS } from '@/world/artWalls';
 import { createTextured } from '@/shaders/GraffitiMaterial';
+import { createSurface } from '@/shaders/surface';
 import { planeWithWorldUVs } from '@/world/geometry/worldUV';
 import { ZoneContext } from '@/world/assets/ZoneContext';
 import { placeAll, kitsFor } from '@/world/assets/place';
@@ -58,7 +59,7 @@ export class TheWadi implements Zone {
       m.receiveShadow = true;
       ctx.add(m);
     };
-    lay(86, 62, 0, 0, 0, createTextured('concrete_bare', 4, 0xb8b0a2));
+    lay(86, 62, 0, 0, 0, createSurface('slab', 0xc0bbb0, 0.44));
     lay(110, 4, 0, 0.01, -33.2, createTextured('sidewalk', 2, 0xf2e8d5));
     lay(110, 9, 0, 0.01, -39.8, createTextured('road2', 6));
 
