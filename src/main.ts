@@ -33,6 +33,7 @@ import { Customization } from '@/player/Customization';
 import { SkaterModel, loadOriginalSkater } from '@/player/SkaterModel';
 import { availableSkins, skinById, SkinLoader, SkinSwitcher } from '@/player/skins';
 import { renderPortraits } from '@/player/skinPortraits';
+import { tuningOf } from '@/player/riderStats';
 import { DECKS, deckById } from '@/world/decks';
 import type { Region } from '@/world/OpenWorld';
 import { buildOpenWorld, WORLD_LIMITS } from '@/world/worldLayout';
@@ -124,7 +125,10 @@ const customization = new Customization();
 const skins = availableSkins(import.meta.env.VITE_PEOPLE !== 'off');
 const skinLoader = new SkinLoader(library, loadOriginalSkater);
 const skinSwitcher = new SkinSwitcher(skinLoader, (s) => skaterModel.setCharacter(s.root, s.tintable));
-const pickSkin = (id: string) => skinSwitcher.pick(skinById(id, skins)).catch((e) => console.error('[skins] rider failed to load', e));
+const pickSkin = (id: string) => {
+  skater.rider = tuningOf(skinById(id, skins).id);
+  return skinSwitcher.pick(skinById(id, skins)).catch((e) => console.error('[skins] rider failed to load', e));
+};
 
 // --- Camera and picture ---
 const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
@@ -376,7 +380,7 @@ if (skins.length > 1) {
     SaveManager.save(save);
     void pickSkin(id);
   });
-}
+} else customizeMenu.showRider(skins[0]);
 customizeMenu.addDeckRow(DECKS, () => save.unlockedBoards, save.equippedBoard, (id) => {
   save.equippedBoard = id;
   SaveManager.save(save);
@@ -473,7 +477,7 @@ function bail(reason: BailReason, impactSpeed?: number): void {
   riderMode.bail(reason, impactSpeed);
   endGrind();
   dropCombo();
-  special.bail();
+  special.bail(skater.rider.meterKept);
   hud.say('Bail', { tone: 'bail' });
   audio.playBail();
   cameraShake.trigger(0.4);
@@ -556,7 +560,7 @@ function cashOut(): void {
   const links = trickSystem.comboChain.length;
   const wasReady = special.ready;
   // A signature move does not pay for the next one
-  special.bank(trickSystem.comboIds.filter((id) => !isSignature(id)));
+  special.bank(trickSystem.comboIds.filter((id) => !isSignature(id)), skater.rider.flow);
   if (special.ready && !wasReady) { hud.tag('Special ready: press K', 'gold'); audio.playSpecial(); }
   const score = trickSystem.cashOut();
   hud.updateCombo([], 0, 0, null);
@@ -667,14 +671,14 @@ function ride(delta: number): void {
 
   // --- Bails: botched landings, hard wall hits, lost balance ---
   const wallHit = skater.consumeWallHit();
-  const wallBail = wallHit ? judgeWallHit(wallHit.before, wallHit.after) : null;
+  const wallBail = wallHit ? judgeWallHit(wallHit.before, wallHit.after, skater.rider) : null;
   if (wallHit && wallBail) bail(wallBail, wallHit.before);
   else if (skater.consumeManualFail()) bail('manual');
   else if (skater.consumeGrindFail()) bail('crooked');
   else {
     const landing = skater.consumeLanding();
     if (landing) {
-      const verdict = judgeLanding(landing.snapshot);
+      const verdict = judgeLanding(landing.snapshot, skater.rider);
       if (!verdict.clean) bail(verdict.reason);
       else land(landing);
     }
@@ -684,7 +688,7 @@ function ride(delta: number): void {
   }
   // Only plain riding runs the combo down, and then it is banked
   const linking = skater.isAirborne || skater.grindType !== null || skater.manualTrick !== null || skater.onRamp;
-  if (comboWindow.update(delta, trickSystem.comboActive, linking)) cashOut();
+  if (comboWindow.update(delta, trickSystem.comboActive, linking, skater.rider.flow)) cashOut();
   special.update(delta, trickSystem.comboActive);
   safeSpot.update(delta, skater);
   Object.assign(skater.home, safeSpot.spot);
@@ -769,7 +773,7 @@ function drive(delta: number): void {
   traffic.update(delta, riding ? [riderMode.pose().feet] : [riderMode.pose().feet, board.position]);
   if (riding) {
     const knock = traffic.push(skater.body.position, skater.feet.y, RIDER_WIDTH);
-    if (knock?.nose && knock.speed > KNOCKED_DOWN && state === 'play') bail('wall', Math.max(knock.speed, skater.speed));
+    if (knock?.nose && knock.speed > KNOCKED_DOWN && !skater.rider.carProof && state === 'play') bail('wall', Math.max(knock.speed, skater.speed));
   } else {
     traffic.push(riderMode.riderFeet, riderMode.riderFeet.y, RIDER_WIDTH);
     traffic.push(walker.position, walker.position.y, RIDER_WIDTH);

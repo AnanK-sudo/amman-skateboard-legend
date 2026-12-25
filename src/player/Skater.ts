@@ -9,6 +9,7 @@ import { progressWithMoreTurns } from './anim/flipCurve';
 import { ManualBalance } from './tricks/ManualBalance';
 import { judgeLanding, type LandingSnapshot } from './LandingJudge';
 import type { FramingCue } from './TrickFraming';
+import { NEUTRAL, type RiderTuning } from './riderStats';
 
 export interface SkaterInput {
   forward: boolean;
@@ -47,6 +48,7 @@ export interface LandingEvent {
 /** What became of a K press */
 export type MoveResult = { id: string; signature: boolean } | 'short';
 
+const MAX_SPEED = 15;
 const GRAVITY = 9.82 * 2;
 const HALF_HEIGHT = 0.9;
 const AIRBORNE_THRESHOLD = 0.3;
@@ -134,7 +136,9 @@ const PIPE_PITCH = THREE.MathUtils.degToRad(40);
 
 export class Skater {
   readonly body: CANNON.Body;
-  readonly maxSpeed = 15;
+  /** Who is riding: their stats and trait. Can change at any time */
+  rider: RiderTuning = NEUTRAL;
+  get maxSpeed(): number { return MAX_SPEED * this.rider.speed; }
 
   private world: CANNON.World;
   // Forward is +Z rotated by yaw, matching the model and the camera. PI heads toward -Z, where the zones were built.
@@ -291,7 +295,7 @@ export class Skater {
     const turning = this.moveId ? (MOVES[this.moveId].halfTurns ?? 0) * moveTurned(this.moveTimer / this.moveDuration) : 0;
     return Math.PI * (this.movedTurns + turning * this.moveSide);
   }
-  private get gravity(): number { return this.offPipe ? GRAVITY * PIPE_GRAVITY : GRAVITY; }
+  private get gravity(): number { return this.offPipe ? GRAVITY * PIPE_GRAVITY * this.rider.pipeGravity : GRAVITY; }
   /** Seconds until the board is back at the height of the ground below */
   private get flightLeft(): number {
     const height = Math.max(0, this.body.position.y - HALF_HEIGHT - this.groundY);
@@ -308,7 +312,7 @@ export class Skater {
   /** On the face of a bank or a quarter pipe */
   get onRamp(): boolean { return !this.airborne && this._grindType === null && Math.max(Math.abs(this.pitch), Math.abs(this.roll)) > PUSH_MAX_PITCH; }
   /** False in the middle of a flip, grab or spin, where catching a rail would be a bail */
-  get readyToGrind(): boolean { return !this.airborne || judgeLanding({ ...this.landingState(), dropHeight: 0 }).clean; }
+  get readyToGrind(): boolean { return !this.airborne || judgeLanding({ ...this.landingState(), dropHeight: 0 }, this.rider).clean; }
   private get revertSpin(): number { return this.revertTimer < 0 ? 0 : Math.PI * (1 - THREE.MathUtils.smoothstep(this.revertTimer / REVERT_TIME, 0, 1)); }
   get grindType(): string | null { return this._grindType; }
   /** Board tilt for the model: the surface pitch on the ground, easing level in the air (positive nose up) */
@@ -433,7 +437,7 @@ export class Skater {
   }
 
   /** Pops if grounded; ignored while another flip is still turning */
-  startFlip(id: string, popVelocity = FLIP_POP): boolean {
+  startFlip(id: string, popVelocity = FLIP_POP * this.rider.pop): boolean {
     if (this.flipId || this.manualId || this.grabId || this.moveId) return false;
     if (!this.airborne) this.pop(popVelocity, false);
     this.flipId = id;
@@ -463,7 +467,7 @@ export class Skater {
   startManual(id: string): boolean {
     if (this.airborne || this.manualId || this._speed < MANUAL_MIN_SPEED) return false;
     this.manualId = id;
-    this.balance.start(this.manualLevel);
+    this.balance.start(this.manualLevel, this.rider.manualCalm);
     this.leanReady = { plus: false, minus: false };
     return true;
   }
@@ -550,7 +554,7 @@ export class Skater {
     this._spinAngle = 0;
     this.movedTurns = 0;
     if (this._grindType !== null) return;
-    this.revertLeft = this.landedOnPipe ? REVERT_LATE : 0;
+    this.revertLeft = this.landedOnPipe ? REVERT_LATE * this.rider.revertLate : 0;
     const shift = this.queuedShift;
     this.queuedShift = null;
     if (shift) this.pressShift(shift.id);
@@ -665,14 +669,14 @@ export class Skater {
     const thrusting = this.push.update(delta, this._speed, wantPush, this.rollingOut);
     this.isPushing = this.push.phase !== 'none';
     if (onRail) {
-      this._speed = Math.max(GRIND_MIN_SPEED, this._speed * (1 - GRIND_DRAG * delta));
+      this._speed = Math.max(GRIND_MIN_SPEED, this._speed * (1 - GRIND_DRAG * this.rider.grindDrag * delta));
     } else if (thrusting) {
-      this._speed = Math.min(this._speed + this.pushThrust * delta, this.maxSpeed);
+      this._speed = Math.min(this._speed + this.pushThrust * this.rider.speed * delta, this.maxSpeed);
     } else if (this._braking) {
       this._speed = Math.max(this._speed - this.brakeForce * delta, 0);
     } else {
       // A skateboard rolls: letting go of W is cruising, not braking. On slopes gravity decides how far up a face you get
-      if (!this.airborne) this._speed = inManual || onSlope ? this._speed * (1 - SLOPE_DRAG * delta) : Math.max(0, this._speed * (1 - ROLL_DRAG * delta) - ROLL_LOSS * delta);
+      if (!this.airborne) this._speed = inManual || onSlope ? this._speed * (1 - SLOPE_DRAG * delta) : this.rolled(delta * this.rider.rolling);
       if (this._speed < 0.01 && !onSlope) this._speed = 0;
     }
     // With K pressed for a handplant the climb is easier, so an ordinary run-up makes the lip
@@ -751,7 +755,7 @@ export class Skater {
     const ownerHeld = this.chargeOwner === 'j' ? jHeld : this.chargeOwner === 'space' && input.ollieHeld;
     if (ownerHeld && !this.airborne) this.charge += delta;
     this._crouched = input.ollieHeld || (this.chargeOwner === 'j' && jHeld);
-    const popVelocity = OLLIE_MIN + (OLLIE_MAX - OLLIE_MIN) * Math.min(this.charge / OLLIE_CHARGE, 1);
+    const popVelocity = (OLLIE_MIN + (OLLIE_MAX - OLLIE_MIN) * Math.min(this.charge / OLLIE_CHARGE, 1)) * this.rider.pop;
     if (this.chargeOwner === 'space' && this.wasOllieHeld && !input.ollieHeld && !this.airborne && this.charge > 0) {
       this.manualId = null;
       this.pop(popVelocity, true);
@@ -872,12 +876,12 @@ export class Skater {
     if (this.manualId) {
       const lean = this.lean(input.forward, input.backward);
       if (this._speed < MANUAL_MIN_SPEED) this.manualId = null;
-      else if (this.balance.update(delta, lean)) {
+      else if (this.balance.update(delta, lean, this.rider)) {
         this.manualId = null;
         this.manualFailed = true;
       }
     }
-    if (this._grindType !== null && this.balance.update(delta, this.lean(input.right, input.left))) this.grindFailed = true;
+    if (this._grindType !== null && this.balance.update(delta, this.lean(input.right, input.left), this.rider)) this.grindFailed = true;
     if (!this.airborne) this.revertLeft = Math.max(0, this.revertLeft - delta);
     if (this.revertTimer >= 0 && (this.revertTimer += delta) >= REVERT_TIME) this.revertTimer = -1;
 
@@ -888,6 +892,9 @@ export class Skater {
       this.airborne = false;
     }
   }
+
+  /** The speed left after that long rolling on the flat */
+  private rolled(delta: number): number { return Math.max(0, this._speed * (1 - ROLL_DRAG * delta) - ROLL_LOSS * delta); }
 
   /** Balance input; a key still held from before the trick counts only once it has been let go */
   private lean(plus: boolean, minus: boolean): number {
@@ -931,12 +938,12 @@ export class Skater {
     const wall = this.wall!, w = this.wallBeside(wall.side, WALL_REACH + 0.6);
     wall.time += delta;
     const jump = input.ollieHeld && !this.wasOllieHeld;
-    if (!w || jump || !input.wallHeld || wall.time > WALL_TIME || !this.airborne) {
+    if (!w || jump || !input.wallHeld || wall.time > WALL_TIME * this.rider.wallTime || !this.airborne) {
       this.wall = null;
       const push = jump ? WALL_PUSH : 1;
       this.driftX = wall.x * push;
       this.driftZ = wall.z * push;
-      if (jump && this.airborne) { this.verticalVel = FLIP_POP; this.ollied = true; }
+      if (jump && this.airborne) { this.verticalVel = FLIP_POP * this.rider.pop; this.ollied = true; }
       return;
     }
     // Drawn in until the wheels are on it
@@ -985,7 +992,7 @@ export class Skater {
   /** Q and E turn the rider; let go near a half turn and it settles onto it. A K move does its own turning */
   private spin(delta: number, dir: number): void {
     if (dir !== 0 && !this.moveId) {
-      this._spinAngle += dir * (this.offPipe ? PIPE_SPIN_RATE : SPIN_RATE) * delta;
+      this._spinAngle += dir * (this.offPipe ? PIPE_SPIN_RATE : SPIN_RATE) * this.rider.spin * delta;
       return;
     }
     const off = Math.round(this._spinAngle / Math.PI) * Math.PI - this._spinAngle;

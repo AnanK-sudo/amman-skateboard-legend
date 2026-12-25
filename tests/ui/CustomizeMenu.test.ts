@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { CustomizeMenu } from '@/ui/CustomizeMenu';
 import { Customization } from '@/player/Customization';
 import { DECKS } from '@/world/decks';
+import { RIDERS } from '@/player/riderStats';
 import type { Stance } from '@/player/anim/mirror';
 
 const pressed = (sel: string) => [...document.querySelectorAll<HTMLElement>(`${sel}[aria-pressed="true"]`)];
@@ -53,6 +54,45 @@ describe('CustomizeMenu', () => {
       get('[data-skin=alien]').click();
       expect(picks).toEqual(['alien']);
       expect(pressed('[data-skin]').map((b) => b.dataset.skin)).toEqual(['alien']);
+    });
+
+    it('compares the rider you look at with the one you ride, and after picking still with the one you had', () => {
+      menu.addSkinRow(skins, 'teta', () => {});
+      const card = get('.rider-card'), stat = (key: string) => get(`[data-stat=${key}]`);
+      expect(card.textContent).toContain('Teta');
+      expect(card.querySelectorAll('.up, .down')).toHaveLength(0);
+      for (const act of ['focus', 'click'] as const) {
+        get('[data-skin=alien]')[act]();
+        expect(card.textContent).toContain('Alien');
+        expect(card.textContent).toContain('Teta');
+        expect(card.textContent).toContain(RIDERS.alien.trait.text);
+        expect(stat('pop').className).toBe('up');
+        expect(stat('speed').className).toBe('down');
+      }
+      // Moving on: the new rider is now the one to compare with
+      get('[data-skin=original]').focus();
+      expect(card.textContent).toContain('Original');
+      expect(card.textContent).toContain('Alien');
+      expect(stat('pop').className).toBe('down');
+      get('[data-skin=original]').blur();
+      expect(card.textContent).toContain('Alien');
+      expect(card.textContent).not.toContain('Original');
+    });
+
+    it('picks once, however often the same rider is pressed, and opens on the rider you have', () => {
+      const picks: string[] = [];
+      menu.addSkinRow(skins, 'alien', (id) => picks.push(id));
+      expect([...document.querySelectorAll<HTMLElement>('[data-first]')].map((b) => b.dataset.skin)).toEqual(['alien']);
+      get('[data-skin=teta]').click();
+      get('[data-skin=teta]').click();
+      expect(picks).toEqual(['teta']);
+      expect([...document.querySelectorAll<HTMLElement>('[data-first]')].map((b) => b.dataset.skin)).toEqual(['teta']);
+    });
+
+    it('shows the only rider there is without a row to pick from', () => {
+      menu.showRider(skins[2]);
+      expect(get('.rider-card').textContent).toContain('Original');
+      expect(document.querySelector('.riders')).toBeNull();
     });
 
     it('shows a portrait once it arrives', () => {

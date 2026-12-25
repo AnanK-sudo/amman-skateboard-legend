@@ -36,6 +36,8 @@ const RULES: Array<[RegExp, (e: CatalogEntry) => Kind]> = [
   [/^urban-street\/busstop_bench/, (e) => ({ collider: 'box', grind: [alongZ(e)] })],
   [/^cityprops\/(ConcreteRoadblock|Roadblock02)$/, (e) => ({ collider: 'box', grind: [alongX(e)] })],
   [/^urban-street\/Jersey_barrier/, (e) => ({ collider: 'box', grind: [alongX(e)] })],
+  // Taller than it looks: the riders with the most pop would clear the bar of the park fence from the flat
+  [/^urban-walls\/metalfence/, (e) => ({ collider: 'box', box: [e.size[0], 1.95, e.size[2]] })],
   [/^urban-walls\/(drystone_wall(_half)?_capped|plaster_wall(_half)?)$/, (e) => ({ collider: 'box', grind: [alongX(e)] })],
 ];
 
