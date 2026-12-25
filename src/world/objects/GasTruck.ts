@@ -11,20 +11,23 @@ export interface GasTruckConfig {
 }
 
 /** Lime, orange and grey: the cylinders sold in Amman */
-export const CYLINDER_COLORS = [0x86b52c, 0xd96a1f, 0x7f888d];
+export const CYLINDER_COLORS = [0x6b8f38, 0xb05a34, 0x74767b];
 
-const BLUE = 0x7cbfe6, BLUE_DARK = 0x5d9fc8, GLASS = 0x2b3a44, TYRE = 0x23221f, STEEL = 0x8f9594, TRIM = 0x3b3d3d;
-const LAMP = 0xfff2c9, AMBER = 0xf0922b, RED = 0xb52a22, DUST = 0xc2ab86;
+const BLUE = 0x6698bd, BLUE_DARK = 0x4a7596, GLASS = 0x36414a, TYRE = 0x2b2a29, STEEL = 0x8c8d8c, TRIM = 0x34363a;
+const LAMP = 0xdfe3e0, AMBER = 0xd9772b, RED = 0xa02c24, DUST = 0xa8957c, RUST = 0x6f5848;
 
 const WIDTH = 1.7;
-const BED = { z0: -2.25, z1: -0.02, floor: 0.78 };
-const AXLES = [1.42, -1.35];
-const WHEEL = 0.33;
-const BOTTLE = { radius: 0.165, height: 0.68 };
+/** The back of the cab, which sits over the front wheels */
+const CAB = 0.76;
+const BED = { z0: -2.2, z1: 0.7, floor: 0.88, side: 1.06, rail: 1.52 };
+const AXLES = [1.3, -1.3];
+const WHEEL = 0.34;
+const BOTTLE = { radius: 0.17, height: 0.7 };
 
-const material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: RAMPS.r3 });
+// Both sides are drawn for the collars of the cylinders, which are sheet metal. Only the far side casts, or the paint shades itself in stripes
+const material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: RAMPS.r3, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
 
-/** A light blue pickup loaded with gas cylinders, a horn speaker on its roof. One mesh, coloured by vertex; it faces +Z */
+/** A light blue flat-nosed pickup loaded with gas cylinders, a horn speaker on its roof. One mesh, coloured by vertex; it faces +Z */
 export class GasTruck {
   readonly mesh: THREE.Mesh;
   readonly bodies: CANNON.Body[];
@@ -36,8 +39,8 @@ export class GasTruck {
     this.mesh.rotation.y = rotation;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
 
-    // Bonnet, cab and load are different heights: [from z, to z, top]
-    this.bodies = [[1.12, 2.3, 1.05], [-0.02, 1.12, 1.78], [-2.32, -0.02, BED.floor + BOTTLE.height]].map(([z0, z1, top]) => {
+    // The cab is taller than the load: [from z, to z, top]
+    this.bodies = [[CAB, 2.24, 1.86], [-2.26, CAB, BED.floor + BOTTLE.height]].map(([z0, z1, top]) => {
       const body = new CANNON.Body({ type: CANNON.Body.STATIC, mass: 0 });
       body.addShape(new CANNON.Box(new CANNON.Vec3(WIDTH / 2, top / 2, (z1 - z0) / 2)));
       const at = new THREE.Vector3(0, top / 2, (z0 + z1) / 2).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotation).add(position);
@@ -84,86 +87,119 @@ function truckGeometry(): THREE.BufferGeometry {
   };
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-  // --- Cab and bonnet, with the front wheel arch cut out ---
+  const sides = [-1, 1];
+
+  // --- Cab: one profile over the front wheel, its windscreen running straight down to the nose ---
   const arch: [number, number][] = [];
-  for (let i = 0; i <= 6; i++) { const a = (i / 6) * Math.PI; arch.push([AXLES[0] - Math.cos(a) * 0.42, WHEEL + Math.sin(a) * 0.42]); }
-  slab([[0, 0.36], ...arch, [2.2, 0.36], [2.24, 0.62], [2.2, 0.94], [1.2, 1.08], [0.74, 1.68], [0.62, 1.74], [0.04, 1.74], [0, 1.68]], WIDTH, 0, BLUE, true, 0.05);
-  // Glass: sides, windscreen, rear window
-  for (const s of [-1, 1]) {
-    slab([[0.14, 1.12], [1.04, 1.12], [0.68, 1.6], [0.14, 1.6]], 0.02, s * (WIDTH / 2), GLASS);
-    box(0.03, 0.62, 0.02, s * (WIDTH / 2), 0.78, 0.06, BLUE_DARK);
-    box(0.03, 0.62, 0.02, s * (WIDTH / 2), 0.78, 0.98, BLUE_DARK);
-    box(0.04, 0.03, 0.14, s * (WIDTH / 2 + 0.01), 0.98, 0.2, TRIM);
-    // Mirrors on stalks
-    bar(v(s * 0.84, 1.14, 1.02), v(s * 0.97, 1.24, 1.05), 0.012, TRIM);
-    box(0.05, 0.2, 0.13, s * 0.98, 1.28, 1.05, TRIM);
+  for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI; arch.push([AXLES[0] - Math.cos(a) * 0.42, 0.4 + Math.sin(a) * 0.38]); }
+  slab([[CAB, 0.4], ...arch, [2.1, 0.4], [2.15, 0.5], [2.15, 0.94], [2.08, 1.08], [1.68, 1.76], [1.54, 1.85], [CAB + 0.08, 1.86], [CAB, 1.8]], WIDTH, 0, BLUE, true, 0.05);
+  const slope = Math.atan2(0.4, 0.68);
+  const onScreen = (w: number, h: number, d: number, x: number, up: number, color: number) =>
+    add(new THREE.BoxGeometry(w, h, d).translate(x, up, 0).rotateX(-slope).translate(0, 1.42, 1.88), color);
+  onScreen(WIDTH - 0.18, 0.72, 0.03, 0, 0, TRIM);
+  onScreen(WIDTH - 0.28, 0.62, 0.05, 0, 0.01, GLASS);
+  for (const x of [-0.38, 0.22]) add(new THREE.BoxGeometry(0.46, 0.015, 0.02).rotateZ(-0.32).translate(x, -0.25, 0.04).rotateX(-slope).translate(0, 1.42, 1.88), TRIM);
+  for (const s of sides) {
+    const x = s * (WIDTH / 2);
+    slab([[0.88, 1.12], [1.97, 1.12], [1.63, 1.71], [0.88, 1.71]], 0.016, x, TRIM);
+    slab([[0.93, 1.16], [1.89, 1.16], [1.6, 1.67], [0.93, 1.67]], 0.028, x, GLASS);
+    // Door seams, the crease along it and its handle
+    box(0.012, 0.26, 0.015, x, 0.96, 0.86, BLUE_DARK);
+    box(0.012, 0.3, 0.015, x, 0.94, 1.9, BLUE_DARK);
+    box(0.014, 0.018, 1.36, x, 0.84, 1.44, BLUE_DARK);
+    box(0.03, 0.035, 0.13, x, 1.02, 0.98, TRIM);
+    box(0.03, 0.09, 0.05, x, 1.62, 0.82, AMBER);
+    bar(v(s * 0.84, 1.16, 1.86), v(s * 0.96, 1.2, 1.94), 0.014, TRIM);
+    box(0.08, 0.17, 0.2, s * 0.97, 1.24, 1.93, TRIM);
   }
-  const screen = new THREE.BoxGeometry(WIDTH - 0.26, 0.6, 0.02).rotateX(-Math.atan2(0.46, 0.6)).translate(0, 1.385, 0.985);
-  add(screen, GLASS);
-  box(WIDTH - 0.4, 0.4, 0.02, 0, 1.4, -0.005, GLASS);
+  box(WIDTH - 0.4, 0.36, 0.02, 0, 1.52, CAB - 0.005, GLASS);
 
-  // --- Face ---
-  box(WIDTH - 0.5, 0.2, 0.04, 0, 0.8, 2.22, TRIM);
-  for (const y of [0.75, 0.8, 0.85]) box(WIDTH - 0.56, 0.015, 0.05, 0, y, 2.23, STEEL);
-  for (const s of [-1, 1]) {
-    box(0.2, 0.17, 0.05, s * 0.68, 0.8, 2.225, LAMP);
-    box(0.06, 0.12, 0.06, s * 0.81, 0.62, 2.2, AMBER);
+  // --- Face: lamps wrapping the corners, a slim grille, a black bumper ---
+  box(0.92, 0.17, 0.03, 0, 0.83, 2.15, STEEL);
+  box(0.84, 0.1, 0.04, 0, 0.815, 2.155, TRIM);
+  for (const y of [0.795, 0.835]) box(0.82, 0.012, 0.05, 0, y, 2.155, STEEL);
+  for (const s of sides) {
+    box(0.36, 0.2, 0.03, s * 0.65, 0.83, 2.15, TRIM);
+    box(0.24, 0.15, 0.05, s * 0.6, 0.83, 2.15, LAMP);
+    box(0.09, 0.16, 0.1, s * 0.8, 0.83, 2.12, AMBER);
+    box(0.06, 0.24, 0.36, s * (WIDTH / 2 - 0.005), 0.53, 2.0, TRIM);
+    box(0.18, 0.06, 0.03, s * 0.58, 0.56, 2.24, AMBER);
   }
-  box(WIDTH + 0.04, 0.17, 0.14, 0, 0.45, 2.27, STEEL);
-  box(0.44, 0.11, 0.02, 0, 0.47, 2.35, 0xe9e6da);
+  box(WIDTH + 0.05, 0.24, 0.14, 0, 0.53, 2.16, TRIM);
+  box(0.42, 0.12, 0.02, 0, 0.55, 2.24, 0xc9c6bd);
+  box(WIDTH - 0.12, 0.1, 0.1, 0, 0.38, 2.12, BLUE, true);
 
-  // --- Chassis and bed ---
-  box(1.0, 0.16, 4.2, 0, 0.5, 0, TRIM);
-  const length = BED.z1 - BED.z0, middle = (BED.z0 + BED.z1) / 2;
-  box(WIDTH, 0.08, length, 0, BED.floor - 0.04, middle, BLUE_DARK, true);
-  for (const s of [-1, 1]) {
-    box(0.05, 0.24, length, s * (WIDTH / 2 - 0.025), BED.floor + 0.06, middle, BLUE, true);
-    box(0.07, 0.04, length, s * (WIDTH / 2 - 0.025), BED.floor + 0.19, middle, BLUE_DARK);
-    // Flaps over the back wheels
-    box(0.06, 0.1, 1.0, s * (WIDTH / 2 - 0.03), 0.69, AXLES[1], BLUE_DARK, true);
-    box(0.12, 0.2, 0.04, s * 0.74, 0.62, BED.z0 - 0.03, RED);
-    box(0.12, 0.05, 0.045, s * 0.74, 0.7, BED.z0 - 0.03, AMBER);
-  }
-  box(WIDTH, 0.24, 0.05, 0, BED.floor + 0.06, BED.z0, BLUE, true);
-  box(WIDTH - 0.1, 0.24, 0.05, 0, BED.floor + 0.06, BED.z1 - 0.03, BLUE, true);
-  box(WIDTH, 0.1, 0.08, 0, 0.44, BED.z0 - 0.03, STEEL);
-  // The rack that holds the load in
-  const top = BED.floor + 0.6, side = WIDTH / 2 - 0.03, ends = [BED.z0 + 0.03, BED.z1 - 0.04];
-  for (const s of [-1, 1]) {
-    for (let i = 0; i <= 3; i++) { const z = THREE.MathUtils.lerp(ends[0], ends[1], i / 3); bar(v(s * side, BED.floor, z), v(s * side, top, z), 0.018, BLUE_DARK); }
-    for (const y of [top, top - 0.19]) bar(v(s * side, y, ends[0]), v(s * side, y, ends[1]), 0.018, BLUE);
-  }
-  for (const z of ends) for (const y of [top, top - 0.2]) bar(v(-side, y, z), v(side, y, z), 0.018, BLUE);
-
-  // --- Wheels ---
-  for (const z of AXLES) for (const s of [-1, 1]) {
-    const wheel = (r: number, w: number, x: number, color: number) => add(new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2).translate(s * x, WHEEL, z), color);
-    wheel(WHEEL, 0.2, 0.74, TYRE);
-    wheel(0.2, 0.21, 0.74, STEEL);
-    wheel(0.07, 0.23, 0.74, TRIM);
+  // --- Chassis, tank, and the guards round the back wheels ---
+  for (const s of sides) box(0.1, 0.14, 4.0, s * 0.38, 0.6, 0, TRIM);
+  box(0.3, 0.26, 0.56, 0.62, 0.56, -0.05, TRIM);
+  box(0.3, 0.2, 0.4, -0.62, 0.58, 0.05, TRIM);
+  for (const s of sides) {
+    const guard = (length: number, y: number, z: number, tilt: number) => add(new THREE.BoxGeometry(0.3, 0.035, length).rotateX(tilt).translate(s * 0.7, y, z), BLUE_DARK);
+    guard(0.5, 0.77, AXLES[1], 0);
+    guard(0.32, 0.67, AXLES[1] + 0.35, 0.75);
+    guard(0.32, 0.67, AXLES[1] - 0.35, -0.75);
+    box(0.28, 0.24, 0.02, s * 0.7, 0.44, AXLES[1] - 0.47, TRIM);
+    box(0.28, 0.2, 0.02, s * 0.7, 0.4, 0.82, TRIM);
   }
 
-  // --- Cylinders: four across, six deep, the colours mixed ---
-  // Eight of each colour: 0 lime, 1 orange, 2 grey
-  const load = ['0120', '2101', '1022', '0210', '2112', '1020'];
-  for (let row = 0; row < 6; row++) for (let i = 0; i < 4; i++) {
-    bottle((i - 1.5) * 0.385, BED.floor, THREE.MathUtils.lerp(BED.z0 + 0.24, BED.z1 - 0.26, row / 5), CYLINDER_COLORS[Number(load[row][i])]);
+  // --- Bed: folded steel sides with a rack above them, open at the back ---
+  const length = BED.z1 - BED.z0, middle = (BED.z0 + BED.z1) / 2, low = BED.floor - 0.1, tall = BED.side - low;
+  box(WIDTH, 0.06, length, 0, BED.floor - 0.03, middle, BLUE_DARK);
+  for (const s of sides) {
+    const x = s * (WIDTH / 2);
+    box(0.05, tall, length, x, low + tall / 2, middle, BLUE, true);
+    for (const y of [low + 0.02, low + 0.14, BED.side]) box(0.075, 0.03, length + 0.02, x, y, middle, BLUE_DARK);
+    // Where the paint has gone: along the bottom edge and at the corners
+    for (const [z, w, y, h] of [[-2.0, 0.3, low + 0.06, 0.04], [-1.1, 0.16, low + 0.05, 0.03], [0.3, 0.22, low + 0.055, 0.035], [-2.1, 0.14, BED.side - 0.06, 0.05]]) box(0.053, h, w, x, y, z, RUST);
+    for (const z of [-1.7, -0.5, 0.45]) box(0.09, 0.05, 0.04, x, low + 0.02, z, STEEL);
+    const posts = 6;
+    for (let i = 0; i < posts; i++) box(0.04, BED.rail - BED.side, 0.04, x, (BED.rail + BED.side) / 2, THREE.MathUtils.lerp(BED.z0 + 0.02, BED.z1 - 0.06, i / (posts - 1)), BLUE);
+    box(0.045, 0.045, length, x, BED.rail, middle, BLUE);
+    box(0.035, 0.035, length, x, (BED.rail + BED.side) / 2 + 0.02, middle, BLUE);
+    box(0.13, 0.2, 0.04, s * 0.72, 0.64, BED.z0 - 0.03, RED);
+    box(0.13, 0.06, 0.045, s * 0.72, 0.72, BED.z0 - 0.03, AMBER);
+    // The hoop behind the cab
+    box(0.05, 0.42, 0.05, x - s * 0.02, BED.rail + 0.2, BED.z1 - 0.04, BLUE);
   }
-  function bottle(x: number, y: number, z: number, color: number): void {
-    const { radius: r, height: h } = BOTTLE;
-    const profile = [[r * 0.86, 0], [r * 0.86, 0.04], [r, 0.08], [r, h * 0.6], [r * 0.8, h * 0.73], [r * 0.25, h * 0.79]].map(([px, py]) => new THREE.Vector2(px, py));
+  box(WIDTH, 0.05, 0.05, 0, BED.rail + 0.41, BED.z1 - 0.04, BLUE);
+  box(WIDTH - 0.05, tall, 0.05, 0, low + tall / 2, BED.z0, BLUE, true);
+  box(WIDTH, 0.03, 0.075, 0, BED.side, BED.z0, BLUE_DARK);
+  box(WIDTH - 0.05, tall + 0.1, 0.04, 0, low + tall / 2, BED.z1 - 0.02, BLUE_DARK);
+  box(WIDTH - 0.1, 0.1, 0.06, 0, 0.5, BED.z0 - 0.02, TRIM);
+
+  // --- Wheels: pressed steel, a darker dish round the hub ---
+  for (const z of AXLES) for (const s of sides) {
+    const wheel = (r: number, w: number, color: number) => add(new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2).translate(s * 0.73, WHEEL, z), color);
+    wheel(WHEEL, 0.2, TYRE);
+    wheel(0.215, 0.21, STEEL);
+    wheel(0.15, 0.215, 0x5e5f5f);
+    wheel(0.085, 0.24, STEEL);
+  }
+
+  // --- Cylinders, seven rows of four: 0 lime, 1 orange, 2 grey ---
+  const load = ['0121', '2102', '1020', '0212', '2101', '1220', '0112'];
+  load.forEach((row, r) => [...row].forEach((c, i) => {
+    // A different turn for each collar, so they do not stand like soldiers
+    bottle((i - 1.5) * 0.39, THREE.MathUtils.lerp(BED.z0 + 0.24, BED.z1 - 0.26, r / (load.length - 1)), CYLINDER_COLORS[Number(c)], r * 2.1 + i * 1.3);
+  }));
+  function bottle(x: number, z: number, color: number, turn: number): void {
+    const { radius: r, height: h } = BOTTLE, y = BED.floor;
+    const profile = [[r * 0.9, 0], [r, 0.05], [r, h * 0.58], [r * 0.84, h * 0.7], [r * 0.4, h * 0.77], [0.01, h * 0.78]].map(([px, py]) => new THREE.Vector2(px, py));
     add(new THREE.LatheGeometry(profile, 8).translate(x, y, z), color);
-    // The valve and the collar you carry it by
-    add(new THREE.CylinderGeometry(0.022, 0.028, 0.08, 5).translate(x, y + h * 0.84, z), 0xc79b3b);
-    add(new THREE.TorusGeometry(r * 0.56, 0.013, 3, 7).rotateX(Math.PI / 2).translate(x, y + h - 0.013, z), color);
-    for (const a of [0.4, 2.5, 4.6]) bar(v(x + Math.cos(a) * r * 0.56, y + h * 0.74, z + Math.sin(a) * r * 0.56), v(x + Math.cos(a) * r * 0.56, y + h - 0.013, z + Math.sin(a) * r * 0.56), 0.012, color, 3);
+    add(new THREE.CylinderGeometry(0.02, 0.03, 0.09, 5).translate(x, y + h * 0.83, z), 0x7a5a38);
+    // The collar: a C of sheet metal on three feet, open toward the valve
+    const rim = r * 0.62;
+    const sheet = (height: number, at: number, from: number, sweep: number, parts: number) =>
+      add(new THREE.CylinderGeometry(rim, rim, height, parts, 1, true, turn + from, sweep).translate(x, y + at, z), color);
+    sheet(0.06, h - 0.03, 0, 5.2, 7);
+    for (const from of [0, 2.2, 4.5]) sheet(h * 0.24, h * 0.84, from, 0.7, 1);
   }
 
-  // --- The horn that plays the tune ---
-  bar(v(0, 1.72, 0.45), v(0, 1.9, 0.45), 0.025, TRIM);
-  add(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 8).rotateX(Math.PI / 2).translate(0, 1.95, 0.36), TRIM);
-  add(new THREE.CylinderGeometry(0.19, 0.05, 0.28, 12, 1).rotateX(Math.PI / 2).translate(0, 1.95, 0.57), STEEL);
-  add(new THREE.CircleGeometry(0.15, 12).translate(0, 1.95, 0.715), TRIM);
+  // --- The horn that plays the tune, on the back of the roof ---
+  box(0.05, 0.1, 0.05, 0.1, 1.9, 1.0, TRIM);
+  add(new THREE.CylinderGeometry(0.065, 0.065, 0.16, 8).rotateX(Math.PI / 2).translate(0.1, 2.0, 0.96), TRIM);
+  add(new THREE.CylinderGeometry(0.17, 0.045, 0.26, 12, 1, true).rotateX(Math.PI / 2).translate(0.1, 2.0, 1.17), 0xa9a69c);
+  add(new THREE.CylinderGeometry(0.035, 0.05, 0.12, 8).rotateX(Math.PI / 2).translate(0.1, 2.0, 1.2), 0xa9a69c);
 
   return mergeGeometries(parts)!;
 }
