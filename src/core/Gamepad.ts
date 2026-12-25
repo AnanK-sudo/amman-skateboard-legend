@@ -1,7 +1,7 @@
 /** Standard pad layout. Playing and menus share one path: a button press is a key press */
 const PLAY: Record<number, string> = {
   0: 'Space', 1: 'KeyL', 2: 'KeyJ', 3: 'KeyF', 4: 'KeyQ', 5: 'KeyE', 6: 'KeyK', 7: 'ShiftLeft', 8: 'KeyR', 9: 'Escape',
-  10: 'KeyC', 12: 'KeyW', 13: 'KeyS', 14: 'KeyA', 15: 'KeyD',
+  10: 'KeyC', 11: 'KeyV', 12: 'KeyW', 13: 'KeyS', 14: 'KeyA', 15: 'KeyD',
 };
 const MENU: Record<number, string> = { 0: 'Enter', 1: 'Escape', 9: 'Escape', 12: 'KeyW', 13: 'KeyS', 14: 'KeyA', 15: 'KeyD' };
 

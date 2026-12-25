@@ -1,5 +1,6 @@
 import { Screen } from './Screen';
 import { button, el } from './dom';
+import { VIEW_NAMES } from '@/player/cameraViews';
 import type { Quality, Settings, SettingsData } from '@/core/Settings';
 
 const QUALITIES: [Quality, string][] = [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']];
@@ -34,6 +35,7 @@ export class SettingsMenu extends Screen {
       slider('Sound', 'sound'),
       slider('Music', 'music'),
       choice('Light', 'time', [['auto', 'Amman now'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']]),
+      choice('Camera', 'view', VIEW_NAMES),
       choice('Picture', 'quality', QUALITIES),
       onOff('Camera shake', 'shake'),
       onOff('Slow motion', 'slowMotion'),

@@ -33,7 +33,7 @@ const GROUPS: [string, Row[]][] = [
   ]],
   ['On foot and the rest', [
     ['[W] [A] [S] [D]', 'Walk', ''], ['[Shift]', 'Run', ''], ['[E]', 'Back on the board, or just walk up to it', ''],
-    ['Right mouse', 'Look around', ''], ['[Tab]', 'Next part of town', ''], ['[T]', 'This list', ''], ['[Esc]', 'Pause', ''],
+    ['[V]', 'Camera: close, far, film, rider\'s eyes', ''], ['Right mouse', 'Look around', ''], ['[Tab]', 'Next part of town', ''], ['[T]', 'This list', ''], ['[Esc]', 'Pause', ''],
   ]],
 ];
 

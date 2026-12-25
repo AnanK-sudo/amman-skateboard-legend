@@ -48,6 +48,11 @@ describe('Airs off a ramp', () => {
     expect(r.skater.fakie).toBe(false);
   });
 
+  it('know the stance they started in, not the one the ramp turned it into', () => {
+    expect(air().landing.fromFakie).toBe(false);
+    expect(air(r => ({ backward: r.skater.isAirborne })).landing.fromFakie).toBe(false);
+  });
+
   it('leave the turning to a player who spins, and count it', () => {
     const { landing } = air(r => ({ spinLeft: r.skater.isAirborne }));
     expect(landing.airTurn).toBe(0);

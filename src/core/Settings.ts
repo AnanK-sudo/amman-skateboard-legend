@@ -1,4 +1,5 @@
 import type { TimeChoice } from './TimeOfDay';
+import type { CameraView } from '@/player/cameraViews';
 
 export type Quality = 'auto' | 'high' | 'medium' | 'low';
 
@@ -8,6 +9,7 @@ export interface SettingsData {
   sound: number;
   music: number;
   quality: Quality;
+  view: CameraView;
   shake: boolean;
   /** Slow motion, freezes and the big-move camera */
   slowMotion: boolean;
@@ -15,7 +17,7 @@ export interface SettingsData {
 }
 
 const KEY = 'anan_skate_settings';
-const DEFAULTS: SettingsData = { time: 'auto', sound: 0.8, music: 0.5, quality: 'auto', shake: true, slowMotion: true, hints: true };
+const DEFAULTS: SettingsData = { time: 'auto', sound: 0.8, music: 0.5, quality: 'auto', view: 'close', shake: true, slowMotion: true, hints: true };
 
 /** Player preferences, saved as they change */
 export class Settings {

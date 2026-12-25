@@ -21,6 +21,7 @@ import { Walker } from '@/player/Walker';
 import { readTricks } from '@/player/tricks/TrickInput';
 import { judgeLanding, judgeWallHit, type BailReason } from '@/player/LandingJudge';
 import { FollowCamera } from '@/player/Camera';
+import { nextView, viewName } from '@/player/cameraViews';
 import { TrickFraming } from '@/player/TrickFraming';
 import { contactUnder, firstHit, groundHit } from '@/player/physicsRays';
 import { TrickSystem } from '@/player/TrickSystem';
@@ -129,6 +130,7 @@ const skinSwitcher = new SkinSwitcher(skinLoader, (s) => skaterModel.setCharacte
 const pickSkin = (id: string) => skinSwitcher.pick(skinById(id, skins)).catch((e) => console.error('[skins] rider failed to load', e));
 
 // --- Camera and picture ---
+const _head = new THREE.Vector3(), _gaze = new THREE.Quaternion();
 const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
 const trickFraming = new TrickFraming();
 const stageCam = new StageCamera();
@@ -434,7 +436,7 @@ let airTime = 0;
 /** Seconds in the air worth a mention */
 const BIG_AIR = 1.3;
 
-const _focus = new THREE.Vector3();
+const _focus = new THREE.Vector3(), _middle = new THREE.Vector3();
 /** Where the gas seller's tune comes from */
 const _horn = new THREE.Vector3();
 /** Points for every metre ground and every second of a manual, on top of the trick itself */
@@ -703,7 +705,7 @@ function ride(delta: number): void {
 }
 
 function land(landing: NonNullable<ReturnType<Skater['consumeLanding']>>): void {
-  const fakieBefore = skater.fakie;
+  const fakieBefore = landing.fromFakie;
   const airTurn = landing.airTurn === 0 ? null : landing.airTurn * skater.chest > 0 ? 'Frontside' : 'Backside';
   trickSystem.landAir({ ...landing, airTurn }, fakieBefore);
   skater.landClean(landing.halfTurns + landing.moveTurns);
@@ -747,6 +749,8 @@ function drawRider(delta: number, pose: ReturnType<RiderMode['pose']>): void {
     board: { position: board.position, yaw: board.yaw, pitch: board.pitch, roll: board.roll, wheelsUp: board.wheelsUp, speed: Math.hypot(board.velocity.x, board.velocity.z) },
   });
   _focus.set(pose.feet.x, pose.feet.y + 0.9, pose.feet.z);
+  // The middle of the body: on a wall it is out over the ramp, not above the board
+  _middle.set(0, 0.9, 0).applyQuaternion(skaterModel.group.quaternion).add(pose.feet);
   const under = contactUnder(physics.world, pose.feet.x, pose.feet.y, pose.feet.z, pose.yaw, pose.feet.y + 0.3);
   if (under) groundShadow.update(pose.feet.x, under.y, pose.feet.z, Math.max(0, pose.feet.y - under.y), under);
 }
@@ -816,6 +820,7 @@ function updateStage(delta: number, view: Stage): void {
   drawRider(delta, pose);
   if (ready) updateWorld(delta, false);
   const panel = document.querySelector<HTMLElement>('.screen:not([hidden]) .panel');
+  skaterModel.headless = false;
   stageCam.update(delta, followCam.camera, view, pose.feet, pose.yaw, panel?.offsetWidth ?? 0);
   boardTrail.clear();
 }
@@ -835,6 +840,7 @@ function updatePlay(rawDelta: number): void {
   }
   if (input.justPressed('Tab')) { void travel(zones[(zones.indexOf(zone) + 1) % zones.length]); return; }
   if (input.justPressed('KeyR')) retry();
+  if (input.justPressed('KeyV')) { settings.set('view', nextView(settings.values.view)); hud.tag(`Camera: ${viewName(settings.values.view)}`); }
   if (input.justPressed('KeyC') && riderMode.mode === 'riding') { hud.tag(skater.toggleCruise() ? 'Cruising' : 'Cruise off'); did.add('cruise'); }
 
   followCam.freeLook(input.isMouseDown(2) || pad.look.x !== 0 || pad.look.y !== 0, input.mouseDelta.x + pad.look.x * 700 * rawDelta, input.mouseDelta.y + pad.look.y * 400 * rawDelta);
@@ -856,7 +862,10 @@ function updatePlay(rawDelta: number): void {
   drawRider(delta, pose);
   trackZone();
   const mode = riding ? 'ride' : riderMode.mode === 'bailing' ? 'bail' : 'walk';
-  followCam.update(delta, _focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, trickFraming.update(delta, riding ? skater.framingCue : 'off'), skaterModel.chestSide, mode);
+  followCam.update(delta, riding ? _middle : _focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, trickFraming.update(delta, riding ? skater.framingCue : 'off'), skaterModel.chestSide, mode);
+  const inEyes = followCam.view === 'eyes' && riding && skaterModel.eyes(_head, _gaze, skater.spinAngle);
+  skaterModel.headless = inEyes;
+  if (inEyes) followCam.throughEyes(delta, _head, _gaze, skater.speed / skater.maxSpeed);
   const shake = cameraShake.update(delta);
   if (settings.values.shake) followCam.camera.position.add(shake);
 
@@ -952,6 +961,7 @@ settings.onChange((s) => {
   music.setVolume(s.music);
   if (s.sound <= 0) stopLoops();
   quality.choose(s.quality);
+  followCam.view = s.view;
   if (lamps) timeOfDay.set(s.time);
 });
 goals.zone = zone.id;

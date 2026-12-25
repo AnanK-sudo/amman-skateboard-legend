@@ -47,6 +47,8 @@ export interface LandingEvent {
   moveTurns: number;
   /** The rider only turned round to come back down nose first: 1 left, -1 right, 0 anything else. Not a spin */
   airTurn: -1 | 0 | 1;
+  /** Riding fakie at take-off; touching down on a ramp has already turned the stance round */
+  fromFakie: boolean;
 }
 
 /** What became of a K press */
@@ -249,6 +251,7 @@ export class Skater {
   chest: 1 | -1 = 1;
   /** Which way this pipe air turns round by itself, 0 when it does not */
   private airTurn: -1 | 0 | 1 = 0;
+  private fromFakie = false;
   private level = 0;
   /** Level direction out of the last steep face */
   private faceX = 0;
@@ -1228,6 +1231,7 @@ export class Skater {
   }
 
   private leaveGround(velocity: number): void {
+    this.fromFakie = this._fakie;
     this.wallSpent = false;
     this.offPipe = false;
     this.airTurn = 0;
@@ -1276,6 +1280,7 @@ export class Skater {
       ollied: this.ollied,
       offPipe: this.offPipe,
       moveTurns: this.movedTurns,
+      fromFakie: this.fromFakie,
       airTurn: this.offPipe && Math.abs(Math.round(this._spinAngle / Math.PI)) === 1 ? this.airTurn : 0,
     };
     this.verticalVel = 0;

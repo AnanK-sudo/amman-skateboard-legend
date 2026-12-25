@@ -121,6 +121,18 @@ export class SkaterModel {
   /** +1 when the chest faces the right of travel (regular), -1 for goofy */
   get chestSide(): number { return stanceSign(this.stance); }
 
+  /** For the rider's own view: where the head is, how board and body lie (nose along +Z). False with no model yet */
+  eyes(head: THREE.Vector3, body: THREE.Quaternion, turn: number): boolean {
+    const bone = this.character?.getObjectByName('mixamorigHead');
+    if (!bone) return false;
+    bone.getWorldPosition(head);
+    body.copy(this.group.quaternion).multiply(_q1.setFromAxisAngle(UP, turn));
+    return true;
+  }
+
+  /** The head is folded away while the camera is in it */
+  set headless(on: boolean) { this.character?.getObjectByName('mixamorigHead')?.scale.setScalar(on ? 0.001 : 1); }
+
   constructor(scene: THREE.Scene) {
     this.group = new THREE.Group();
     // Heading first, then the slope under the board: pitch about the rider's side axis, roll about the heading
