@@ -31,7 +31,7 @@ import { mergeGrindPaths } from '@/player/grindMerge';
 import { isSignature } from '@/player/tricks/moves';
 import { Customization } from '@/player/Customization';
 import { SkaterModel, loadOriginalSkater } from '@/player/SkaterModel';
-import { availableSkins, skinById, SkinLoader, SkinSwitcher } from '@/player/skins';
+import { availableSkins, skinById, SKINS, SkinLoader, SkinSwitcher } from '@/player/skins';
 import { renderPortraits } from '@/player/skinPortraits';
 import { DECKS, deckById } from '@/world/decks';
 import type { Region } from '@/world/OpenWorld';
@@ -48,6 +48,11 @@ import { UnlockManager } from '@/progression/UnlockManager';
 import { newlyUnlocked } from '@/progression/DeckUnlocks';
 import { StatsTracker } from '@/progression/StatsTracker';
 import { ScoreRun } from '@/progression/ScoreRun';
+import { RunBoards } from '@/progression/boards/RunBoards';
+import { LocalLeaderboardStore } from '@/progression/boards/LocalLeaderboardStore';
+import { houseScores } from '@/progression/boards/house';
+import { standing } from '@/progression/boards/medals';
+import type { DailyPlan } from '@/progression/boards/daily';
 import { Collectibles } from '@/progression/Collectibles';
 import { SparkSystem } from '@/effects/SparkSystem';
 import { CameraShake } from '@/effects/CameraShake';
@@ -71,6 +76,7 @@ import { SettingsMenu } from '@/ui/SettingsMenu';
 import { GoalsMenu } from '@/ui/GoalsMenu';
 import { TrickList } from '@/ui/TrickList';
 import { ResultScreen } from '@/ui/ResultScreen';
+import { BoardsMenu } from '@/ui/BoardsMenu';
 import { TouchControls, isTouch } from '@/ui/TouchControls';
 import { keyNames } from '@/ui/dom';
 
@@ -173,6 +179,9 @@ const comboWindow = new ComboWindow();
 const special = new SpecialMeter();
 const stats = new StatsTracker();
 const run = new ScoreRun();
+// Names only: the house scores need none of the models, which GitHub Pages lacks
+const boards = new RunBoards(new LocalLeaderboardStore(houseScores(SKINS.filter((s) => s.character))));
+trickSystem.worth = (id) => run.pay(id);
 const goals = new ChallengeManager(CHALLENGES);
 goals.loadCompleted(save.completedChallenges);
 const unlockManager = new UnlockManager(save.completedChallenges);
@@ -243,6 +252,7 @@ function play(): void {
   for (const s of [mainMenu, pauseMenu, trickList, result]) s.hide();
   state = 'play';
   setStage(null);
+  setLight();
   // Keys pressed in the menu, and any held before it, mean nothing now
   releaseKeys();
   input.clear();
@@ -272,21 +282,23 @@ function toTitle(): void {
   dropCombo();
   run.cancel();
   hud.setClock(null);
+  setLight();
   placeAt(homeOf(zone.region));
   state = 'title';
   hud.setVisible(false);
   mainMenu.setZone(zone.id);
   mainMenu.show();
-  showRecord();
+  void showRecord();
   setStage('title');
 }
 
-function showRecord(): void {
-  const best = stats.best(zone.id);
-  mainMenu.setRecord(best.bestRun || best.bestCombo
-    ? `Your best in ${zone.name}: run ${best.bestRun.toLocaleString('en')}, combo ${best.bestCombo.toLocaleString('en')}`
-    : `No scores in ${zone.name} yet`);
+async function showRecord(): Promise<void> {
+  const [records, today] = await Promise.all([Promise.all(zones.map(async (z) => [z.id, await boards.record(z.id)] as const)), boards.todayRecord()]);
+  mainMenu.setRecords({ zones: Object.fromEntries(records), today });
 }
+
+/** A daily run brings its own light */
+function setLight(): void { timeOfDay.set(run.active && boards.daily ? boards.daily.time : settings.values.time); }
 
 /** Puts the rider on the board there, with nothing held over from before */
 function placeAt(spot: { x: number; y: number; z: number; yaw: number }): void {
@@ -302,14 +314,14 @@ function placeAt(spot: { x: number; y: number; z: number; yaw: number }): void {
 }
 
 /** Behind a cover, to the start spot of a zone */
-async function travel(to: (typeof zones)[number], then?: () => void): Promise<void> {
+async function travel(to: (typeof zones)[number], then?: () => void, note = then ? 'Two minutes' : ''): Promise<void> {
   if (cover.isActive) return;
   if (state !== 'title') {
     cashOut();
     play();
   }
   engine.pause();
-  await cover.play(to.name, then ? 'Two minutes' : '', () => {
+  await cover.play(to.name, note, () => {
     zone = to;
     safeSpot.set(homeOf(to.region));
     placeAt(homeOf(to.region));
@@ -318,22 +330,33 @@ async function travel(to: (typeof zones)[number], then?: () => void): Promise<vo
   if (state === 'play') { input.clear(); engine.resume(); }
 }
 
-function startRun(): void {
-  void travel(zone, () => {
+function startRun(daily: DailyPlan | null = null): void {
+  const at = daily ? zones.find((z) => z.id === daily.zone)! : zone;
+  void travel(at, () => {
     trickSystem.bail();
     special.bail();
-    run.start();
+    run.start(daily?.twist);
+    boards.begin(at.id, daily);
     play();
+    if (daily) hud.tag(daily.twist.rule, 'gold', 5);
     engine.pause();
     refreshScore();
-  });
+  }, daily?.twist.rule);
+}
+
+/** The same kind of run once more, where the last one was */
+function runAgain(): void {
+  if (boards.daily) { startRun(boards.today()); return; }
+  zone = zones.find((z) => z.id === boards.zone) ?? zone;
+  startRun();
 }
 
 const zoneChoices = zones.map(({ id, name }) => ({ id, name }));
 const pauseMenu = new PauseMenu(zoneChoices, {
   onResume: play,
-  onRun: startRun,
-  onEndRun: () => { run.cancel(); hud.setClock(null); refreshScore(); play(); },
+  onRun: () => { if (run.active) runAgain(); else startRun(); },
+  onEndRun: () => { dropCombo(); run.cancel(); hud.setClock(null); refreshScore(); play(); },
+  onBoards: () => openFrom(pauseMenu, boardsMenu),
   onGoals: () => openFrom(pauseMenu, goalsMenu),
   onCustomize: () => { openFrom(pauseMenu, customizeMenu, 'rider'); void makePortraits(); },
   onTricks: () => openFrom(pauseMenu, trickList),
@@ -344,6 +367,8 @@ const pauseMenu = new PauseMenu(zoneChoices, {
 const mainMenu = new MainMenu(zoneChoices, zone.id, {
   onPlay: play,
   onRun: () => { play(); startRun(); },
+  onDaily: () => { play(); startRun(boards.today()); },
+  onBoards: () => openFrom(mainMenu, boardsMenu),
   onGoals: () => openFrom(mainMenu, goalsMenu),
   onCustomize: () => { openFrom(mainMenu, customizeMenu, 'rider'); void makePortraits(); },
   onTricks: () => openFrom(mainMenu, trickList),
@@ -354,11 +379,11 @@ const mainMenu = new MainMenu(zoneChoices, zone.id, {
     SaveManager.save(save);
     safeSpot.set(homeOf(zone.region));
     placeAt(homeOf(zone.region));
-    showRecord();
   },
 });
 const settingsMenu = new SettingsMenu(settings, () => closeTo(settingsMenu));
 const goalsMenu = new GoalsMenu(zoneChoices, goals, gaps, () => closeTo(goalsMenu));
+const boardsMenu = new BoardsMenu(zoneChoices, { store: boards.store, here: () => zone.id, today: () => boards.today(), riderName: (id) => SKINS.find((s) => s.id === id)?.name ?? '' }, () => closeTo(boardsMenu));
 /** Opened with T while riding, it goes straight back to riding */
 let listFromRide = false;
 const trickList = new TrickList(() => {
@@ -366,7 +391,7 @@ const trickList = new TrickList(() => {
   listFromRide = false;
   play();
 });
-const result = new ResultScreen({ onAgain: () => { result.hide(); startRun(); }, onDone: play });
+const result = new ResultScreen({ onAgain: () => { result.hide(); runAgain(); }, onDone: play, onTag: (text) => boards.rename(text) });
 
 const customizeMenu = new CustomizeMenu(customization, () => skaterModel.setBodyColor(customization.getStyle().shirtColor));
 customizeMenu.setOnClose(() => closeTo(customizeMenu));
@@ -571,8 +596,11 @@ function cashOut(): void {
   stats.onComboCashed(score);
   audio.playScoreDing();
   cameraShake.trigger(0.08);
+  // A daily run pays by its own rules, so its combos stay off the records
+  const plain = !(run.active && boards.daily);
+  if (plain) void boards.combo(zone.id, score, links, riderId()).catch(() => {});
   // The very first score in a zone beats nothing, so it is not announced
-  if (stats.record(zone.id, 'bestCombo', score)) hud.tag(`Best combo in ${zone.name}`, 'gold');
+  if (plain && stats.record(zone.id, 'bestCombo', score)) hud.tag(`Best combo in ${zone.name}`, 'gold');
   save.highScore = Math.max(save.highScore, sessionScore);
   save.bestCombo = Math.max(save.bestCombo, score);
   SaveManager.save(save);
@@ -583,14 +611,18 @@ function cashOut(): void {
 function finishRun(): void {
   const r = run.finish();
   if (!r) return;
-  const best = stats.best(zone.id).bestRun;
-  stats.record(zone.id, 'bestRun', r.score);
+  const { zone: at, daily } = boards, best = stats.best(at).bestRun;
+  if (!daily) stats.record(at, 'bestRun', r.score);
   hud.setClock(null);
   refreshScore();
   stop();
-  if (r.score > best) audio.playCheer();
-  result.open(zone.name, r, best);
+  if (!daily && r.score > best) audio.playCheer();
+  result.open(daily ? 'Daily run' : zones.find((z) => z.id === at)!.name, r, daily ? null : standing(at, r.score));
+  boards.finish(r, riderId()).then((p) => result.setPlace(p, boards.tag.value)).catch(() => {});
 }
+
+/** The rider on screen, for the boards */
+function riderId(): string { return skinById(save.skin, skins).id; }
 
 /** One step on the board: tricks, grinds, landings, bails */
 function ride(delta: number): void {
@@ -889,8 +921,11 @@ function updatePlay(rawDelta: number): void {
     run.tick(rawDelta);
     if (run.timeLeft < 10 && Math.ceil(run.timeLeft) < before) audio.playTick();
     hud.setClock(run.timeLeft);
+    const passed = boards.rival.passed(run.current.score);
+    if (passed) hud.tag(`Past ${passed}`, 'green');
     if (run.overtime && !trickSystem.comboActive) finishRun();
   }
+  hud.setRival(run.active ? boards.rival.line(run.current.score) : null);
 }
 
 // --- Input ---
@@ -939,16 +974,16 @@ settings.onChange((s) => {
   music.setVolume(s.music);
   if (s.sound <= 0) stopLoops();
   quality.choose(s.quality);
-  if (lamps) timeOfDay.set(s.time);
+  if (lamps) setLight();
 });
 goals.zone = zone.id;
 hud.setVisible(false);
 refreshScore();
-showRecord();
+void boards.importBests(zones.map((z) => z.id), (id) => stats.best(id)).catch(() => {}).then(showRecord);
 mainMenu.show();
 engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, trickSystem, run, goals, quality, settings, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, trickSystem, run, boards, goals, quality, settings, placeAt, timeOfDay, get city() { return city; } } });
 }

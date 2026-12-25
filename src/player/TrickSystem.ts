@@ -17,6 +17,8 @@ export interface AirSummary {
 export class TrickSystem {
   private chain: LandedTrick[] = [];
   private landed: LandedTrick[] = [];
+  /** Times every point of a trick: the twist of a daily run */
+  worth: (id: string) => number = () => 1;
 
   get comboActive(): boolean { return this.chain.length > 0; }
   /** Different tricks, so repeating one trick never raises it */
@@ -38,7 +40,7 @@ export class TrickSystem {
     const trick: LandedTrick = {
       ids: [id, ...(opts.extraIds ?? [])],
       name: opts.name ?? TRICKS[id]?.name ?? id,
-      points: Math.round(base * Math.pow(0.5, repeats)),
+      points: Math.round(base * Math.pow(0.5, repeats) * this.worth(id)),
     };
     this.chain.push(trick);
     this.landed.push(trick);
@@ -48,7 +50,7 @@ export class TrickSystem {
   /** A grind or manual still going on keeps earning */
   extend(points: number): void {
     const last = this.chain[this.chain.length - 1];
-    if (last) last.points += points;
+    if (last) last.points += points * this.worth(last.ids[0]);
   }
 
   /** Scores everything from one clean air: spins multiply and prefix the flips and grabs */

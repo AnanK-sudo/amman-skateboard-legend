@@ -8,6 +8,7 @@ export interface PauseMenuCallbacks {
   /** Starts a timed run, or the one under way again */
   onRun: () => void;
   onEndRun: () => void;
+  onBoards: () => void;
   onGoals: () => void;
   onCustomize: () => void;
   onTricks: () => void;
@@ -32,6 +33,7 @@ export class PauseMenu extends Screen {
       el('h2', null, 'Paused'),
       this.stats,
       resume, this.run, this.endRun,
+      button('Boards', cb.onBoards),
       button('Goals', cb.onGoals),
       button('Rider and board', cb.onCustomize),
       button('Tricks and controls', cb.onTricks),
