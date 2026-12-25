@@ -16,6 +16,7 @@ const MAX_TAGS = 3;
 export class HUD {
   private readonly root: HTMLElement;
   private readonly score = el('div.hud-score', null, '0');
+  private readonly rival = el('div.hud-rival');
   private readonly specialLabel = el('div.hud-special-label', null, 'Special');
   private readonly specialFill = el('div.hud-special-fill');
   private readonly word = el('div.hud-word', null, ...[...WORD].map((letter) => el('span', null, letter)));
@@ -50,14 +51,14 @@ export class HUD {
     this.balance.style.margin = '0';
     this.balanceRow.style.alignItems = 'center';
     hud.append(
-      el('div.hud-tl', null, this.score, this.special, this.rank),
+      el('div.hud-tl', null, this.score, this.rival, this.special, this.rank),
       el('div.hud-tr', null, this.zone, map?.canvas ?? null, this.found, this.goals),
       el('div.hud-top', null, this.clock),
       el('div.hud-mid', null, this.sayBox, this.tagBox),
       el('div.hud-low', null, this.prompt, this.balanceRow, this.combo),
       el('div.hud-bl', null, this.speed),
     );
-    for (const e of [this.goals, this.clock, this.combo, this.balanceRow, this.prompt, this.found, this.rank, this.word]) e.hidden = true;
+    for (const e of [this.rival, this.goals, this.clock, this.combo, this.balanceRow, this.prompt, this.found, this.rank, this.word]) e.hidden = true;
     this.setSpeed(0);
   }
 
@@ -80,6 +81,13 @@ export class HUD {
     this.score.classList.remove('bump');
     void this.score.offsetWidth;
     if (score > 0) this.score.classList.add('bump');
+  }
+
+  /** During a run: how far the next score on the board is; null hides it */
+  setRival(text: string | null): void {
+    if (!this.changed('rival', text ?? '')) return;
+    this.toggle(this.rival, text !== null);
+    this.rival.textContent = text;
   }
 
   setPickups(found: number, total: number): void {

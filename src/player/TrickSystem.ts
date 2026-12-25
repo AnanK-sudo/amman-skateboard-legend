@@ -35,6 +35,8 @@ export class TrickSystem {
   private chain: LandedTrick[] = [];
   private landed: LandedTrick[] = [];
   private readonly staleness = new Staleness();
+  /** Times every point of a trick: the twist of a daily run */
+  worth: (id: string) => number = () => 1;
 
   get comboActive(): boolean { return this.chain.length > 0; }
   /** Different tricks, so repeating one trick never raises it */
@@ -60,7 +62,7 @@ export class TrickSystem {
     const trick: LandedTrick = {
       ids: [id, ...(opts.extraIds ?? [])],
       name: opts.name ?? TRICKS[id]?.name ?? id,
-      points: Math.round(base * worth),
+      points: Math.round(base * worth * this.worth(id)),
       stale: !link && worth <= STALE_AT,
     };
     this.chain.push(trick);
@@ -71,7 +73,7 @@ export class TrickSystem {
   /** A grind or manual still going on keeps earning */
   extend(points: number): void {
     const last = this.chain[this.chain.length - 1];
-    if (last) last.points += points;
+    if (last) last.points += points * this.worth(last.ids[0]);
   }
 
   /** Scores everything from one air: spins multiply and prefix the flips and grabs, and the landing weighs all of it */
