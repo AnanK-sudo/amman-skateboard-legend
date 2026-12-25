@@ -6,9 +6,25 @@ const FULL = 0.9;
 const JOINT = 2.2;
 const TRUCKS = 0.42;
 
+/** The opening of Beethoven's Fur Elise, the tune Amman's gas sellers drive around with: [sixteenth, MIDI pitch, length] */
+const GAS_TUNE: [number, number, number][] = [
+  [0, 76, 1], [1, 75, 1], [2, 76, 1], [3, 75, 1], [4, 76, 1], [5, 71, 1], [6, 74, 1], [7, 72, 1], [8, 69, 2],
+  [11, 60, 1], [12, 64, 1], [13, 69, 1], [14, 71, 2], [17, 64, 1], [18, 68, 1], [19, 71, 1], [20, 72, 2],
+  [23, 64, 1], [24, 76, 1], [25, 75, 1], [26, 76, 1], [27, 75, 1], [28, 76, 1], [29, 71, 1], [30, 74, 1], [31, 72, 1], [32, 69, 2],
+  [35, 60, 1], [36, 64, 1], [37, 69, 1], [38, 71, 2], [41, 64, 1], [42, 72, 1], [43, 71, 1], [44, 69, 3],
+];
+const GAS_STEP = 0.18;
+/** Seconds from one start of the tune to the next, with a rest at the end */
+const GAS_EVERY = 17;
+/** Metres at which the truck can no longer be heard */
+const GAS_REACH = 32;
+/** Metres at which a horn dies away */
+const HORN_REACH = 45;
+
 export interface RollSound { update: (speed: number) => void; stop: () => void }
 export interface GrindSound { update: (speed: number) => void; stop: () => void }
 export interface CitySound { update: (delta: number) => void; stop: () => void }
+export interface TruckSound { /** Returns how close it is, 0 out of earshot to 1 beside it */ update: (distance: number) => number; stop: () => void }
 
 export class AudioManager {
   private ctx: AudioContext | null = null;
@@ -181,6 +197,56 @@ export class AudioManager {
     };
   }
 
+  /** The gas seller's tune through the horn on his roof, louder the closer you are */
+  playGasTruck(): TruckSound | null {
+    if (this.muted) return null;
+    const ctx = this.getCtx(), horn = ctx.createBiquadFilter(), gain = ctx.createGain();
+    // A horn speaker has no bass and little top
+    horn.type = 'bandpass';
+    horn.frequency.value = 1500;
+    horn.Q.value = 0.9;
+    gain.gain.value = 0;
+    horn.connect(gain);
+    gain.connect(this.getOutput());
+    let start = 0, next = -1;
+    return {
+      update: (distance) => {
+        const near = Math.max(0, 1 - distance / GAS_REACH), now = ctx.currentTime;
+        gain.gain.value = 0.9 * near * near;
+        // Out of earshot it stops, and begins again when you come back
+        if (near === 0) { next = -1; return 0; }
+        if (next < 0) { start = now + 0.1; next = 0; }
+        while (start + GAS_TUNE[next][0] * GAS_STEP < now + 0.2) {
+          const [step, pitch, length] = GAS_TUNE[next];
+          this.chime(horn, 440 * 2 ** ((pitch - 69) / 12), Math.max(now, start + step * GAS_STEP), length * GAS_STEP + 0.12);
+          if (++next === GAS_TUNE.length) { next = 0; start = Math.max(now, start + GAS_EVERY); }
+        }
+        return near;
+      },
+      stop: () => {
+        gain.gain.setValueAtTime(gain.gain.value, ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.1);
+      },
+    };
+  }
+
+  /** One note of a cheap electronic music box */
+  private chime(into: AudioNode, pitch: number, t: number, length: number): void {
+    const ctx = this.getCtx();
+    for (const [ratio, level] of [[1, 0.3], [2, 0.12]]) {
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.value = pitch * ratio;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(level, t + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + length);
+      osc.connect(gain);
+      gain.connect(into);
+      osc.start(t);
+      osc.stop(t + length);
+    }
+  }
+
   private bird(): void {
     const ctx = this.getCtx(), base = 2700 + Math.random() * 900;
     for (let i = 0, n = 2 + Math.floor(Math.random() * 4); i < n; i++) {
@@ -220,6 +286,29 @@ export class AudioManager {
   }
 
   /** Body, then board, then the scrape */
+  /** A vehicle's horn, as loud as it is near */
+  playHorn(distance: number, pitch: number): void {
+    const near = Math.max(0, 1 - distance / HORN_REACH);
+    if (this.muted || near === 0) return;
+    const ctx = this.getCtx(), t = ctx.currentTime, gain = ctx.createGain(), tone = ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = 1600;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.22 * near * near, t + 0.02);
+    gain.gain.setValueAtTime(0.22 * near * near, t + 0.32);
+    gain.gain.linearRampToValueAtTime(0, t + 0.4);
+    tone.connect(gain);
+    gain.connect(this.getOutput());
+    for (const p of [pitch, pitch * 1.26]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = p;
+      osc.connect(tone);
+      osc.start(t);
+      osc.stop(t + 0.42);
+    }
+  }
+
   playBail(): void {
     if (this.muted) return;
     this.knock(110, 35, 0.24, 0.9);

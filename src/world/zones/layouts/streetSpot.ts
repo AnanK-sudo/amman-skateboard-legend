@@ -1,6 +1,10 @@
 import { CATALOG } from '@/world/assets/catalog.gen';
 import type { Placement, Rect } from '@/world/assets/place';
+import type { CoasterPaint } from '@/world/objects/Coaster';
+import type { LoopShape } from '@/world/traffic/StreetLoop';
 import type { ZoneLayout } from './types';
+
+interface Stop { side: 'north' | 'south'; x: number }
 
 export interface StreetVolume {
   x: number;
@@ -183,8 +187,9 @@ function trafficAndCars(): void {
     add({ id: 'urban-street/traffic_light_L', x: sx * 58, y: SW, z: 37.5 - 1.9, rotY: Math.PI });
   }
   const cars: Array<[string, number, number]> = [
-    ['cars/Car_01', -50, -33], ['cars/Car_03', -41, -33], ['cars/Car_04', 34, -33.3], ['cars/Car_05', 47, -33.2],
-    ['cars/Car_02', -31, 33.2], ['cars/Car_01', 40, 33], ['cars/Car_03', -49, 33],
+    // Along the plaza: the outer kerbs are for the traffic
+    ['cars/Car_01', -20, -22.3], ['cars/Car_04', 10, -22.3], ['cars/Car_05', 24, -22.4],
+    ['cars/Car_02', -21, 22.4], ['cars/Car_01', -12, 22.3], ['cars/Car_03', 14, 22.3],
   ];
   for (const [id, x, z] of cars) add({ id, x, z, y: 0.01, rotY: z < 0 ? HALF_PI : -HALF_PI });
 }
@@ -193,7 +198,7 @@ function plazaFurniture(): void {
   for (const [x, z, r] of [[-30, -17, 0], [31, -10, 0], [-30, 18, Math.PI], [-20, 18, Math.PI], [-47, 12, 0], [-47, -12, 0]] as const) {
     add({ id: 'cityprops/StreetBench', x, z, rotY: r + HALF_PI });
   }
-  for (const [x, z] of [[-31, 10], [32, -3.5], [-43, -4], [-43, 4], [30, -12], [38, 15], [-38, -18]] as const) {
+  for (const [x, z] of [[-31, 10], [32, -3.5], [-43, -4], [-43, 4], [30, -12], [41, 13], [-38, -18]] as const) {
     add({ id: 'urban-street/trash_can_alt2', x, z });
   }
   for (const [x, z] of [[-26, -19], [31, -19.6], [-44, 19], [44, 19]] as const) {
@@ -202,10 +207,10 @@ function plazaFurniture(): void {
   for (const x of [-60, -58, -56, 56, 58, 60]) add({ id: 'urban-street/retro_bollard', x, z: -19.2 });
   for (const x of [-60, -58, -56, 56, 58, 60]) add({ id: 'urban-street/retro_bollard', x, z: 19.2 });
   add({ id: 'cityprops/Roadblock02', x: -38, z: -19.5, rotY: 0 });
-  add({ id: 'urban-street/Jersey_barrier_dirty', x: 39.5, z: 19.4, rotY: 0 });
+  add({ id: 'urban-street/Jersey_barrier_dirty', x: 46.4, z: 19.4, rotY: 0 });
   add({ id: 'urban-street/Jersey_barrier', x: 42.2, z: 19.4, rotY: 0 });
-  add({ id: 'urban-street/Construction_cone', x: 37.7, z: 18.6 });
-  add({ id: 'urban-street/Construction_cone_thin', x: 38.4, z: 18.4 });
+  add({ id: 'urban-street/Construction_cone', x: 41.4, z: 18.3 });
+  add({ id: 'urban-street/Construction_cone_thin', x: 42.4, z: 18.1 });
   add({ id: 'urban-street/Traffic_cone_round', x: -40, z: -18.5 });
   add({ id: 'cityprops/Traffic_Cone', x: -41, z: -18.4 });
 
@@ -245,10 +250,10 @@ function construction(): void {
   add({ id: 'industrial/Generator', x: 58, z: -17.5 });
   add({ id: 'industrial/CautionSign_WetFloor', x: 44.5, z: -4 });
   add({ id: 'industrial/CautionSign_WetFloor', x: 41, z: -4.2, rotY: 0.5 });
-  add({ id: 'urban-street/Type_3_barrier_3_planks', x: 40, z: -8, rotY: HALF_PI });
-  add({ id: 'urban-street/Type_3_barrier_2_planks', x: 40, z: -12, rotY: HALF_PI });
+  add({ id: 'urban-street/Type_3_barrier_3_planks', x: 41.1, z: -8, rotY: HALF_PI });
+  add({ id: 'urban-street/Type_3_barrier_2_planks', x: 41.1, z: -12, rotY: HALF_PI });
   add({ id: 'urban-street/Construction_cone_rubber', x: 40.6, z: -4.8 });
-  add({ id: 'urban-street/Construction_cone_thin_rubber', x: 40.3, z: -15 });
+  add({ id: 'urban-street/Construction_cone_thin_rubber', x: 41.2, z: -15 });
   add({ id: 'urban-street/Traffic_cone_square', x: 40.9, z: -17.6 });
   add({ id: 'urban-street/dumpster_full_no_lid_red', x: 58, z: -13, rotY: HALF_PI });
   add({ id: 'urban-street/trashbag_1', x: 56.5, z: -10.5 });
@@ -284,6 +289,18 @@ const keepClear: Rect[] = [
   ...[-15, 0, 15].map((x) => ({ x, z: -35, w: 16, d: 2 })),
   { x: 0, z: 35, w: 16, d: 2 },
 ];
+
+/** One-way round the plaza, hugging the outer kerbs: x and z of the line the vehicles follow */
+export const STREET_SPOT_TRAFFIC: {
+  loop: LoopShape; busStops: Stop[]; truckStops: Stop[]; route: string; coasters: { paint: CoasterPaint; route?: string }[];
+} = {
+  loop: { x0: -52, x1: 37.9, z0: -32.5, z1: 32.5, r: 9 },
+  busStops: [{ side: 'north', x: -39.5 }, { side: 'south', x: 25 }],
+  /** Where the gas seller pulls up; the first is in sight of the start */
+  truckStops: [{ side: 'north', x: 7 }, { side: 'south', x: -20 }],
+  route: '99  صويلح - رأس العين',
+  coasters: [{ paint: 'white', route: 'عمّان - وادي السير' }, { paint: 'turquoise' }, { paint: 'yellow' }],
+};
 
 export const STREET_SPOT_VOLUMES: StreetVolume[] = volumes;
 
