@@ -21,13 +21,16 @@ export function displayName(id: string): string {
 export class Collectibles {
   private readonly lib: Pick<AssetLibrary, 'instance'>;
   private readonly collected: Set<string>;
+  private readonly size: number | null;
   private live: Live[] = [];
   private spots: PickupSpot[] = [];
   private scene: THREE.Scene | null = null;
   private time = 0;
 
-  constructor(lib: Pick<AssetLibrary, 'instance'> = library, collected: Set<string> = new Set()) {
+  /** size: what the longest side of every one is scaled to; null leaves them as they come */
+  constructor(lib: Pick<AssetLibrary, 'instance'> = library, collected: Set<string> = new Set(), size: number | null = TARGET_SIZE) {
     this.lib = lib;
+    this.size = size;
     this.collected = collected;
   }
 
@@ -39,8 +42,10 @@ export class Collectibles {
       if (this.collected.has(spot.key)) continue;
       const inst = this.lib.instance(spot.id);
       if (!inst) continue;
-      const size = new THREE.Box3().setFromObject(inst).getSize(new THREE.Vector3());
-      inst.scale.setScalar(TARGET_SIZE / Math.max(size.x, size.y, size.z, 0.01));
+      if (this.size !== null) {
+        const size = new THREE.Box3().setFromObject(inst).getSize(new THREE.Vector3());
+        inst.scale.setScalar(this.size / Math.max(size.x, size.y, size.z, 0.01));
+      }
       const obj = new THREE.Group();
       obj.add(inst);
       obj.position.set(spot.x, spot.y, spot.z);

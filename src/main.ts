@@ -49,6 +49,7 @@ import { newlyUnlocked } from '@/progression/DeckUnlocks';
 import { StatsTracker } from '@/progression/StatsTracker';
 import { ScoreRun } from '@/progression/ScoreRun';
 import { Collectibles } from '@/progression/Collectibles';
+import { GoalsLayer } from '@/progression/runGoals/GoalsLayer';
 import { SparkSystem } from '@/effects/SparkSystem';
 import { CameraShake } from '@/effects/CameraShake';
 import { TimeWarp } from '@/effects/TimeWarp';
@@ -190,6 +191,14 @@ const PEOPLE_ACTIVE_RANGE = 90;
 // --- HUD ---
 const minimap = new Minimap();
 const hud = new HUD(minimap);
+const runGoals = new GoalsLayer(save.goals, openWorld.regions, {
+  save: () => SaveManager.save(save),
+  tag: (text, tone, seconds) => hud.tag(text, tone, seconds),
+  sound: (kind) => { if (kind === 'letter') audio.playScoreDing(); else if (kind === 'tape') audio.playGap(); else audio.playSpecial(); },
+  burst: (at) => sparks.emit(at.x, at.y, at.z, 70),
+  pay: (points) => { run.bonus(points); refreshScore(); hud.say('A-M-M-A-N', { points, big: true, tone: 'special' }); },
+  spots: (list) => { minimap.spots = list; },
+});
 const touch = isTouch() ? new TouchControls() : null;
 document.body.classList.toggle('has-touch', touch !== null);
 if (touch) for (const [k, v] of [['Space', 'Jump'], ['J', 'Flip'], ['L', 'Grab'], ['F', 'Grind'], ['K', 'Move'], ['Shift', 'Manual'], ['Q', 'Spin L'], ['E', 'Spin R'], ['C', 'Cruise']]) keyNames.set(k, v);
@@ -271,6 +280,7 @@ function pause(): void {
 function toTitle(): void {
   dropCombo();
   run.cancel();
+  runGoals.endRun();
   hud.setClock(null);
   placeAt(homeOf(zone.region));
   state = 'title';
@@ -323,6 +333,7 @@ function startRun(): void {
     trickSystem.bail();
     special.bail();
     run.start();
+    runGoals.startRun(zone.id);
     play();
     engine.pause();
     refreshScore();
@@ -333,7 +344,7 @@ const zoneChoices = zones.map(({ id, name }) => ({ id, name }));
 const pauseMenu = new PauseMenu(zoneChoices, {
   onResume: play,
   onRun: startRun,
-  onEndRun: () => { run.cancel(); hud.setClock(null); refreshScore(); play(); },
+  onEndRun: () => { run.cancel(); runGoals.endRun(); hud.setClock(null); refreshScore(); play(); },
   onGoals: () => openFrom(pauseMenu, goalsMenu),
   onCustomize: () => { openFrom(pauseMenu, customizeMenu, 'rider'); void makePortraits(); },
   onTricks: () => openFrom(pauseMenu, trickList),
@@ -358,7 +369,7 @@ const mainMenu = new MainMenu(zoneChoices, zone.id, {
   },
 });
 const settingsMenu = new SettingsMenu(settings, () => closeTo(settingsMenu));
-const goalsMenu = new GoalsMenu(zoneChoices, goals, gaps, () => closeTo(goalsMenu));
+const goalsMenu = new GoalsMenu(zoneChoices, goals, gaps, save.goals, () => closeTo(goalsMenu));
 /** Opened with T while riding, it goes straight back to riding */
 let listFromRide = false;
 const trickList = new TrickList(() => {
@@ -465,6 +476,7 @@ function endGrind(): void {
 
 function dropCombo(): void {
   trickSystem.bail();
+  runGoals.dropped();
   hud.updateCombo([], 0, 0, null);
 }
 
@@ -520,6 +532,7 @@ function reportLanded(big = false): void {
     if (signature) goals.onTrickLanded('signature');
     if (/_[23]$/.test(t.ids[0])) goals.onTrickLanded('double');
     stats.onTrickLanded();
+    runGoals.landed(t, skater.position, zone.id);
     hud.say(t.name, { points: t.points, big: big || signature, tone: signature ? 'special' : undefined });
     checkGoals();
   }
@@ -559,6 +572,7 @@ function cashOut(): void {
   special.bank(trickSystem.comboIds.filter((id) => !isSignature(id)));
   if (special.ready && !wasReady) { hud.tag('Special ready: press K', 'gold'); audio.playSpecial(); }
   const score = trickSystem.cashOut();
+  runGoals.banked();
   hud.updateCombo([], 0, 0, null);
   if (score <= 0) return;
   sessionScore += score;
@@ -585,6 +599,7 @@ function finishRun(): void {
   if (!r) return;
   const best = stats.best(zone.id).bestRun;
   stats.record(zone.id, 'bestRun', r.score);
+  runGoals.finishRun(zone.id, r.score);
   hud.setClock(null);
   refreshScore();
   stop();
@@ -857,6 +872,7 @@ function updatePlay(rawDelta: number): void {
   hud.setSpecial(special.value, special.ready);
   hud.setSpeed(riding ? skater.speed : 0, riding && skater.cruising);
   minimap.update(_focus.x, _focus.z, pose.yaw);
+  runGoals.update(delta, _focus, zone.id, riding);
 
   // --- Speed and dust ---
   const fast = riding ? skater.speed / skater.maxSpeed : 0;
@@ -950,5 +966,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, trickSystem, run, goals, quality, settings, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, trickSystem, run, goals, runGoals, quality, settings, placeAt, timeOfDay, get city() { return city; } } });
 }

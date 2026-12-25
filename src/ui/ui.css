@@ -126,15 +126,6 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
 .stats div { color: var(--stone); font-size: 17px; line-height: 1.1; }
 .stats b { display: block; font: 400 32px/1 var(--display); color: var(--paper); font-variant-numeric: tabular-nums; }
 
-.goal { display: grid; grid-template-columns: 1fr auto; gap: 1px 14px; padding: 9px 0 10px; border-top: 1px solid #3d342a; font-size: 18px; line-height: 1.2; }
-.goal strong { font-size: 20px; }
-.goal span { color: var(--stone); }
-.goal em { font-style: normal; font-weight: 700; grid-row: span 2; align-self: center; font-variant-numeric: tabular-nums; }
-.goal.done strong, .goal.done em { color: var(--green); }
-.gap-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 0 4px; border-top: 1px solid #3d342a; font-size: 16px; }
-.gap-list strong { flex-basis: 100%; font-size: 20px; }
-.gap-list span { padding: 3px 9px 4px; border: 1px solid #4b4034; color: var(--stone); }
-.gap-list .found { border-color: var(--gold); color: var(--gold); }
 
 .set { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 10px 18px; padding: 10px 0; font-size: 21px; }
 .set input[type='range'] { width: 100%; accent-color: var(--orange); height: 26px; cursor: pointer; }
@@ -204,3 +195,48 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
 .has-touch .hud-speed, .has-touch .hud-found { display: none; }
 .has-touch .hud-map { width: 84px; height: 84px; }
 #hud [hidden], .screen [hidden] { display: none !important; }
+
+/* ---------- Run goals and spots ---------- */
+.hud-letters { display: flex; gap: 5px; }
+.hud-letters i { width: 30px; height: 32px; display: grid; place-content: center; font: 400 26px/1 var(--display); padding-top: 4px; background: var(--ink-soft); color: rgba(247, 238, 220, 0.3); }
+.hud-letters i.on { background: var(--orange); color: var(--paper); text-shadow: 0 2px 0 var(--ink); animation: say-in 0.2s ease-out; }
+.hud-spot { font-weight: 500; font-size: 18px; white-space: nowrap; background: var(--ink-soft); padding: 5px 12px 6px; }
+.hud-spot b { font-weight: 700; margin-right: 9px; }
+.hud-spot em { font-style: normal; font-weight: 700; margin-left: 11px; color: var(--stone); font-variant-numeric: tabular-nums; }
+.hud-spot.beaten em { color: var(--green); }
+
+.screen-goals .chip small { display: inline-block; margin-left: 9px; font: 500 16px/1 var(--text); opacity: 0.75; }
+.screen-goals .panel p { margin-top: 9px; font-size: 18px; }
+.screen-goals .panel h2 { margin-bottom: 8px; }
+.goals-body { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; }
+.goals-body h3 { margin: 12px 0 4px; }
+.goal-line { display: flex; justify-content: space-between; gap: 14px; padding: 4px 0 5px; border-top: 1px solid #3d342a; font-size: 18px; line-height: 1.15; }
+.goal-line em { font-style: normal; font-weight: 700; color: var(--stone); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.goal-line.done, .goal-line.done em { color: var(--green); }
+.goal-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 6px 0; border-top: 1px solid #3d342a; font-size: 16px; line-height: 1.1; }
+.goal-tags span { font-size: 18px; margin-right: 6px; }
+.goal-tags b { font-weight: 500; padding: 2px 8px 3px; border: 1px solid #4b4034; color: var(--stone); }
+.goal-tags .found { border-color: var(--green); color: var(--green); }
+
+@media (max-height: 620px), (max-width: 820px) {
+  /* Beside the clock, so the trick names under it stay clear */
+  .hud-top { flex-direction: row; }
+  .hud-letters { gap: 3px; }
+  .hud-letters i { width: 23px; height: 25px; font-size: 20px; padding-top: 3px; }
+  .hud-spot { font-size: 15px; padding: 3px 9px 4px; }
+  .goals-body { gap: 0 24px; }
+  .goal-line, .goal-tags span, .screen-goals .panel p { font-size: 16px; }
+  .goal-tags { font-size: 14px; }
+}
+@media (max-width: 620px) { .goals-body { grid-template-columns: 1fr; } }
+/* On a phone the pause button has the middle: the clock goes left of it, letters and spot right */
+.has-touch .hud-top { display: grid; width: max-content; grid-template-columns: 1fr 1fr; column-gap: 64px; }
+.has-touch .hud-top > * { grid-area: 1 / 2; justify-self: start; }
+.has-touch .hud-top > .hud-clock { grid-area: 1 / 1; justify-self: end; }
+.has-touch .hud-spot { position: relative; min-width: 160px; }
+.has-touch .hud-spot b { display: block; }
+.has-touch .hud-spot em { position: absolute; right: 9px; top: 3px; }
+@media (max-width: 560px) {
+  .has-touch .hud-top { left: var(--edge); translate: none; top: 91px; display: flex; gap: 4px; }
+  .has-touch .hud-clock { font-size: 28px; padding: 4px 12px 1px; }
+}
