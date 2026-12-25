@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { createTexturedToon, createNeonMaterial } from '@/shaders/GraffitiMaterial';
+import { createTextured, STEEL, RIDDEN } from '@/shaders/GraffitiMaterial';
 import { boxWithWorldUVs } from '@/world/geometry/worldUV';
 
 export interface LedgeConfig {
@@ -11,6 +11,9 @@ export interface LedgeConfig {
   rotation?: number; // Y-axis rotation in radians
 }
 
+/** Size of the angle iron, and how far it stands out of the concrete */
+const EDGE = 0.05, PROUD = 0.004;
+
 export class Ledge {
   readonly mesh: THREE.Group;
   readonly body: CANNON.Body;
@@ -20,22 +23,23 @@ export class Ledge {
     const { position, length, height, width, rotation = 0 } = config;
     const halfLen = length / 2;
 
-    // --- Three.js group (ledge body + neon strip) ---
+    // --- Three.js group (ledge body + steel edges) ---
     this.mesh = new THREE.Group();
 
     const geo = boxWithWorldUVs(length, height, width);
-    const mat = createTexturedToon('concrete_bare', 2, 0xdfe8ee);
+    const mat = createTextured('concrete_bare', 2, RIDDEN);
     const ledgeMesh = new THREE.Mesh(geo, mat);
     ledgeMesh.castShadow = true;
     ledgeMesh.receiveShadow = true;
     this.mesh.add(ledgeMesh);
 
-    // Thin neon strip along top edge
-    const stripGeo = new THREE.BoxGeometry(length, 0.02, 0.06);
-    const stripMat = createNeonMaterial(0x58a6ff, 1.0);
-    const stripMesh = new THREE.Mesh(stripGeo, stripMat);
-    stripMesh.position.set(0, height / 2 + 0.01, 0);
-    this.mesh.add(stripMesh);
+    // Angle iron let into both long edges, where trucks would chew the concrete away
+    for (const side of [-1, 1]) {
+      const iron = new THREE.Mesh(new THREE.BoxGeometry(length, EDGE, EDGE), STEEL);
+      iron.position.set(0, height / 2 - EDGE / 2 + PROUD, side * (width / 2 - EDGE / 2 + PROUD));
+      iron.castShadow = iron.receiveShadow = true;
+      this.mesh.add(iron);
+    }
 
     this.mesh.position.copy(position);
     // Mesh origin is center; lift so bottom sits at position.y

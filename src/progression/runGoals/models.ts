@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RAMPS } from '@/shaders/GraffitiMaterial';
 import { addOutline } from '@/shaders/OutlineShader';
 import { lettering, paintedPanel } from '@/world/objects/PaintedSign';
 
@@ -48,7 +47,7 @@ export function letterModel(letter: string): THREE.Group {
 /** A cassette with a handwritten label, half the size of a letter's block */
 export function tapeModel(label: string): THREE.Group {
   const g = new THREE.Group(), { w, h, d, round } = CASE;
-  const toon = (color: number) => new THREE.MeshToonMaterial({ color, gradientMap: RAMPS.r3, emissive: color, emissiveIntensity: 0.35 });
+  const toon = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.45, emissive: color, emissiveIntensity: 0.35 });
   g.add(rimmed(slab(w, h, d, round, toon(0x3a3330)), 0.03));
   // The thick part along the bottom, where the tape runs past the heads
   const lip = slab(0.62, 0.15, d + 0.07, 0.03, toon(0x4b4340));

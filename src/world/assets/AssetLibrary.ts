@@ -4,7 +4,10 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { CATALOG, KITS } from './catalog.gen';
 import { lightAtNight } from '@/shaders/night';
-import { toonify } from '@/shaders/GraffitiMaterial';
+import { litMaterial, type Finish } from '@/shaders/GraffitiMaterial';
+import { limestone } from '@/shaders/limestone';
+import { rimLit } from '@/shaders/rim';
+import { withArabicSign } from './shopSigns';
 
 export interface KitLoader { load(url: string): Promise<THREE.Object3D> }
 export interface Collider { center: THREE.Vector3Tuple; size: THREE.Vector3Tuple }
@@ -40,6 +43,39 @@ function bodyCollider(node: THREE.Object3D): Collider | null {
 
 const SMALL = 0.5;
 
+/** Kits that are not plain matte. The pictures on the buildings and roads carry enough to read their depth from */
+const FINISH: Record<string, Finish> = {
+  cars: { roughness: 0.3 },
+  facades: { relief: 1.4 }, 'elbo-buildings': { relief: 1.4 }, 'urban-buildings': { relief: 1.4 },
+  'urban-walls': { relief: 1.2 }, 'urban-roads': { relief: 0.8, roughness: 0.8 }, industrial: { relief: 0.8, roughness: 0.7 },
+  cityprops: { roughness: 0.6 }, 'urban-street': { roughness: 0.65 }, pickups: { roughness: 0.55 },
+};
+/** Above the shop fronts, whose signs keep their colours */
+const SHOPS_TOP = 4.4;
+/** Buildings to face with stone, and from what height */
+const STONE: Record<string, number> = { facades: SHOPS_TOP, 'elbo-buildings': SHOPS_TOP, 'urban-buildings': 0 };
+
+const TARMAC = 0x85868c;
+/** Fronts with a shop in them, up to SHOPS_TOP. The flats stacked on top of them are stone all the way down */
+const SHOP = /shop|shutter|corrugated|garage|building_5c/i;
+/** Flats whose pale panes are too stained to pass for lit windows */
+const PATCHY = /building_center|building_front2/;
+/** Side and back walls of the big buildings: no shops in them, so stone from the ground up */
+const BLANK = /^brick/i;
+/** Their shopfronts are pictures of their own, and some signs reach past SHOPS_TOP: never stone */
+const FRONT = /^Shops/;
+
+function dress(src: THREE.Material, kit: string): THREE.Material {
+  if (kit === 'elbo-buildings') (src as THREE.MeshStandardMaterial).map = withArabicSign((src as THREE.MeshStandardMaterial).map, src.name);
+  const mat = litMaterial(src, FINISH[kit]);
+  if (kit.startsWith('people/')) return rimLit(mat);
+  // The kit's tarmac is as pale as the paving next to it
+  if (kit === 'urban-roads' && mat.name === 'Road') mat.color.set(TARMAC);
+  if (!(kit in STONE)) return mat;
+  const flats = kit === 'facades' && !SHOP.test(mat.name), from = flats || BLANK.test(mat.name) ? 0 : FRONT.test(mat.name) ? 99 : STONE[kit];
+  return lightAtNight(limestone(mat, from), 'facade', from, flats && !PATCHY.test(mat.name));
+}
+
 function gltfKitLoader(): KitLoader {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
@@ -53,8 +89,7 @@ function prepare(root: THREE.Object3D, kit: string): void {
     node.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
-      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => toonify(m)) : toonify(mesh.material);
-      if (kit === 'facades') for (const m of [mesh.material].flat()) lightAtNight(m as THREE.MeshToonMaterial, 'facade');
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => dress(m, kit)) : dress(mesh.material, kit);
       mesh.castShadow = castShadow;
       mesh.receiveShadow = true;
     });

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { Paintwork, vehicleBodies, wheelArch } from './Paintwork';
+import type { Vehicle } from '../traffic/Traffic';
 import { lettering, paintedPanel, paintedSign } from './PaintedSign';
 
 export interface CityBusConfig {
@@ -27,6 +28,8 @@ export class CityBus {
   readonly mesh = new THREE.Group();
   readonly bodies: CANNON.Body[];
   readonly axles: [number, number] = [BACK_AXLE, FRONT_AXLE];
+  readonly engine = 0.7;
+  readonly lamps: Vehicle['lamps'] = { head: [0.92, 0.86, FRONT + 0.08], tail: [1.04, 1.14, BACK - 0.08] };
 
   constructor({ position, rotation = 0, route }: CityBusConfig, world: CANNON.World) {
     this.mesh.name = 'city-bus';

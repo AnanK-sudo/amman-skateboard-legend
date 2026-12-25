@@ -4,6 +4,7 @@ import * as CANNON from 'cannon-es';
 import { SkatePark } from '@/world/zones/SkatePark';
 import { StreetSpot } from '@/world/zones/StreetSpot';
 import { OldAmman } from '@/world/zones/OldAmman';
+import { TheWadi } from '@/world/zones/TheWadi';
 import { groundBelow } from '@/player/physicsRays';
 import type { Rail } from '@/world/objects/Rail';
 
@@ -20,6 +21,7 @@ describe.each([
   ['Skate Park', () => new SkatePark(), 4],
   ['Street Spot', () => new StreetSpot(), 3],
   ['Old Amman', () => new OldAmman(), 4],
+  ['The Wadi', () => new TheWadi(), 2],
 ] as const)('%s rails', (_name, zone, count) => {
   it('stand on the surface under them, at a height a rider can get onto', () => {
     const world = new CANNON.World();

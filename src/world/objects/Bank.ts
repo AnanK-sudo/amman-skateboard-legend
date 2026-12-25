@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { createTexturedToon } from '@/shaders/GraffitiMaterial';
+import { createTextured, RIDDEN } from '@/shaders/GraffitiMaterial';
 
 export interface BankConfig {
   /** Footprint centre on the ground */
@@ -19,7 +19,7 @@ export class Bank {
   readonly mesh: THREE.Mesh;
   readonly body: CANNON.Body;
 
-  constructor({ position, width, height, depth, rotation = 0, color = 0xdfe8ee }: BankConfig, world: CANNON.World) {
+  constructor({ position, width, height, depth, rotation = 0, color = RIDDEN }: BankConfig, world: CANNON.World) {
     // The wedge's high side is local -X
     const yaw = rotation - Math.PI / 2;
     const shape = new THREE.Shape();
@@ -30,7 +30,7 @@ export class Bank {
     const geo = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false });
     geo.translate(-depth / 2, 0, -width / 2);
 
-    this.mesh = new THREE.Mesh(geo, createTexturedToon('concrete_bare', 4, color));
+    this.mesh = new THREE.Mesh(geo, createTextured('concrete_bare', 4, color));
     this.mesh.position.copy(position);
     this.mesh.rotation.y = yaw;
     this.mesh.castShadow = this.mesh.receiveShadow = true;

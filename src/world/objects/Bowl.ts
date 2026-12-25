@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { createTexturedToon } from '@/shaders/GraffitiMaterial';
+import { createTextured, STEEL, RIDDEN } from '@/shaders/GraffitiMaterial';
 import { transitionArc } from './extrudeProfile';
 
 export interface BowlConfig {
@@ -51,7 +51,7 @@ export class Bowl {
       parts.push(cap(side, at(0), false), cap(side, at(around), true));
     }
 
-    const material = createTexturedToon('concrete_bare', 2, 0xdfe8ee);
+    const material = createTextured('concrete_bare', 2, RIDDEN);
     const vertices: number[] = [], indices: number[] = [];
     for (const geo of parts) {
       const base = vertices.length / 3;
@@ -66,7 +66,7 @@ export class Bowl {
     for (let i = 0; i <= around; i++) pipe.push(new THREE.Vector3(Math.cos(at(i)) * this.copingRadius, height - 0.02, Math.sin(at(i)) * this.copingRadius));
     const coping = new THREE.Mesh(
       new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pipe, opening === 0), around * 2, 0.035, 6, opening === 0),
-      new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.8, roughness: 0.35 }),
+      STEEL,
     );
     coping.castShadow = true;
     this.mesh.add(coping);

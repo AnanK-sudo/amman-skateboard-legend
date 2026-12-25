@@ -1,6 +1,6 @@
 import type { Challenge } from './ChallengeManager';
 
-/** Ids start with park_, street_ or amman_: deck unlocks count them by that */
+/** Ids start with park_, street_, amman_ or wadi_: deck unlocks count them by that */
 export const CHALLENGES: Challenge[] = [
   { id: 'park_ollie_5',      zone: 'skate_park', name: 'Ollie Master',      type: 'trick_count',    target: 5,     description: 'Land 5 ollies',             trickName: 'ollie' },
   { id: 'park_kickflip_3',   zone: 'skate_park', name: 'Flip It',           type: 'trick_count',    target: 3,     description: 'Land 3 kickflips',          trickName: 'kickflip' },
@@ -30,4 +30,11 @@ export const CHALLENGES: Challenge[] = [
   { id: 'amman_540_3',       zone: 'old_amman',  name: 'Big Spin',          type: 'trick_count',    target: 3,     description: 'Land 3 540 spins',          trickName: 'spin_540' },
   { id: 'amman_varial_3',    zone: 'old_amman',  name: 'Out of Body',       type: 'trick_count',    target: 3,     description: 'Land 3 body varials (K in an ollie)',       trickName: 'body_varial' },
   { id: 'amman_gaps',        zone: 'old_amman',  name: 'Rooftop Cat',       type: 'gap',            target: 4,     description: 'Clear all 4 gaps in Old Amman' },
+  { id: 'wadi_combo_10k',    zone: 'wadi',       name: 'Deep End',          type: 'combo_score',    target: 10000, description: 'Bank a 10,000 point combo' },
+  { id: 'wadi_combo_25k',    zone: 'wadi',       name: 'Flash Flood',       type: 'combo_score',    target: 25000, description: 'Bank a 25,000 point combo' },
+  { id: 'wadi_grind_12',     zone: 'wadi',       name: 'Round the Rim',     type: 'grind_distance', target: 12,    description: 'Grind 12 metres: copings go round corners' },
+  { id: 'wadi_backflip_3',   zone: 'wadi',       name: 'Upside Downtown',   type: 'trick_count',    target: 3,     description: 'Land 3 backflips (K above a quarter pipe)', trickName: 'backflip' },
+  { id: 'wadi_handplant_3',  zone: 'wadi',       name: 'Lip Service',       type: 'trick_count',    target: 3,     description: 'Land 3 handplants (K going up to the lip)', trickName: 'handplant' },
+  { id: 'wadi_revert_3',     zone: 'wadi',       name: 'Turn It Round',     type: 'trick_count',    target: 3,     description: 'Do 3 reverts (Shift landing on a pipe)',    trickName: 'revert' },
+  { id: 'wadi_gaps',         zone: 'wadi',       name: 'Bridge Builder',    type: 'gap',            target: 5,     description: 'Clear all 5 gaps in the Wadi' },
 ];

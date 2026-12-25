@@ -5,6 +5,7 @@ import type { Zone } from '@/world/ZoneBase';
 import { SkatePark } from '@/world/zones/SkatePark';
 import { StreetSpot } from '@/world/zones/StreetSpot';
 import { OldAmman } from '@/world/zones/OldAmman';
+import { TheWadi } from '@/world/zones/TheWadi';
 import { ZoneContext } from '@/world/assets/ZoneContext';
 import { CATALOG } from '@/world/assets/catalog.gen';
 import { kindOf } from '@/world/assets/kinds';
@@ -16,7 +17,7 @@ import { judgeLanding, judgeWallHit } from '@/player/LandingJudge';
 
 const DT = 1 / 60;
 const INPUT: SkaterInput = { flipHeld: null, forward: true, backward: false, left: false, right: false, ollieHeld: false, spinLeft: false, spinRight: false };
-export const ZONE_BUILDERS: Record<string, () => Zone> = { skate_park: () => new SkatePark(), street: () => new StreetSpot(), old_amman: () => new OldAmman() };
+export const ZONE_BUILDERS: Record<string, () => Zone> = { skate_park: () => new SkatePark(), street: () => new StreetSpot(), old_amman: () => new OldAmman(), wadi: () => new TheWadi() };
 
 interface Built { world: CANNON.World; lines: GrindPath[] }
 const built = new Map<string, Built>();

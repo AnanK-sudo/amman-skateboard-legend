@@ -18,6 +18,12 @@ const GAS_STEP = 0.18;
 const GAS_EVERY = 17;
 /** Metres at which the truck can no longer be heard */
 const GAS_REACH = 32;
+/** Metres at which an engine is lost in the noise of the city */
+const ENGINE_REACH = 26;
+/** Firing strokes a second of a small diesel ticking over, and how many more before it changes up */
+const IDLE = 27, REVS = 38;
+/** m/s at which it changes gear */
+const GEARS = [0, 2.4, 4.6, 9];
 /** Metres at which a horn dies away */
 const HORN_REACH = 45;
 
@@ -25,6 +31,7 @@ export interface RollSound { update: (speed: number) => void; stop: () => void }
 export interface GrindSound { update: (speed: number) => void; stop: () => void }
 export interface CitySound { update: (delta: number) => void; stop: () => void }
 export interface TruckSound { /** Returns how close it is, 0 out of earshot to 1 beside it */ update: (distance: number) => number; stop: () => void }
+export interface EngineSound { update: (distance: number, speed: number, delta: number) => void; stop: () => void }
 
 export class AudioManager {
   private ctx: AudioContext | null = null;
@@ -233,6 +240,44 @@ export class AudioManager {
         gain.gain.setValueAtTime(gain.gain.value, ctx.currentTime);
         gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.1);
       },
+    };
+  }
+
+  /** A diesel, louder the closer you are, its revs climbing and dropping back with every gear. pitch: 1 for a pickup, less for something bigger */
+  playEngine(pitch = 1): EngineSound | null {
+    if (this.muted) return null;
+    const ctx = this.getCtx(), t = ctx.currentTime;
+    const strokes = ctx.createOscillator(), low = ctx.createBiquadFilter(), gain = ctx.createGain();
+    const rattle = this.loop(), band = ctx.createBiquadFilter(), clatter = ctx.createGain();
+    strokes.type = 'sawtooth';
+    low.type = 'lowpass';
+    band.type = 'bandpass';
+    band.frequency.value = 900 * pitch;
+    band.Q.value = 0.8;
+    clatter.gain.value = 0.14;
+    gain.gain.value = 0;
+    strokes.connect(low);
+    low.connect(gain);
+    rattle.connect(band);
+    band.connect(clatter);
+    clatter.connect(gain);
+    gain.connect(this.getOutput());
+    strokes.start(t);
+    rattle.start(t);
+    let revs = 0;
+    const set = () => { strokes.frequency.value = (IDLE + REVS * revs) * pitch; low.frequency.value = 240 + 420 * revs; };
+    set();
+    return {
+      update: (distance, speed, delta) => {
+        const near = Math.max(0, 1 - distance / ENGINE_REACH), gear = Math.max(0, GEARS.filter((at) => speed >= at).length - 1);
+        const from = GEARS[gear], to = GEARS[gear + 1] ?? from * 2;
+        // First gear pulls away from idle, the others pick up where the revs fell to
+        const want = Math.min(1, gear === 0 ? speed / to : 0.35 + 0.65 * (speed - from) / (to - from));
+        revs += (want - revs) * (1 - Math.exp(-6 * delta));
+        gain.gain.value = 0.2 * near * near * (0.7 + 0.3 * revs);
+        set();
+      },
+      stop: () => { this.fadeOut(gain, rattle, 0.2); strokes.stop(ctx.currentTime + 0.2); },
     };
   }
 

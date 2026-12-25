@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { nightLevel } from '@/shaders/night';
+import { rimColor, rimLevel } from '@/shaders/rim';
 import type { LightRig } from './environment';
 
 export type Time = 'day' | 'sunset' | 'night';
@@ -13,6 +14,10 @@ interface Look {
   fog: number;
   cloud: number;
   skyLight: number; groundLight: number; hemisphere: number; ambient: number; fill: number;
+  /** How much light the whole sky gives */
+  dome: number;
+  /** The light edge on people */
+  rim: number;
   /** Street lamps and windows, 0 to 1 */
   lamps: number;
   stars: number;
@@ -20,19 +25,19 @@ interface Look {
 
 const LOOKS: Record<Time, Look> = {
   day: {
-    sun: [60, 58, 34], sunColor: 0xffe0b0, sunLevel: 2.5,
+    sun: [60, 58, 34], sunColor: 0xffe2b8, sunLevel: 3.9,
     zenith: 0x2f74b8, middle: 0x8dbcd6, horizon: 0xf3cf9d, haze: 0xe2bd8e, fog: 0.0026, cloud: 0xfff4e2,
-    skyLight: 0x9cc4ea, groundLight: 0xc9a878, hemisphere: 0.9, ambient: 0.35, fill: 0.3, lamps: 0, stars: 0,
+    skyLight: 0x9cc4ea, groundLight: 0xc9a878, hemisphere: 0.35, ambient: 0.1, fill: 0.15, dome: 0.8, rim: 0.4, lamps: 0, stars: 0,
   },
   sunset: {
-    sun: [78, 25, 34], sunColor: 0xff9a52, sunLevel: 2.6,
-    zenith: 0x2c3f86, middle: 0xa98aa2, horizon: 0xffa564, haze: 0xd98a62, fog: 0.0032, cloud: 0xffa27a,
-    skyLight: 0x8f86c8, groundLight: 0xc08060, hemisphere: 0.95, ambient: 0.34, fill: 0.35, lamps: 0.55, stars: 0.12,
+    sun: [78, 25, 34], sunColor: 0xff9a52, sunLevel: 4.6,
+    zenith: 0x35598f, middle: 0xb3a09b, horizon: 0xffa564, haze: 0xd98a62, fog: 0.0032, cloud: 0xffa27a,
+    skyLight: 0xa3a0b8, groundLight: 0xc0906c, hemisphere: 0.4, ambient: 0.12, fill: 0.2, dome: 0.85, rim: 0.7, lamps: 0.55, stars: 0.12,
   },
   night: {
-    sun: [-46, 66, 40], sunColor: 0x9db9ff, sunLevel: 0.95,
+    sun: [-46, 66, 40], sunColor: 0x9db9ff, sunLevel: 1.5,
     zenith: 0x060a1f, middle: 0x141d40, horizon: 0x4a3a4c, haze: 0x2c2838, fog: 0.0036, cloud: 0x343a5c,
-    skyLight: 0x6f86cc, groundLight: 0x4a4258, hemisphere: 0.85, ambient: 0.3, fill: 0.25, lamps: 1, stars: 1,
+    skyLight: 0x6f86cc, groundLight: 0x4a4258, hemisphere: 0.7, ambient: 0.22, fill: 0.2, dome: 1.6, rim: 0.9, lamps: 1, stars: 1,
   },
 };
 
@@ -66,6 +71,9 @@ export class TimeOfDay {
     hemisphere.intensity = look.hemisphere;
     ambient.intensity = look.ambient;
     fill.intensity = look.fill;
+    this.scene.environmentIntensity = look.dome;
+    rimColor.value.set(look.skyLight);
+    rimLevel.value = look.rim;
     const fog = this.scene.fog as THREE.FogExp2;
     fog.color.set(look.haze);
     fog.density = look.fog;

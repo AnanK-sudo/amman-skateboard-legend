@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import type { Vehicle } from '../traffic/Traffic';
 import { Paintwork, vehicleBodies, wheelArch } from './Paintwork';
 
 export interface GasTruckConfig {
@@ -28,6 +29,8 @@ export class GasTruck {
   readonly mesh: THREE.Mesh;
   readonly bodies: CANNON.Body[];
   readonly axles: [number, number] = [AXLES[1], AXLES[0]];
+  readonly engine = 1;
+  readonly lamps: Vehicle['lamps'] = { head: [0.6, 0.83, 2.24], tail: [0.72, 0.64, BED.z0 - 0.1] };
 
   constructor({ position, rotation = 0 }: GasTruckConfig, world: CANNON.World) {
     this.mesh = paint();

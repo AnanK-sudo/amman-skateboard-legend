@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { createNeonMaterial } from '@/shaders/GraffitiMaterial';
-import { addOutline } from '@/shaders/OutlineShader';
+import { STEEL, STEEL_DULL } from '@/shaders/GraffitiMaterial';
 
 export interface RailConfig {
   /** What the posts stand on */
@@ -32,29 +31,31 @@ export class Rail {
     // --- Three.js mesh group ---
     this.mesh = new THREE.Group();
 
-    const railMat = createNeonMaterial(0x3fb950, 1.5);
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.6, roughness: 0.4 });
 
     // Main rail cylinder (along X before rotation)
-    const railGeo = new THREE.CylinderGeometry(railRadius, railRadius, length, 8);
+    const railGeo = new THREE.CylinderGeometry(railRadius, railRadius, length, 12);
     railGeo.rotateZ(Math.PI / 2); // lay along X axis
-    const railMesh = new THREE.Mesh(railGeo, railMat);
+    const railMesh = new THREE.Mesh(railGeo, STEEL);
     railMesh.position.set(0, height - railRadius, 0);
     railMesh.castShadow = true;
     railMesh.receiveShadow = true;
-    addOutline(railMesh, 0x000000, 0.02);
     this.mesh.add(railMesh);
 
     // Two support posts
     const postHeight = height - railRadius;
-    const postGeo = new THREE.CylinderGeometry(postRadius, postRadius, postHeight, 6);
+    const postGeo = new THREE.CylinderGeometry(postRadius, postRadius, postHeight, 8);
+    const footGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.012, 12);
     const postOffsets = [-halfLen * 0.6, halfLen * 0.6];
     for (const xOffset of postOffsets) {
-      const post = new THREE.Mesh(postGeo, postMat);
+      const post = new THREE.Mesh(postGeo, STEEL_DULL);
       post.position.set(xOffset, postHeight / 2, 0);
       post.castShadow = true;
       post.receiveShadow = true;
-      this.mesh.add(post);
+      // Bolted down
+      const foot = new THREE.Mesh(footGeo, STEEL_DULL);
+      foot.position.set(xOffset, 0.006, 0);
+      foot.receiveShadow = true;
+      this.mesh.add(post, foot);
     }
 
     // Position and rotate the group

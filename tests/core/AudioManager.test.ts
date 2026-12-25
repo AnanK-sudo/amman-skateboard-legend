@@ -119,3 +119,49 @@ describe('the gas truck tune', () => {
     expect(contexts).toBe(0);
   });
 });
+
+describe('playEngine', () => {
+  /** Every node made, so the pitch and the loudness can be read back */
+  const engine = (pitch = 1) => {
+    const made: FakeNode[] = [];
+    const keep = (n: FakeNode) => { made.push(n); return n; };
+    vi.stubGlobal('AudioContext', class extends FakeContext {
+      override createOscillator() { return keep(new FakeNode()); }
+      override createGain() { return keep(new FakeNode()); }
+    });
+    const sound = new AudioManager().playEngine(pitch)!;
+    // The master volume comes first, then the strokes and the engine's own loudness
+    const [, strokes, gain] = made;
+    const settle = (distance: number, speed: number) => { for (let i = 0; i < 120; i++) sound.update(distance, speed, 1 / 60); return { pitch: strokes.frequency.value, level: gain.gain.value }; };
+    return { sound, settle };
+  };
+
+  it('fades with distance and is gone across the plaza', () => {
+    const { settle } = engine();
+    expect(settle(2, 5).level).toBeGreaterThan(settle(12, 5).level * 2);
+    expect(settle(60, 5).level).toBe(0);
+  });
+
+  it('revs up through a gear and drops back when it changes up', () => {
+    const { settle } = engine(), at = (speed: number) => settle(2, speed).pitch;
+    expect(at(2.3)).toBeGreaterThan(at(0) * 1.5);
+    expect(at(2.5)).toBeLessThan(at(2.3));
+    expect(at(4.5)).toBeGreaterThan(at(2.5));
+  });
+
+  it('is deeper in a bus than in a pickup', () => {
+    expect(engine(0.7).settle(2, 0).pitch).toBeLessThan(engine(1).settle(2, 0).pitch);
+  });
+
+  it('is heard, and every part of it ends when stopped', () => {
+    engine().sound.stop();
+    expect(started).toHaveLength(2);
+    expect(started.every((s) => s.heard() && s.to < 0.5)).toBe(true);
+  });
+
+  it('makes no sound while muted', () => {
+    const a = new AudioManager();
+    a.setVolume(0);
+    expect(a.playEngine()).toBeNull();
+  });
+});

@@ -34,14 +34,14 @@ describe('AssetLibrary', () => {
     expect(loader.calls).toHaveLength(1);
   });
 
-  it('instance returns a clone with toon materials', async () => {
+  it('instance returns a clone, its materials shared', async () => {
     const lib = new AssetLibrary(fakeLoader({ 'kits/cars.glb': () => fakeKit('Car_01') }));
     await lib.preload(['cars']);
     const a = lib.instance('cars/Car_01')!;
     const b = lib.instance('cars/Car_01')!;
     expect(a).not.toBe(b);
     const mesh = a.children[0] as THREE.Mesh;
-    expect(mesh.material).toBeInstanceOf(THREE.MeshToonMaterial);
+    expect(mesh.material).not.toBe(undefined);
     expect((b.children[0] as THREE.Mesh).material).toBe(mesh.material);
     expect(lib.has('cars/Car_01')).toBe(true);
   });

@@ -32,6 +32,12 @@ export const GAPS: Gap[] = [
   { id: 'amman-souk', zone: 'old_amman', name: 'Souk Runner', points: 500, from: [18, 22.6, 9.8, 14.2], to: [4, 13.5, 8, 16] },
   { id: 'amman-alley', zone: 'old_amman', name: 'Alley Cat', points: 350, from: [-1.2, 5.2, -7.7, -4.3], to: [-4, 8, -20, -11] },
   { id: 'amman-terrace', zone: 'old_amman', name: 'Terrace Hop', points: 350, from: [-1.2, 5.2, 6.3, 9.7], to: [-4, 8, 13, 24] },
+
+  { id: 'wadi-seven', zone: 'wadi', name: 'Seven Hills', points: 500, from: [-4, 2, 17, 21.5], to: [-5, 3, 0, 14.8] },
+  { id: 'wadi-bank', zone: 'wadi', name: 'Dry River', points: 550, from: [-19, -9, 17, 21.5], to: [-20, -8, 0, 12.8] },
+  { id: 'wadi-funbox', zone: 'wadi', name: 'Over the Top', points: 450, from: [-20.5, -15.5, -8, -2], to: [-12, -1, -9, -1], both: true },
+  { id: 'wadi-volcano', zone: 'wadi', name: 'Lava Flow', points: 600, from: [18, 24, -13.4, -8.6], to: [27, 34, -14, -8] },
+  { id: 'wadi-rollers', zone: 'wadi', name: 'Speed Bumps', points: 400, from: [10.8, 15.2, 13.2, 17], to: [10.5, 15.5, 19, 30], both: true },
 ];
 
 const inside = ([x0, x1, z0, z1]: Area, x: number, z: number) => x >= x0 && x <= x1 && z >= z0 && z <= z1;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import '@/ui/ui.css';
-import { createSky, createLightRig, createComposer } from '@/core/environment';
+import { createSky, createLightRig, createComposer, SkyLight, followSun } from '@/core/environment';
 import { TimeOfDay } from '@/core/TimeOfDay';
 import { createMurals } from '@/world/Murals';
 import { Lamps } from '@/world/Lamps';
@@ -44,6 +44,7 @@ import { DECKS, deckById } from '@/world/decks';
 import type { Region } from '@/world/OpenWorld';
 import { buildOpenWorld, WORLD_LIMITS } from '@/world/worldLayout';
 import { createDowntownTraffic } from '@/world/traffic/downtown';
+import { VehicleLights } from '@/world/traffic/VehicleLights';
 import { createHills } from '@/world/Hills';
 import { mapShapes } from '@/world/mapShapes';
 import { library } from '@/world/assets/AssetLibrary';
@@ -101,9 +102,11 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const sky = createSky(scene);
 const lightRig = createLightRig(scene);
+const skyLight = new SkyLight(renderer, scene, sky);
 const sun = lightRig.sun;
 let lamps: Lamps | null = null;
-const timeOfDay = new TimeOfDay(scene, sky, lightRig, (level) => lamps?.set(level));
+let vehicleLights: VehicleLights | null = null;
+const timeOfDay = new TimeOfDay(scene, sky, lightRig, (level) => { lamps?.set(level); vehicleLights?.set(level); skyLight.refresh(); });
 scene.add(createHills());
 
 const settings = new Settings();
@@ -112,7 +115,7 @@ const save = SaveManager.load();
 // --- World: every zone loads at once, joined by the connector boulevards ---
 const physics = new PhysicsWorld();
 const openWorld = buildOpenWorld(scene, physics.world);
-const zones = ['skate_park', 'street', 'old_amman'].map((id) => {
+const zones = ['skate_park', 'street', 'old_amman', 'wadi'].map((id) => {
   const region = openWorld.regions.find((r) => r.zone.config.id === id)!;
   return { id, name: region.zone.config.name, region };
 });
@@ -153,8 +156,8 @@ const stageCam = new StageCamera();
 const titleDemo = new TitleDemo(skater);
 // Rolling back down a quarter pipe swings the camera behind the rider, which is into the ramp: stop in front of it
 followCam.occluder = stageCam.occluder = (from, to) => firstHit(physics.world, from, to);
-const { composer, aberration, focusPass } = createComposer(renderer, scene, followCam.camera, skaterModel.group.position);
-const quality = new QualityControl(renderer, composer, sun);
+const { composer, aberration, focusPass, contact } = createComposer(renderer, scene, followCam.camera, skaterModel.group.position);
+const quality = new QualityControl(renderer, composer, sun, contact);
 
 // --- Sound ---
 const audio = new AudioManager();
@@ -163,6 +166,8 @@ let rollSound: ReturnType<typeof audio.playRollLoop> = null;
 let grindSound: ReturnType<typeof audio.playGrindLoop> = null;
 let citySound: ReturnType<typeof audio.playCity> = null;
 let truckSound: ReturnType<typeof audio.playGasTruck> = null;
+/** One for every vehicle on the road */
+let engineSounds: ReturnType<typeof audio.playEngine>[] = [];
 /** A key or a click came in: before that a browser plays nothing */
 let touched = false;
 let lastPush = 'none';
@@ -175,6 +180,8 @@ function stopLoops(): void {
   citySound = null;
   truckSound?.stop();
   truckSound = null;
+  for (const e of engineSounds) e?.stop();
+  engineSounds = [];
   music.setAside(0);
 }
 
@@ -476,9 +483,10 @@ Promise.all([
     for (const grindPath of lines) grindDetector.register({ grindPath });
     minimap.setWorld(WORLD_LIMITS, mapShapes(physics.world), lines.map(({ start, end }) => ({ x0: start.x, z0: start.z, x1: end.x, z1: end.z })));
     // After the map is drawn and the scenery merged: these move
-    city = createDowntownTraffic(physics.world);
+    city = createDowntownTraffic(physics.world, (id) => library.instance(id));
     cityTricks.traffic = city.traffic;
     scene.add(...city.meshes);
+    vehicleLights = new VehicleLights(city.traffic.vehicles);
     lamps = new Lamps(openWorld.lampHeads());
     scene.add(lamps.group);
     timeOfDay.set(settings.values.time);
@@ -576,12 +584,15 @@ function crowd(kind: Reaction): number {
   return population.reduce((n, p) => n + p.people.react(kind, _local.copy(skater.position).sub(p.region.offset)), 0);
 }
 
+/** Where the board is going, metres a second */
+const boardGoing = () => ({ x: Math.sin(skater.yaw) * skater.speed, z: Math.cos(skater.yaw) * skater.speed });
+
 /** The weight of a clean landing: every level adds to the one below */
 function landWith(level: ImpactLevel): void {
   audio.playLand(level === 'small' ? 0.35 + 0.4 * skater.shock : level === 'medium' ? 1 : 1.3);
   cameraShake.trigger(level === 'small' ? 0.04 + 0.1 * skater.shock : 0.22);
   const f = skater.feet;
-  dust.emit(f.x, f.y, f.z, level === 'small' ? 5 : 16, level === 'small' ? skater.shock * 0.5 : 0.8);
+  dust.emit(f.x, f.y, f.z, level === 'small' ? 5 : 16, level === 'small' ? skater.shock * 0.5 : 0.8, boardGoing());
   if (level === 'small') return;
   followCam.kick();
   // Not twice in one air: a hard catch already had its freeze
@@ -894,9 +905,8 @@ function updateWorld(delta: number, pickUp: boolean): void {
   }
   drive(delta);
   // Sun shadows and sky follow the rider across the city
-  sun.position.copy(_focus).add(timeOfDay.sunOffset);
   lamps?.update(_focus);
-  sun.target.position.copy(_focus);
+  followSun(sun, timeOfDay.sunOffset, _focus, followCam.camera);
   sky.position.copy(followCam.camera.position);
 }
 
@@ -914,6 +924,7 @@ function drive(delta: number): void {
     traffic.push(walker.position, walker.position.y, RIDER_WIDTH);
     traffic.push(board.position, board.position.y, RIDER_WIDTH);
   }
+  vehicleLights?.update(delta);
   const honks = traffic.consumeHonks();
   if (touched) for (const h of honks) audio.playHorn(Math.hypot(h.x - _focus.x, h.z - _focus.z), h.pitch);
 }
@@ -1018,7 +1029,7 @@ function updatePlay(rawDelta: number): void {
   streaks.update(delta, Math.max(0, (fast - 0.72) / 0.28));
   boardTrail.special = special.ready;
   boardTrail.update(delta, pose.feet, riding ? skater.speed : 0, skater.isAirborne || skater.grindType !== null);
-  if (riding && skater.isGrounded && skater.speed > 5 && Math.random() < delta * skater.speed * (wasSliding ? 5 : 1)) dust.emit(pose.feet.x, pose.feet.y, pose.feet.z, wasSliding ? 2 : 1, wasSliding ? 0.3 : 0.05);
+  if (riding && skater.isGrounded && skater.speed > 5 && Math.random() < delta * skater.speed * (wasSliding ? 5 : 1)) dust.emit(pose.feet.x, pose.feet.y, pose.feet.z, wasSliding ? 2 : 1, wasSliding ? 0.3 : 0.05, boardGoing());
   dust.update(delta);
   sparks.update(delta);
 
@@ -1062,6 +1073,11 @@ const engine = new Engine({
       citySound?.update(delta);
       if (ready && city) {
         truckSound ??= audio.playGasTruck();
+        const { vehicles } = city.traffic;
+        vehicles.forEach((v, i) => {
+          engineSounds[i] ??= audio.playEngine(v.vehicle.engine);
+          engineSounds[i]?.update(Math.hypot(v.x - _focus.x, v.z - _focus.z), v.speed, delta);
+        });
         // Two tunes at once is a racket: the band is out of the way by the time the truck is halfway up
         music.setAside(Math.min(1, 2 * (truckSound?.update(_focus.distanceTo(_horn.copy(city.truck.position).setY(2))) ?? 0)));
       }

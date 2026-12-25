@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import type { Vehicle } from '../traffic/Traffic';
 import { Paintwork, vehicleBodies, wheelArch } from './Paintwork';
 import { paintedSign } from './PaintedSign';
 
@@ -32,6 +33,8 @@ export class Coaster {
   readonly mesh = new THREE.Group();
   readonly bodies: CANNON.Body[];
   readonly axles: [number, number] = [AXLES[0], AXLES[1]];
+  readonly engine = 0.85;
+  readonly lamps: Vehicle['lamps'] = { head: [0.66, 0.98, FRONT + 0.08], tail: [0.86, 1.0, BACK - 0.08] };
 
   constructor({ position, rotation = 0, paint, route }: CoasterConfig, world: CANNON.World) {
     this.mesh.name = 'coaster';

@@ -77,7 +77,7 @@ describe('being towed', () => {
         if (s.state !== 'towed') throw new Error(`${s.state} after ${n * DT} s`);
         first += +(s.started === 'first'); again += +(s.started === 'again'); corners += +s.corner;
         distance += v.speed * DT;
-        honks += traffic.consumeHonks().length;
+        honks += traffic.consumeHonks().filter((h) => h.why === 'road').length;
         if (n > 30) {
           nearest = Math.min(nearest, roomTo(v, r));
           far = Math.max(far, roomTo(v, r));

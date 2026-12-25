@@ -11,9 +11,9 @@ Claude: read this whole file at the start of every session, on either laptop. Fo
 
 Overwrite this section at the end of every session. It stands in for Claude's memory, which stays on the laptop where it was written.
 
-- **Updated:** 2026-12-25, laptop B
+- **Updated:** 2026-12-26, laptop B
 - **Branch with the latest work:** `main`
-- **Live:** https://skate.var.it.com, same as `main` (the next level, pull request 13; deployed 2026-12-25). Run `npm ci` after pulling: the fonts are new packages.
+- **Live:** https://skate.var.it.com, same as `main` (the visual upgrade, The Wadi and the new traffic; deployed 2026-12-26). Run `npm ci` after pulling: `n8ao` is a new package.
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done. Deploying from it needs the two Windows fixes under "Deploy".
 - **Feel-check fixes, five pieces.** Designs and plans are in `docs/superpowers/`:
   1. Ramps: merged (PR #2), live.
@@ -23,13 +23,21 @@ Overwrite this section at the end of every session. It stands in for Claude's me
   5. Layouts of all three zones, from real spots: 7Hills Skatepark, Al-Thaqafeh Street in Shmeisani, the Al-Kalha stairs. Partly done: real bowls (`Bowl.ts`) in the park and Old Amman, a half-pipe, stair decks and kickers downtown.
 - **Manual:** merged. Shift starts it and sets it down; W and S only lean after being released once; slower needle (`ManualBalance.ts`).
 - **Grind heights:** merged (PR #5). A rail's `position.y` is what its posts stand on, and `height` is from there to the top of the pipe. `Skater.rideRail` puts the feet on the line. Rails are solid now: rolling into one without F is a wall hit.
-- **Known problems, grinds and props:** fixed: grinds follow the rider's heading and speed, and are balanced with A and D. The invisible street benches are fixed (`toonify`). Old Amman's banks are fixed too.
+- **Known problems, grinds and props:** fixed: grinds follow the rider's heading and speed, and are balanced with A and D. The invisible street benches are fixed (`litMaterial`). Old Amman's banks are fixed too.
 - **Trick pieces** (`docs/superpowers/specs/2026-12-17-tricks-design.md`, approved): All four are merged. K moves are data in `src/player/tricks/moves.ts`, the meter is `SpecialMeter.ts`. Combos now stay open 0.8 s after a landing (`ComboWindow.ts`) and only a bail loses them. Effect levels are in `src/effects/Impact.ts`. Flip strips: `pose-lab.html?s=flips&board=0`, K moves: `?s=moves`.
 - **Structure added 2026-12-17:** `src/main.ts` runs three states (title, play, stopped) and the screens in `src/ui/`. Scenery is merged per 48 m block after loading (`bakeStatic.ts`), and physics has no step, only rays (`StaticGrid.ts`). Surfaces are drawn by `src/shaders/surface.ts`. Named jumps are data in `src/world/gaps.ts`, each ridden in `tests/world/gaps.test.ts`. All sound is code: `AudioManager.ts`, `Music.ts`, with the tune in `score.ts`.
+- **Visual upgrade (2026-12-26):** checks and frame cost are in `docs/superpowers/plans/2026-12-26-visual-upgrade.md`.
+  - Look: every material is a lit `MeshStandardMaterial` (`litMaterial`, `createSurface`); the toon look is gone. Shader edits stack through `src/shaders/patch.ts`. `Material.clone()` drops them, so copy `onBeforeCompile` and `customProgramCacheKey` too (see `KitCar.ts`).
+  - Limestone on the buildings (`limestone.ts`), roof tanks and solar heaters (`RoofGear.ts`), the skyline from photos (`Landmarks.ts`, `Hills.ts`).
+  - Shop names are data in `src/world/assets/shopSigns.ts`, painted at load. Anan chose the names; keep the spelling. The QahwaBlk logo is traced in `qahwaBlk.ts`.
+  - Rails are steel, ledges are concrete with angle iron.
+  - The Wadi (`zones/TheWadi.ts`, at (121, 0, 112)): a fourth zone that is a full skatepark, reached by the road south of the Skate Park.
+  - Not checked by a person: engine and horn sounds, a real phone, how hard the Wadi's goals and medals are.
 - **Light:** `TimeOfDay.ts` holds the day, sunset and night looks; by default the hour in Amman picks. Lit windows are in `src/shaders/night.ts`, lamps in `src/world/Lamps.ts`.
 - **Newest tricks:** copings grind all the way round the bowls (`GrindDetector.carryOn`); wall rides are `catchWall` and `rideWall` in `Skater.ts`. Ground murals and the two painted walls are in `Murals.ts` and `artWalls.ts`. After a bail, walking up to the board gets you on it.
-- **Downtown traffic:** the gas truck, the crimson rapid bus and three Coasters drive one-way round the plaza. `src/world/traffic/`: `StreetLoop.ts` is the line, `Traffic.ts` the driving (stops, queues, brakes and horns for the rider, `push` when one still gets hit), `downtown.ts` who drives. The loop, stops and routes are `STREET_SPOT_TRAFFIC` in the downtown layout. Keep the loop clear: `tests/world/traffic/` drives it against every solid prop. Vehicles are KINEMATIC bodies, added after the bake.
+- **Downtown traffic:** 11 vehicles drive one-way round the plaza: the gas truck, the crimson rapid bus, three Coasters and six kit cars (`KitCar.ts`), two of them taxis. Each driver has a `Manner` (pull, brake, gap, corners). They pull in to the kerb, go round whoever stands there, let each other merge, and tap the horn when stuck. Passing is only allowed where the road is wide (`wide`). `src/world/traffic/`: `StreetLoop.ts` is the line, `Traffic.ts` the driving (stops, queues, brakes and horns for the rider, `push` when one still gets hit), `downtown.ts` who drives. The loop, stops and routes are `STREET_SPOT_TRAFFIC` in the downtown layout. Keep the loop clear: `tests/world/traffic/` drives it against every solid prop. Vehicles are KINEMATIC bodies, added after the bake.
 - **Vehicles:** `GasTruck.ts`, `CityBus.ts`, `Coaster.ts` (paint jobs in `COASTER_PAINTS`), built with `Paintwork.ts`, lettered by `PaintedSign.ts`. The truck's tune is `playGasTruck` in `AudioManager.ts`, heard within 32 m; `Music.setAside` lowers the band beside it.
+- **Vehicle lights and engines (2026-12-25):** `traffic/VehicleLights.ts` draws headlights, the road in front and brake lights after dark, placed by `lamps` on each vehicle. `playEngine` in `AudioManager.ts` runs one engine per vehicle, heard within 26 m, pitched by `engine`. Levels were measured, not checked by ear.
 - **Next level (2026-12-25): merged (PR #13), live.** Design and table of pieces: `docs/superpowers/specs/2026-12-25-next-level-design.md` and the plan of the same name.
   - Riding: C cruises (`Skater.cruising`), W only pushes when speed is needed (`PushCycle.ts`), and rolling keeps speed. Pumping with W on a curve.
   - Ramps: airs turn round by themselves (hold S early to come back fakie), F straight up a ramp is a lip trick on the coping (`tricks/stalls.ts`, poses in `anim/rampPose.ts`), a slow roll off the deck drops in. Strips: `/pose-lab.html?s=pipe`, `?s=stalls`, `?s=steps`, `?s=powerslide`.
@@ -41,7 +49,7 @@ Overwrite this section at the end of every session. It stands in for Claude's me
   - Runs: letters, tapes and spots in `progression/runGoals/`, places in `layouts/<zone>.goals.ts` and `world/spots.ts`.
   - Traffic tricks: `player/city/`, holding on to a bumper with F and near misses.
   - Not checked by a person: every new sound, and how hard the medal and spot scores are.
-  - `tools/shots/route.ts` reports one block at the Skate Park gate. It does so on `main` before this work as well.
+  - The block `tools/shots/route.ts` used to report at the Skate Park gate was the grind ledge at z 10.5, which belongs there. The sweep stops before it now.
 - **Next:** what is unticked in `docs/superpowers/plans/2026-12-17-overnight.md`, section C.
 - **Where to tune:** `LandingJudge.ts` (bail strictness), `src/player/tricks/catalog.ts` (trick timing), `src/player/anim/poses.ts` and `src/player/anim/tricks.ts` (poses). With `npm run dev` running, `/pose-lab.html` shows poses from four angles, and `/pose-lab.html?s=fall&fall=all` shows every fall frame by frame (`&skin=alien`, `&view=front`, `&side=-1`).
 

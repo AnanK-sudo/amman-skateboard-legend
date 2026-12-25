@@ -25,6 +25,9 @@ export const TWISTS: Twist[] = [
 ];
 
 const ZONES = ['skate_park', 'street', 'old_amman'];
+/** Opened later: days before that keep the zone they were played in */
+const WADI_FROM = Date.parse('2027-01-01') / 86_400_000;
+const zonesOn = (day: number) => (day < WADI_FROM ? ZONES : [...ZONES, 'wadi']);
 const TIMES: Time[] = ['day', 'sunset', 'night'];
 
 /** Shuffled and dealt out like cards, so all of them come round before any comes back */
@@ -47,7 +50,7 @@ export interface DailyPlan {
 /** The day's run, the same for everyone on that date in Amman */
 export function dailyPlan(at: Date | number): DailyPlan {
   const day = dayOf(at), n = Date.parse(day) / 86_400_000;
-  return { day, at: Number(at), zone: dealt(ZONES, n), time: pick(TIMES, seeded(`time ${day}`)), twist: dealt(TWISTS, n) };
+  return { day, at: Number(at), zone: dealt(zonesOn(n), n), time: pick(TIMES, seeded(`time ${day}`)), twist: dealt(TWISTS, n) };
 }
 
 const KEY = 'anan_skate_daily';

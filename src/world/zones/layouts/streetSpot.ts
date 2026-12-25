@@ -2,6 +2,7 @@ import { CATALOG } from '@/world/assets/catalog.gen';
 import type { Placement, Rect } from '@/world/assets/place';
 import type { CoasterPaint } from '@/world/objects/Coaster';
 import type { LoopShape } from '@/world/traffic/StreetLoop';
+import type { Roof } from '@/world/objects/RoofGear';
 import type { ZoneLayout } from './types';
 
 interface Stop { side: 'north' | 'south'; x: number }
@@ -12,7 +13,7 @@ export interface StreetVolume {
   w: number;
   h: number;
   d: number;
-  tex: 'stucco' | 'bricks' | 'concrete_bare';
+  tex: 'stucco' | 'stonewall' | 'concrete_bare';
   tint: number;
 }
 
@@ -58,6 +59,7 @@ const TINTS = [0xf2ece0, 0xe6dccb, 0xdad2c4, 0xf0e4cf, 0xe4d6c0, 0xd9cdb8];
 
 const placements: Placement[] = [];
 const volumes: StreetVolume[] = [];
+const roofs: Roof[] = [];
 const add = (p: Placement) => { placements.push(p); };
 
 const frontOf = (id: string, x: number, y: number, side: number, scale = 1): Placement => ({
@@ -103,9 +105,9 @@ function shopRows(): void {
       const cx = ROW_X0 + b * CELL + w / 2;
       volumes.push({
         x: cx, z: side * (FRONT + RECESS + VOL_DEPTH / 2), w, h, d: VOL_DEPTH,
-        tex: rand() < 0.35 ? 'bricks' : 'stucco', tint: pick(TINTS),
+        tex: rand() < 0.35 ? 'stonewall' : 'stucco', tint: pick(TINTS),
       });
-      if (rand() < 0.3) add({ id: 'cityprops/Rooftop_Watertower', x: cx + (rand() - 0.5) * 4, y: h, z: side * (FRONT + 5), scale: 0.6 });
+      roofs.push({ x: cx, y: h, z: side * (FRONT + RECESS + 4.2), w: w - 1.6, d: 6.4, stairs: rand() < 0.4 });
     }
     const lastCx = ROW_X0 + (CELLS - 1) * CELL + CELL / 2;
     const h = tops[CELLS - 1] + 0.3;
@@ -195,7 +197,7 @@ function trafficAndCars(): void {
 }
 
 function plazaFurniture(): void {
-  for (const [x, z, r] of [[-30, -17, 0], [31, -10, 0], [-30, 18, Math.PI], [-20, 18, Math.PI], [-47, 12, 0], [-47, -12, 0]] as const) {
+  for (const [x, z, r] of [[-30, -17, 0], [31, -10, 0], [-30, 18, Math.PI], [-20, 18, Math.PI], [-45.5, 12, 0], [-45.5, -12, 0]] as const) {
     add({ id: 'cityprops/StreetBench', x, z, rotY: r + HALF_PI });
   }
   for (const [x, z] of [[-31, 10], [32, -3.5], [-43, -4], [-43, 4], [30, -12], [41, 13], [-38, -18]] as const) {
@@ -303,6 +305,8 @@ export const STREET_SPOT_TRAFFIC: {
 };
 
 export const STREET_SPOT_VOLUMES: StreetVolume[] = volumes;
+/** Of the row houses */
+export const STREET_SPOT_ROOFS: Roof[] = roofs;
 
 export const STREET_SPOT_LAYOUT: ZoneLayout = {
   placements,

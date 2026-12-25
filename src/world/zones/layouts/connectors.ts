@@ -41,16 +41,21 @@ add({ id: 'urban-buildings/flat_square_concrete', x: -90, z: -1, scale: 0.9 });
 add({ id: 'urban-street/Jersey_barrier', x: -100, z: -16.2 });
 add({ id: 'urban-street/Jersey_barrier', x: 100, z: 16.2 });
 
+// The street south to the Wadi
+for (const z of [40, 52, 64]) add({ id: 'cityprops/StreetLight', x: z === 52 ? 116.4 : 125.6, z, rotY: z === 52 ? HALF_PI : -HALF_PI });
+add({ id: 'cars/Car_01', x: 118.2, z: 58 });
+
 export const CONNECTORS_LAYOUT: ZoneLayout = {
   placements,
   keepClear: [
     { x: 94, z: 28, w: 48, d: 12 },
     { x: -102, z: -28, w: 64, d: 12 },
+    { x: 121.6, z: 50, w: 5, d: 36 },
   ],
   cameras: [
     { pos: [0, 170, 190], target: [0, 0, -10] },
     { pos: [-40, 120, 120], target: [-140, 0, -20] },
     { pos: [40, 120, 120], target: [140, 0, 10] },
-    { pos: [0, 320, 1], target: [0, 0, 0] },
+    { pos: [20, 340, 21], target: [20, 0, 20] },
   ],
 };

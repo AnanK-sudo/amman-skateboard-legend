@@ -14,6 +14,13 @@ describe('UnlockManager', () => {
     expect(mgr.isZoneUnlocked('street')).toBe(true);
   });
 
+  it('wadi unlocks after 5 park challenges', () => {
+    const mgr = new UnlockManager(['park_1', 'park_2', 'park_3', 'park_4']);
+    expect(mgr.isZoneUnlocked('wadi')).toBe(false);
+    mgr.updateCompleted(['park_1', 'park_2', 'park_3', 'park_4', 'park_5']);
+    expect(mgr.isZoneUnlocked('wadi')).toBe(true);
+  });
+
   it('old_amman unlocks after 5 street challenges', () => {
     const mgr = new UnlockManager(['park_1', 'park_2', 'park_3']);
     expect(mgr.isZoneUnlocked('old_amman')).toBe(false);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { createTexturedToon } from '@/shaders/GraffitiMaterial';
+import { createTextured, RIDDEN } from '@/shaders/GraffitiMaterial';
 import { extrudeProfile, transitionArc } from './extrudeProfile';
 
 export interface LaunchRampConfig {
@@ -43,7 +43,7 @@ export class LaunchRamp {
 
     const { geometry, body } = extrudeProfile(pts, width, position, rotation, world);
     this.body = body;
-    this.mesh = new THREE.Mesh(geometry, createTexturedToon('concrete_bare', 2, 0xdfe8ee));
+    this.mesh = new THREE.Mesh(geometry, createTextured('concrete_bare', 2, RIDDEN));
     this.mesh.position.copy(position);
     this.mesh.rotation.y = rotation;
     this.mesh.castShadow = true;

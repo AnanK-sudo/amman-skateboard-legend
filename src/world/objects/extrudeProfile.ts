@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import { STEEL } from '@/shaders/GraffitiMaterial';
 
 /**
  * Extrudes a side profile (x along the climb, y up) across `width`, centred on z,
@@ -48,7 +49,7 @@ export function transitionArc(x0: number, radius: number, toAngle: number, segme
 export function copingMesh(x: number, y: number, width: number): THREE.Mesh {
   const pipe = new THREE.Mesh(
     new THREE.CylinderGeometry(0.03, 0.03, width, 8),
-    new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.8, roughness: 0.35 }),
+    STEEL,
   );
   pipe.name = 'coping';
   pipe.rotation.x = Math.PI / 2;

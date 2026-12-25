@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RAMPS } from '@/shaders/GraffitiMaterial';
 
 const PIXELS = 160;
 
@@ -35,7 +34,7 @@ export function paintedPanel(width: number, height: number, letters: string, pai
   // The Arabic letters sit in their own font file, fetched only when asked for
   void document.fonts?.load('40px Lalezar', letters).then(draw, () => undefined);
   const look = { map, transparent: true, depthWrite: false };
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), lit ? new THREE.MeshBasicMaterial(look) : new THREE.MeshToonMaterial({ ...look, gradientMap: RAMPS.r3 }));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), lit ? new THREE.MeshBasicMaterial(look) : new THREE.MeshStandardMaterial({ ...look, roughness: 0.5 }));
   mesh.name = 'sign';
   mesh.receiveShadow = !lit;
   return mesh;

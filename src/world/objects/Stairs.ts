@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { createTexturedToon } from '@/shaders/GraffitiMaterial';
+import { createTextured } from '@/shaders/GraffitiMaterial';
 import { boxWithWorldUVs } from '@/world/geometry/worldUV';
 
 export interface StairsConfig {
@@ -23,7 +23,7 @@ export class Stairs {
     this.group = new THREE.Group();
     this.bodies = [];
 
-    const mat = createTexturedToon('sidewalk', 1.5, 0xf2e8d5);
+    const mat = createTextured('sidewalk', 1.5, 0xf2e8d5);
 
     for (let i = 0; i < steps; i++) {
       // Each step is a box that accumulates in depth and height

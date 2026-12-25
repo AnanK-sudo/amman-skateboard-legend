@@ -73,7 +73,8 @@ export function createHillLights(spots: THREE.Vector3[]): THREE.Points {
 }
 
 let glowMap: THREE.DataTexture | null = null;
-function glow(): THREE.DataTexture {
+/** A soft round spot of light, shared */
+export function glow(): THREE.DataTexture {
   if (glowMap) return glowMap;
   const n = 64, data = new Uint8Array(n * n * 4);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {

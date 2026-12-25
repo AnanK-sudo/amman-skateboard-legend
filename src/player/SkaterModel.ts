@@ -13,6 +13,8 @@ import { STANCE_YAW, stanceSign, type Stance } from './anim/mirror';
 import { easeInOut } from './anim/tricks';
 import { WALK, walkFoot, type FootStep } from './anim/walkCycle';
 import { BOARD, buildBoard, type BoardRig } from './board/BoardMesh';
+import { litMaterial } from '@/shaders/GraffitiMaterial';
+import { rimLit } from '@/shaders/rim';
 import { deckById } from '../world/decks';
 
 export interface SkaterAnimState {
@@ -78,6 +80,14 @@ export async function loadOriginalSkater(): Promise<THREE.Object3D> {
   fbx.animations = [];
   fbx.updateMatrixWorld(true);
   fbx.position.y -= new THREE.Box3().setFromObject(fbx).min.y;
+  // Lit like the riders from the library
+  fbx.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const dress = (m: THREE.Material) => rimLit(litMaterial(m));
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(dress) : dress(mesh.material);
+    mesh.receiveShadow = true;
+  });
   return fbx;
 }
 

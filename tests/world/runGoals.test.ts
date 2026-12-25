@@ -34,6 +34,14 @@ const WAYS: Record<string, Line[]> = {
     { x: 1.5, z: -19.5, yaw: W, pop: 4, hold: 4.2 },
     { x: 34, z: 1, yaw: S },
   ],
+  wadi: [
+    { x: -1, y: 1.26, z: 26, yaw: N, pop: 8 },
+    { x: -31, z: -4, yaw: E, pop: 14 },
+    { x: -8, z: -14, yaw: W },
+    { x: 9, z: -11, yaw: E, pop: 13 },
+    { x: 24.7, z: 20.5, yaw: E, pop: 9 },
+    { x: 0, z: -40.2, yaw: E },
+  ],
 };
 
 const bare = { instance: () => new THREE.Group() };

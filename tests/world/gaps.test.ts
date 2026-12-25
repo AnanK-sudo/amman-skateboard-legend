@@ -7,12 +7,13 @@ import { GAPS, GapTracker } from '@/world/gaps';
 import { SkatePark } from '@/world/zones/SkatePark';
 import { StreetSpot } from '@/world/zones/StreetSpot';
 import { OldAmman } from '@/world/zones/OldAmman';
+import { TheWadi } from '@/world/zones/TheWadi';
 import { Skater, type SkaterInput } from '@/player/Skater';
 import { judgeLanding } from '@/player/LandingJudge';
 import { NEUTRAL, RIDERS, STAT_KEYS, tuningOf, type RiderTuning } from '@/player/riderStats';
 
 const input: SkaterInput = { flipHeld: null, forward: true, backward: false, left: false, right: false, ollieHeld: false, spinLeft: false, spinRight: false };
-const build = { street: () => new StreetSpot(), skate_park: () => new SkatePark(), old_amman: () => new OldAmman() } as Record<string, () => Zone>;
+const build = { street: () => new StreetSpot(), skate_park: () => new SkatePark(), old_amman: () => new OldAmman(), wadi: () => new TheWadi() } as Record<string, () => Zone>;
 const worlds = new Map<string, CANNON.World>();
 function worldOf(zone: string): CANNON.World {
   let w = worlds.get(zone);

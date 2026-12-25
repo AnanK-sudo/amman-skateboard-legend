@@ -1,4 +1,5 @@
 import type { Placement, Rect } from '@/world/assets/place';
+import type { Roof } from '@/world/objects/RoofGear';
 import type { ZoneLayout } from './types';
 
 export interface BuildingSpec { x: number; z: number; w: number; h: number; d: number; color: number; rotY: number; y0: number }
@@ -43,6 +44,9 @@ export const OLD_AMMAN_MINARETS: MinaretSpec[] = [
 ];
 
 const out: Placement[] = [];
+/** The half of each roof that the solar panels leave free */
+export const OLD_AMMAN_ROOFS: Roof[] = [];
+const roofs = OLD_AMMAN_ROOFS;
 const put = (id: string, x: number, z: number, rotY = 0, scale = 1, y = 0): void => {
   out.push({ id, x, z, ...(rotY ? { rotY } : {}), ...(scale !== 1 ? { scale } : {}), ...(y ? { y } : {}) });
 };
@@ -80,8 +84,8 @@ const place = (b: BuildingSpec, lx: number, lz: number): [number, number] => {
 
 OLD_AMMAN_BUILDINGS.forEach((b, i) => {
   const roof = b.y0 + b.h + 0.11;
-  const [tx, tz] = place(b, b.w * 0.26, -b.d * 0.18);
-  put('cityprops/Rooftop_Watertower', tx, tz, b.rotY, 0.5, roof);
+  const [tx, tz] = place(b, b.w * 0.24, -b.d * 0.1);
+  OLD_AMMAN_ROOFS.push({ x: tx, y: roof, z: tz, w: b.w * 0.46, d: b.d * 0.7, rotY: b.rotY });
   if (i % 4 !== 3) {
     for (const off of [0, 1.45]) {
       const [sx, sz] = place(b, -b.w * 0.3 + off, b.d * 0.05);

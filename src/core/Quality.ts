@@ -1,13 +1,13 @@
 import type * as THREE from 'three';
-import type { EffectComposer } from 'postprocessing';
+import type { EffectComposer, Pass } from 'postprocessing';
 import type { Quality } from './Settings';
 
-interface Level { name: string; maxRatio: number; shadow: number }
+interface Level { name: string; maxRatio: number; shadow: number; /** Metres a surface is lifted before it is tested for shade: a texel or so. Less stripes curved ramps, more stripes the shadow of the board */ bias: number; /** Soft dark where things touch */ contact: boolean }
 
 const LEVELS: Level[] = [
-  { name: 'high', maxRatio: 2, shadow: 2048 },
-  { name: 'medium', maxRatio: 1, shadow: 1024 },
-  { name: 'low', maxRatio: 0.7, shadow: 0 },
+  { name: 'high', maxRatio: 2, shadow: 4096, bias: 0.012, contact: true },
+  { name: 'medium', maxRatio: 1, shadow: 2048, bias: 0.03, contact: false },
+  { name: 'low', maxRatio: 0.7, shadow: 0, bias: 0, contact: false },
 ];
 
 /** Auto steps down after this many slow seconds in a row, and never back up, so the picture does not flicker between two looks */
@@ -20,7 +20,7 @@ export class QualityControl {
   private auto = true;
   private slowFor = 0;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly composer: EffectComposer, private readonly sun: THREE.DirectionalLight) {}
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly composer: EffectComposer, private readonly sun: THREE.DirectionalLight, private readonly contact: Pass) {}
 
   get current(): string { return LEVELS[this.level].name; }
 
@@ -49,7 +49,9 @@ export class QualityControl {
     // Auto holds dense screens to 1.5: the last bit of sharpness costs the most
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio * (l.maxRatio < 1 ? l.maxRatio : 1), this.auto ? Math.min(1.5, l.maxRatio) : l.maxRatio));
     this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.contact.enabled = l.contact;
     this.sun.castShadow = l.shadow > 0;
+    this.sun.shadow.normalBias = l.bias;
     if (l.shadow && this.sun.shadow.mapSize.x !== l.shadow) {
       this.sun.shadow.mapSize.set(l.shadow, l.shadow);
       this.sun.shadow.map?.dispose();

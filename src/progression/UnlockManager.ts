@@ -7,6 +7,7 @@ interface ZoneUnlockRule {
 const ZONE_UNLOCK_RULES: ZoneUnlockRule[] = [
   { zoneId: 'street', requiredChallengePrefix: 'park_', requiredCount: 3 },
   { zoneId: 'old_amman', requiredChallengePrefix: 'street_', requiredCount: 5 },
+  { zoneId: 'wadi', requiredChallengePrefix: 'park_', requiredCount: 5 },
 ];
 
 export class UnlockManager {

@@ -2,40 +2,45 @@ import * as THREE from 'three';
 import { TILING } from '@/world/assets/catalog.gen';
 import { createSurface, type SurfaceKind } from './surface';
 
-function makeRamp(steps: number[]): THREE.DataTexture {
-  const data = new Uint8Array(steps);
-  const tex = new THREE.DataTexture(data, steps.length, 1, THREE.RedFormat);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-// Shared ramps -- allocated once, reused across all materials
-const ramp2 = makeRamp([80, 240]);          // concrete: shadow + highlight
-const ramp3 = makeRamp([70, 160, 240]);     // stone: shadow + mid + highlight
-const ramp3warm = makeRamp([75, 165, 242]); // paving/graffiti: same 3-tone, warmer feel
-
-export const RAMPS = { r2: ramp2, r3: ramp3, r3warm: ramp3warm };
-
-const toonCache = new WeakMap<THREE.Material, THREE.MeshToonMaterial>();
+const cache = new WeakMap<THREE.Material, THREE.MeshStandardMaterial>();
 
 interface MaterialLike extends THREE.Material {
   map?: THREE.Texture | null;
   color?: THREE.Color;
 }
 
-export function toonify(src: THREE.Material, ramp: THREE.DataTexture = ramp3): THREE.MeshToonMaterial {
-  const hit = toonCache.get(src);
+/** How a kit's models take the light */
+export interface Finish {
+  roughness?: number;
+  /** Depth read from the picture itself: mortar and window frames sink in. 0 for none */
+  relief?: number;
+}
+
+/** Small pictures drawn smoothly near and far. Half the packs ask for hard pixels, which looks broken next to the others */
+function smooth(map: THREE.Texture): void {
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.anisotropy = 8;
+  if (map.image) map.needsUpdate = true;
+}
+
+/** A model's own material, in the one kind the whole game is lit with */
+export function litMaterial(src: THREE.Material, { roughness = 0.88, relief = 0 }: Finish = {}): THREE.MeshStandardMaterial {
+  const hit = cache.get(src);
   if (hit) return hit;
   const m = src as MaterialLike;
   const cutout = src.transparent && !!m.map;
   const alphaTest = src.alphaTest || (cutout ? 0.5 : 0);
-  const out = new THREE.MeshToonMaterial({
+  if (m.map) smooth(m.map);
+  const out = new THREE.MeshStandardMaterial({
     name: src.name,
     color: m.color ? m.color.clone() : new THREE.Color(0xffffff),
     map: m.map ?? null,
-    gradientMap: ramp,
+    bumpMap: relief > 0 ? m.map ?? null : null,
+    bumpScale: relief,
+    roughness,
+    metalness: 0,
     alphaTest,
     transparent: src.transparent && !cutout,
     // Some kits export cutouts with opacity 0, which hides every pixel but still casts a shadow
@@ -43,11 +48,11 @@ export function toonify(src: THREE.Material, ramp: THREE.DataTexture = ramp3): T
     side: src.side,
     vertexColors: src.vertexColors,
   });
-  toonCache.set(src, out);
+  cache.set(src, out);
   return out;
 }
 
-const tilingCache = new Map<string, THREE.MeshToonMaterial>();
+const tilingCache = new Map<string, THREE.MeshStandardMaterial>();
 const texLoader = new THREE.TextureLoader();
 
 /** Textures too small to cover a plaza or a ramp; these are drawn in the shader instead. light: how much of the tint comes back */
@@ -57,60 +62,30 @@ const DRAWN: Partial<Record<keyof typeof TILING, { kind: SurfaceKind; light: num
 };
 
 // Expects geometry from worldUV.ts, whose UVs are in meters
-export function createTexturedToon(name: keyof typeof TILING, tileMeters: number, tint = 0xffffff, ramp: THREE.DataTexture = ramp3): THREE.MeshToonMaterial {
+export function createTextured(name: keyof typeof TILING, tileMeters: number, tint = 0xffffff): THREE.MeshStandardMaterial {
   const drawn = DRAWN[name];
-  if (drawn) return createSurface(drawn.kind, tint, ramp, drawn.light);
-  const key = `${name}|${tileMeters}|${tint}|${ramp.uuid}`;
+  if (drawn) return createSurface(drawn.kind, tint, drawn.light);
+  const key = `${name}|${tileMeters}|${tint}`;
   const hit = tilingCache.get(key);
   if (hit) return hit;
   const map = texLoader.load(import.meta.env.BASE_URL + TILING[name]);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.colorSpace = THREE.SRGBColorSpace;
   map.repeat.set(1 / tileMeters, 1 / tileMeters);
-  const mat = new THREE.MeshToonMaterial({ color: tint, map, gradientMap: ramp });
+  map.anisotropy = 8;
+  const mat = new THREE.MeshStandardMaterial({ color: tint, map, bumpMap: map, bumpScale: 1, roughness: name === 'metal' ? 0.5 : 0.85, metalness: 0 });
   tilingCache.set(key, mat);
   return mat;
 }
 
-export function createGraffitiMaterial(baseColor: number): THREE.MeshToonMaterial {
-  return new THREE.MeshToonMaterial({ color: baseColor, gradientMap: ramp3 });
+/** Concrete that is there to be skated: plain grey, so it stands out from the warm paving without looking blue */
+export const RIDDEN = 0xd3d0c9;
+
+export function createConcreteMaterial(baseColor: number): THREE.MeshStandardMaterial {
+  return createSurface('concrete', baseColor, 0.72);
 }
 
-// Emissive neon -- stays MeshStandardMaterial so it blooms in postprocessing
-const neons = new Map<string, THREE.MeshStandardMaterial>();
-
-export function createNeonMaterial(color: number, intensity = 2): THREE.MeshStandardMaterial {
-  const key = `${color}|${intensity}`;
-  const hit = neons.get(key);
-  if (hit) return hit;
-  const mat = new THREE.MeshStandardMaterial({
-    color,
-    emissive: color,
-    emissiveIntensity: intensity,
-    metalness: 0.5,
-    roughness: 0.3,
-  });
-  neons.set(key, mat);
-  return mat;
-}
-
-export function createStoneMaterial(baseColor: number, _roughness = 0.88): THREE.MeshToonMaterial {
-  return new THREE.MeshToonMaterial({ color: baseColor, gradientMap: ramp3 });
-}
-
-export function createConcreteMaterial(baseColor: number): THREE.MeshToonMaterial {
-  return createSurface('concrete', baseColor, ramp3, 0.72);
-}
-
-// PBR variants replaced with toon -- normal/roughness maps don't read in toon shading
-export function createPBRConcreteMaterial(_repeat = 6): THREE.MeshToonMaterial {
-  return new THREE.MeshToonMaterial({ color: 0xa09888, gradientMap: ramp2 });
-}
-
-export function createPBRStoneMaterial(_repeat = 3): THREE.MeshToonMaterial {
-  return new THREE.MeshToonMaterial({ color: 0x9a8a70, gradientMap: ramp3 });
-}
-
-export function createPBRPavingMaterial(_repeat = 4): THREE.MeshToonMaterial {
-  return new THREE.MeshToonMaterial({ color: 0x8a7e68, gradientMap: ramp3warm });
-}
+/** Pipe and angle iron that boards have ground bare: galvanised, and bright where it is worn */
+export const STEEL = new THREE.MeshStandardMaterial({ color: 0xb9bdc0, metalness: 0.9, roughness: 0.32 });
+/** Posts and feet, never touched by a board */
+export const STEEL_DULL = new THREE.MeshStandardMaterial({ color: 0x6d7073, metalness: 0.6, roughness: 0.6 });

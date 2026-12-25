@@ -32,6 +32,13 @@ export const SPOTS: SpotDef[] = [
   { id: 'amman-wall', zone: 'old_amman', name: 'The Cafe Wall', area: [-23, -1, -21.6, -19.2], holder: 'jiddo', score: 4000 },
   { id: 'amman-hubba', zone: 'old_amman', name: 'The Hubba', area: [5.5, 20.4, -16, -3.4], holder: 'sheriff', score: 5000 },
   { id: 'amman-theatre', zone: 'old_amman', name: 'The Theatre', area: [-24, -7.2, -10.6, 10.6], holder: 'teta', score: 10000 },
+
+  { id: 'wadi-rollers', zone: 'wadi', name: 'The Rollers', area: [10.6, 15.4, 12.8, 27.4], holder: 'alien', score: 1200 },
+  { id: 'wadi-seven', zone: 'wadi', name: 'The Seven', area: [-4.2, 3.2, 8, 20.6], holder: 'clown', score: 3000 },
+  { id: 'wadi-table', zone: 'wadi', name: 'The Table', area: [-21, -7, -11, 1], holder: 'punk', score: 3500 },
+  { id: 'wadi-pocket', zone: 'wadi', name: 'The Pocket', area: [-39, -22, -28, -11.2], holder: 'bear', score: 5000 },
+  { id: 'wadi-vert', zone: 'wadi', name: 'The Vert', area: [19, 37, 15, 26], holder: 'bigfoot', score: 9000 },
+  { id: 'wadi-bowl', zone: 'wadi', name: 'The Deep End', area: [10, 40, -28, 6], holder: 'teta', score: 12000 },
 ];
 
 export function spotAt(zone: string, x: number, z: number, spots: SpotDef[] = SPOTS): SpotDef | null {

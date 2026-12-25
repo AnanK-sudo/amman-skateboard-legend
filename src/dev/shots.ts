@@ -1,11 +1,12 @@
 // Dev-only: /shots.html?zone=street&cam=0 renders a zone from a layout camera; /shots.html?kit=cars&page=0 renders a contact sheet
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { createSky, createLights, createComposer } from '@/core/environment';
+import { createSky, createLights, createComposer, SkyLight } from '@/core/environment';
 import { ZoneManager } from '@/world/ZoneManager';
 import { SkatePark } from '@/world/zones/SkatePark';
 import { StreetSpot } from '@/world/zones/StreetSpot';
 import { OldAmman } from '@/world/zones/OldAmman';
+import { TheWadi } from '@/world/zones/TheWadi';
 import { library } from '@/world/assets/AssetLibrary';
 import { Pedestrians } from '@/world/people/Pedestrians';
 import { Collectibles } from '@/progression/Collectibles';
@@ -43,10 +44,10 @@ async function zoneShot(zoneId: string, camIndex: number): Promise<void> {
   const W = 1600, H = 900;
   renderer.setSize(W, H);
   const scene = new THREE.Scene();
-  createSky(scene);
+  new SkyLight(renderer, scene, createSky(scene)).refresh();
   createLights(scene);
   const zm = new ZoneManager(scene, new CANNON.World());
-  for (const z of [new SkatePark(), new StreetSpot(), new OldAmman()]) zm.register(z);
+  for (const z of [new SkatePark(), new StreetSpot(), new OldAmman(), new TheWadi()]) zm.register(z);
   await zm.switchTo(zoneId);
   const zone = zm.getZone(zoneId)!;
   const far = new THREE.Vector3(1e4, 0, 1e4);
@@ -124,7 +125,9 @@ async function worldShot(camIndex: number): Promise<void> {
   const W = 1600, H = 900;
   renderer.setSize(W, H);
   const scene = new THREE.Scene();
-  createSky(scene).scale.setScalar(2);
+  const sky = createSky(scene);
+  new SkyLight(renderer, scene, sky).refresh();
+  sky.scale.setScalar(2);
   const sun = createLights(scene);
   sun.shadow.camera.left = sun.shadow.camera.bottom = -260;
   sun.shadow.camera.right = sun.shadow.camera.top = 260;
@@ -156,9 +159,13 @@ async function routeCheck(): Promise<void> {
   await ow.load();
   const routes: Array<[string, THREE.Vector3Tuple[]]> = [
     ['downtown south road east to the Skate Park', [[-60, 0, 28], [188, 0, 28]]],
-    ['into the Skate Park gate', [[150, 0, 30], [150, 0, 8]]],
+    // Stops short of the ledge at z 10.5, which is there to be ground
+    ['into the Skate Park gate', [[150, 0, 30], [150, 0, 12]]],
     ['downtown north road west into Old Amman', [[60, 0, -28], [-136, 0, -28]]],
     ['across downtown between the roads', [[-30, 0, -26], [-30, 0, 26]]],
+    ['from the south road down to the Wadi', [[122, 0, 28], [122, 0, 70]]],
+    // Stops at the foot of the stairs
+    ['through the gate of the Wadi', [[121, 0, 70], [121, 0, 126]]],
   ];
   const blocked: string[] = [];
   const result = new CANNON.RaycastResult();

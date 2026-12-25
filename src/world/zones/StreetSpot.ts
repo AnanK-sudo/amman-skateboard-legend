@@ -9,18 +9,19 @@ import { ART_WALL, ART_WALLS } from '@/world/artWalls';
 import { Bank } from '../objects/Bank';
 import { LaunchRamp } from '../objects/LaunchRamp';
 import { QuarterPipe } from '../objects/QuarterPipe';
-import { createTexturedToon } from '@/shaders/GraffitiMaterial';
+import { createTextured } from '@/shaders/GraffitiMaterial';
 import { boxWithWorldUVs, planeWithWorldUVs } from '@/world/geometry/worldUV';
 import { ZoneContext } from '@/world/assets/ZoneContext';
 import { placeAll, kitsFor } from '@/world/assets/place';
 import { STREET_SPOT_PEOPLE } from './layouts/streetSpot.people';
 import { STREET_SPOT_PICKUPS } from './layouts/streetSpot.pickups';
-import { STREET_SPOT_LAYOUT, STREET_SPOT_VOLUMES } from './layouts/streetSpot';
+import { roofGear, roofsOf } from '../objects/RoofGear';
+import { STREET_SPOT_LAYOUT, STREET_SPOT_ROOFS, STREET_SPOT_VOLUMES } from './layouts/streetSpot';
 
-const SIDEWALK = createTexturedToon('sidewalk', 2, 0xe8dcc4);
-const DUMPSTER_GREEN = createTexturedToon('metal', 2, 0x4f7a58);
-const DUMPSTER_BLUE = createTexturedToon('metal', 2, 0x3f6b94);
-const BARRIER = createTexturedToon('concrete_bare', 2, 0xc9c9c4);
+const SIDEWALK = createTextured('sidewalk', 2, 0xe8dcc4);
+const DUMPSTER_GREEN = createTextured('metal', 2, 0x4f7a58);
+const DUMPSTER_BLUE = createTextured('metal', 2, 0x3f6b94);
+const BARRIER = createTextured('concrete_bare', 2, 0xc9c9c4);
 
 export class StreetSpot implements Zone {
   readonly kits: string[] = kitsFor(STREET_SPOT_LAYOUT.placements);
@@ -40,7 +41,7 @@ export class StreetSpot implements Zone {
   load(scene: THREE.Scene, world: CANNON.World): void {
     const ground = new THREE.Mesh(
       planeWithWorldUVs(140, 84),
-      createTexturedToon('sidewalk', 2.5, 0xd8d0c0)
+      createTextured('sidewalk', 2.5, 0xd8d0c0)
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -196,7 +197,7 @@ export class StreetSpot implements Zone {
 
     this.ctx = new ZoneContext(scene, world);
     for (const v of STREET_SPOT_VOLUMES) {
-      const mesh = new THREE.Mesh(boxWithWorldUVs(v.w, v.h, v.d), createTexturedToon(v.tex, 3, v.tint));
+      const mesh = new THREE.Mesh(boxWithWorldUVs(v.w, v.h, v.d), createTextured(v.tex, 3, v.tint));
       mesh.position.set(v.x, v.h / 2, v.z);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -207,6 +208,7 @@ export class StreetSpot implements Zone {
       this.ctx.addBody(body);
     }
     placeAll(this.ctx, STREET_SPOT_LAYOUT.placements);
+    [...STREET_SPOT_ROOFS, ...roofsOf(STREET_SPOT_LAYOUT.placements)].forEach((r, i) => this.ctx!.add(roofGear(r, i)));
     // The kit's dumpsters over the two boxes that stop the rider
     for (const [box, id] of [[dumpster1, 'urban-street/dumpster_full_lid_open'], [dumpster2, 'urban-street/dumpster_lid_closed_blue']] as const) {
       const model = this.ctx.lib.instance(id);

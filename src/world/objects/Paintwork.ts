@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RAMPS } from '@/shaders/GraffitiMaterial';
 
 const DUST = 0xa8957c;
 
 // Both sides are drawn for thin sheet metal. Only the far side casts, or the paint shades itself in stripes
-const material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: RAMPS.r3, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
+const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.05, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
 
 type Point = [z: number, y: number];
 

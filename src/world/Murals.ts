@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RAMPS } from '@/shaders/GraffitiMaterial';
 import { ART_WALL, ART_WALLS } from './artWalls';
 
 type Ink = CanvasRenderingContext2D;
@@ -130,6 +129,28 @@ export const MURALS: Record<string, Mural[]> = {
       },
     },
   ],
+  wadi: [
+    { ...onWall(ART_WALLS.wadi), paint: hillside('#c9603f', '#f3c65f', [CREAM, '#e3c293', '#8f4a35', '#d59a63'], 'سبع جبال', CREAM, DARK) },
+    {
+      // Round the foot of the volcano: water in the bottom of the valley
+      x: 25, z: -11, w: 13, d: 13,
+      paint: (c, w) => {
+        const m = w / 2;
+        for (const [r, color] of [[6.4, BLUE], [5.8, CREAM], [5.5, BLUE], [4.7, CREAM], [4.4, GOLD]] as const) { c.fillStyle = color; c.beginPath(); c.arc(m, m, r, 0, Math.PI * 2); c.fill(); }
+        for (let i = 0; i < 12; i++) star(c, m + Math.cos(i * Math.PI / 6) * 5.15, m + Math.sin(i * Math.PI / 6) * 5.15, 0.3, CREAM);
+        for (let i = 0; i < 8; i++) star(c, m + Math.cos(i * Math.PI / 4) * 3.6, m + Math.sin(i * Math.PI / 4) * 3.6, 0.62, i % 2 ? RED : GREEN);
+      },
+    },
+    {
+      x: -0.6, z: 5.6, w: 8.4, d: 4,
+      paint: (c, w, d) => {
+        weave(c, 0, 0, w, d, 0.32);
+        c.fillStyle = DARK;
+        c.fillRect(0, 0.64, w, d - 1.28);
+        text(c, 'الوادي', w / 2, d / 2 + 0.1, 3, GOLD, RED);
+      },
+    },
+  ],
 };
 
 const PIXELS = 72;
@@ -139,7 +160,7 @@ export async function createMurals(zone: string): Promise<THREE.Group> {
   const group = new THREE.Group();
   group.name = 'murals';
   // The Arabic letters sit in their own font file, fetched only when asked for
-  await document.fonts?.load('40px Lalezar', 'عمّان تزلّج وسط البلد اركب الحيط').catch(() => undefined);
+  await document.fonts?.load('40px Lalezar', 'عمّان تزلّج وسط البلد اركب الحيط الوادي سبع جبال').catch(() => undefined);
   for (const m of MURALS[zone] ?? []) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(m.w * PIXELS);
@@ -152,7 +173,7 @@ export async function createMurals(zone: string): Promise<THREE.Group> {
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
-    const material = new THREE.MeshToonMaterial({ map, color: 0x9a938a, gradientMap: RAMPS.r3, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const material = new THREE.MeshStandardMaterial({ map, color: 0x9a938a, roughness: 0.62, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const geometry = new THREE.PlaneGeometry(m.w, m.d);
     if (!m.wall) geometry.rotateX(-Math.PI / 2);
     for (const face of m.wall ? [1, -1] : [0]) {

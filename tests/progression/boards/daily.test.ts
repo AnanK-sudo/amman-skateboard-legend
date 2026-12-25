@@ -39,6 +39,12 @@ describe('the daily run', () => {
     `);
   });
 
+  it('only takes in the Wadi from 2027 on', () => {
+    const first = YEAR.findIndex((p) => p.zone === 'wadi');
+    expect(first).toBeGreaterThan(-1);
+    expect(YEAR[first].day >= '2027-01-01').toBe(true);
+  });
+
   it('gets to every zone, light and twist, none of them too often', () => {
     for (const of of [(p: (typeof YEAR)[number]) => p.zone, (p: (typeof YEAR)[number]) => p.time, (p: (typeof YEAR)[number]) => p.twist.id]) {
       const count = new Map<string, number>();

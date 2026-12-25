@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { createTexturedToon } from '@/shaders/GraffitiMaterial';
+import { createTextured, RIDDEN } from '@/shaders/GraffitiMaterial';
 import { extrudeProfile, transitionArc, copingMesh } from './extrudeProfile';
 
 export interface QuarterPipeConfig {
@@ -52,7 +52,7 @@ export class QuarterPipe {
     const { geometry, body } = extrudeProfile(pts, width, position, rotation, world);
     this.body = body;
 
-    const ramp = new THREE.Mesh(geometry, createTexturedToon('concrete_bare', 2, 0xdfe8ee));
+    const ramp = new THREE.Mesh(geometry, createTextured('concrete_bare', 2, RIDDEN));
     ramp.castShadow = true;
     ramp.receiveShadow = true;
     this.mesh = new THREE.Group();

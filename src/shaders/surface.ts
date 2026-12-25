@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { patch, worldVaryings } from './patch';
 
 /**
  * Built surfaces drawn from world position instead of texture coordinates, so nothing stretches on a ramp,
@@ -49,8 +50,6 @@ export const surfaceNoise = (): THREE.DataTexture => (noise ??= makeNoise());
 
 const PARS = /* glsl */ `
 uniform sampler2D surfNoise;
-varying vec3 vSurfP;
-varying vec3 vSurfN;
 float surfHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 // 1 on the joint between blocks; it thins out with distance rather than shimmering
 float surfJoint(vec2 cell, vec2 size, float width) {
@@ -59,18 +58,26 @@ float surfJoint(vec2 cell, vec2 size, float width) {
   vec2 line = (1.0 - smoothstep(vec2(width) - aa, vec2(width) + aa, d)) * clamp(width * 2.0 / (aa + width), 0.0, 1.0);
   return max(line.x, line.y);
 }
+/** Leans the normal down the slope of a height in metres */
+vec3 surfBump(vec3 n, vec3 p, float h) {
+  vec3 px = dFdx(p), py = dFdy(p), r1 = cross(py, n), r2 = cross(n, px);
+  float det = dot(px, r1);
+  return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
+}
 `;
 
 const START = /* glsl */ `
-vec3 sn = abs(normalize(vSurfN));
+vec3 sn = abs(normalize(vWorldN));
 bool flatFace = sn.y > 0.35;
-vec2 sp = flatFace ? vSurfP.xz : (sn.x > sn.z ? vSurfP.zy : vSurfP.xy);
+vec2 sp = flatFace ? vWorldP.xz : (sn.x > sn.z ? vWorldP.zy : vWorldP.xy);
 vec4 n1 = texture2D(surfNoise, sp * 0.32);
 vec4 n2 = texture2D(surfNoise, sp * 0.045 + 0.37);
 float broad = texture2D(surfNoise, sp * 0.009).b - 0.5;
 float grain = texture2D(surfNoise, sp * 2.3).a - 0.5;
 float tone = 1.0 + broad * 0.45;
 vec3 shade = vec3(1.0);
+// Metres up from the face, and how dull it is
+float relief = 0.0, dull = 0.85;
 `;
 
 const BODY: Record<SurfaceKind, string> = {
@@ -79,6 +86,9 @@ const BODY: Record<SurfaceKind, string> = {
     tone += (n2.g - 0.5) * 0.4 + (n1.g - 0.5) * 0.26 + (n1.r - 0.5) * 0.16 + grain * 0.12;
     tone -= smoothstep(0.58, 0.85, n2.r) * 0.18;
     shade = mix(vec3(1.03, 1.0, 0.95), vec3(0.97, 1.0, 1.03), n2.b);
+    relief = n1.r * 0.004 + n2.r * 0.02;
+    // Polished where wheels go most
+    dull = mix(0.6, 0.88, smoothstep(0.3, 0.7, n2.g)) + (n1.r - 0.5) * 0.2;
   `,
   // Square slabs, each its own shade
   paving: /* glsl */ `
@@ -86,7 +96,10 @@ const BODY: Record<SurfaceKind, string> = {
     vec2 cell = sp / size;
     float id = surfHash(floor(cell));
     tone += (id - 0.5) * 0.24 + (n1.g - 0.5) * 0.3 + (n2.g - 0.5) * 0.2 + grain * 0.14;
-    tone -= surfJoint(cell, size, 0.012) * 0.34;
+    float joint = surfJoint(cell, size, 0.012);
+    tone -= joint * 0.34;
+    relief = n1.r * 0.006 - joint * 0.006 + id * 0.002;
+    dull = 0.6 + id * 0.18 + (n1.g - 0.5) * 0.3 + joint * 0.2;
     shade = mix(vec3(1.04, 0.99, 0.93), vec3(0.98, 1.0, 1.02), surfHash(floor(cell) + 7.0));
   `,
   // Cut limestone: courses on walls, broad flags on the ground
@@ -96,37 +109,46 @@ const BODY: Record<SurfaceKind, string> = {
     cell.x += floor(cell.y) * 0.5 + surfHash(vec2(floor(cell.y), 3.0)) * 0.2;
     float id = surfHash(floor(cell));
     tone += (id - 0.5) * 0.3 + (n1.r - 0.5) * 0.3 + (n2.g - 0.5) * 0.2 + grain * 0.12;
-    tone -= surfJoint(cell, size, 0.011) * 0.36;
+    float joint = surfJoint(cell, size, 0.011);
+    tone -= joint * 0.36;
+    relief = n1.r * 0.014 + grain * 0.002 - joint * 0.012;
+    dull = 0.78 + (id - 0.5) * 0.2;
     shade = mix(vec3(1.06, 0.98, 0.9), vec3(0.98, 1.0, 1.0), surfHash(floor(cell) + 5.0));
   `,
   plaster: /* glsl */ `
     tone += (n2.g - 0.5) * 0.17 + (n1.r - 0.5) * 0.1 + grain * 0.05;
     shade = mix(vec3(1.03, 1.0, 0.95), vec3(1.0), n2.b);
+    relief = n1.r * 0.006;
+    dull = 0.9;
   `,
   asphalt: /* glsl */ `
     tone += (n2.g - 0.5) * 0.2 + (n1.r - 0.5) * 0.1 + grain * 0.2;
     tone -= smoothstep(0.7, 0.95, n2.r) * 0.12;
+    relief = grain * 0.004 + n1.r * 0.006;
+    dull = 0.88 - smoothstep(0.7, 0.95, n2.r) * 0.25;
   `,
 };
 
-const cache = new Map<string, THREE.MeshToonMaterial>();
+const cache = new Map<string, THREE.MeshStandardMaterial>();
 
-export function createSurface(kind: SurfaceKind, color: number, ramp: THREE.DataTexture, light = 1): THREE.MeshToonMaterial {
-  const key = `${kind}|${color}|${light}|${ramp.uuid}`;
+/** Metres at which the relief starts to fade and is gone, before it can shimmer */
+const RELIEF = [16, 34];
+
+export function createSurface(kind: SurfaceKind, color: number, light = 1): THREE.MeshStandardMaterial {
+  const key = `${kind}|${color}|${light}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const mat = new THREE.MeshToonMaterial({ color, gradientMap: ramp });
+  const mat = new THREE.MeshStandardMaterial({ color, metalness: 0 });
   mat.color.multiplyScalar(light);
-  mat.onBeforeCompile = (shader) => {
+  patch(mat, `surface-${kind}`, (shader) => {
     shader.uniforms.surfNoise = { value: surfaceNoise() };
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSurfP;\nvarying vec3 vSurfN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfP = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvSurfN = mat3(modelMatrix) * normal;');
+    worldVaryings(shader);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${PARS}`)
-      .replace('#include <map_fragment>', `${START}${BODY[kind]}\ndiffuseColor.rgb *= tone * shade;`);
-  };
-  mat.customProgramCacheKey = () => `surface-${kind}`;
+      .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${PARS}`)
+      .replace('#include <map_fragment>', `${START}${BODY[kind]}\ndiffuseColor.rgb *= tone * shade;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(dull, 0.2, 1.0);')
+      .replace('#include <normal_fragment_maps>', `normal = surfBump(normal, -vViewPosition, relief * (1.0 - smoothstep(${RELIEF[0]}.0, ${RELIEF[1]}.0, vViewPosition.z)));`);
+  });
   cache.set(key, mat);
   return mat;
 }

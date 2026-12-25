@@ -1,12 +1,13 @@
 import * as THREE from 'three';
+import { nightLevel } from '@/shaders/night';
 
 const POINTS = 36;
 /** Metres between two points of the ribbon */
 const SPACING = 0.16;
-const HALF_WIDTH = 0.09;
+const HALF_WIDTH = 0.13;
 
-const PLAIN = new THREE.Color(0xff9a5c);
-const SPECIAL = new THREE.Color(0xffc21f);
+const PLAIN = new THREE.Color(0xffd2a1);
+const SPECIAL = new THREE.Color(0xffb31a);
 
 /** A ribbon behind the board: faint while rolling fast, bright through air and grinds, gold while a special is ready */
 export class BoardTrail {
@@ -17,16 +18,31 @@ export class BoardTrail {
   private brightness = 0;
   private readonly geo = new THREE.BufferGeometry();
   private readonly pos = new Float32Array(POINTS * 6);
-  private readonly col = new Float32Array(POINTS * 6);
+  /** How bright each edge point is, and which edge it is on */
+  private readonly glowing = new Float32Array(POINTS * 4);
+  private readonly color = { value: new THREE.Color() };
 
   constructor(scene: THREE.Scene) {
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
-    this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
+    this.geo.setAttribute('glowing', new THREE.BufferAttribute(this.glowing, 2));
     const index: number[] = [];
     for (let i = 0; i < POINTS - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     this.geo.setIndex(index);
-    const mesh = new THREE.Mesh(this.geo, new THREE.MeshBasicMaterial({
-      vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+    const mesh = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      // Part paint, part light: it shows on pale concrete by day without glaring at night
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { color: this.color, nightLevel },
+      vertexShader: `
+        attribute vec2 glowing; varying vec2 vGlow;
+        void main() { vGlow = glowing; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        uniform vec3 color; uniform float nightLevel; varying vec2 vGlow;
+        void main() {
+          float edge = 1.0 - vGlow.y * vGlow.y, core = pow(edge, 6.0);
+          float a = vGlow.x * edge * edge * 0.6;
+          gl_FragColor = vec4(color * (a + core * vGlow.x * 0.35) * mix(1.25, 0.42, nightLevel), a);
+        }`,
     }));
     mesh.frustumCulled = false;
     scene.add(mesh);
@@ -52,7 +68,8 @@ export class BoardTrail {
     this.at[0].copy(board);
     this.glow[0] = this.brightness;
 
-    const c = this.special ? SPECIAL : PLAIN, decay = Math.exp(-2.2 * dt);
+    this.color.value.copy(this.special ? SPECIAL : PLAIN);
+    const decay = Math.exp(-2.2 * dt);
     for (let i = 0; i < this.count; i++) {
       if (i > 0) this.glow[i] *= decay;
       const p = this.at[i], a = this.at[Math.max(0, i - 1)], b = this.at[Math.min(this.count - 1, i + 1)];
@@ -62,11 +79,11 @@ export class BoardTrail {
       sx *= w; sz *= w;
       this.pos[i * 6] = p.x + sx; this.pos[i * 6 + 1] = p.y + 0.05; this.pos[i * 6 + 2] = p.z + sz;
       this.pos[i * 6 + 3] = p.x - sx; this.pos[i * 6 + 4] = p.y + 0.05; this.pos[i * 6 + 5] = p.z - sz;
-      for (let k = 0; k < 6; k += 3) { this.col[i * 6 + k] = c.r * g; this.col[i * 6 + k + 1] = c.g * g; this.col[i * 6 + k + 2] = c.b * g; }
+      this.glowing.set([g, 1, g, -1], i * 4);
     }
     this.geo.setDrawRange(0, (this.count - 1) * 6);
     this.geo.attributes.position.needsUpdate = true;
-    this.geo.attributes.color.needsUpdate = true;
+    this.geo.attributes.glowing.needsUpdate = true;
   }
 
   clear(): void { this.count = 0; this.geo.setDrawRange(0, 0); }

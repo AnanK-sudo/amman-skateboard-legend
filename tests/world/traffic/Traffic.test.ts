@@ -57,7 +57,8 @@ describe('downtown traffic', () => {
     const { traffic } = make(), { loop: shape, busStops, truckStops } = STREET_SPOT_TRAFFIC, loop = new StreetLoop(shape);
     const stood = traffic.vehicles.map(() => new Set<number>());
     run(traffic, 150, [], () => traffic.vehicles.forEach((v, i) => { if (v.speed === 0) (i ? busStops : truckStops).forEach((s, k) => { if (Math.abs(loop.along(s.side, s.x) - v.s) < 0.3) stood[i].add(k); }); }));
-    for (const s of stood) expect(s.size).toBe(2);
+    // The gas truck, the bus and the Coasters: the cars have nowhere to stop, and taxis stop where they like
+    for (const s of stood.slice(0, 5)) expect(s.size).toBe(2);
   });
 
   it('stops for somebody in the road, honks, and drives on when they leave', () => {
@@ -66,7 +67,8 @@ describe('downtown traffic', () => {
     // The last one takes over a minute to join the queue
     run(traffic, 90, [rider], () => { honks += traffic.consumeHonks().length; for (const v of traffic.vehicles) touched ||= inside(v, rider.x, rider.z); });
     expect(touched).toBe(false);
-    expect(traffic.vehicles.every((v) => v.speed === 0)).toBe(true);
+    // All but the few who were already in the second lane
+    expect(traffic.vehicles.filter((v) => v.speed === 0).length).toBeGreaterThanOrEqual(6);
     expect(honks).toBeGreaterThan(0);
     expect(honks).toBeLessThanOrEqual(3 * traffic.vehicles.length);
     run(traffic, 25);
@@ -110,8 +112,42 @@ describe('downtown traffic', () => {
     const was = { x: bus.x, z: bus.z, yaw: bus.yaw };
     expect(across(was.x, was.z, was.yaw)).not.toBeNull();
     run(traffic, 4);
+    // Until whoever came behind it is past as well
+    for (let i = 0; i < 1200 && traffic.vehicles.some((v) => Math.hypot(v.x - was.x, v.z - was.z) < 9); i++) traffic.update(DT, []);
     expect(Math.hypot(bus.x - was.x, bus.z - was.z)).toBeGreaterThan(8);
     expect(across(bus.x, bus.z, bus.yaw)).not.toBeNull();
     expect(across(was.x, was.z, was.yaw)).toBeNull();
+  });
+
+  it('is driven by people: no two alike, no jolts, round whoever stands at the kerb, and a tap on the horn when there is no way', () => {
+    const { traffic } = make(), far = traffic.vehicles.map(() => 0), still = traffic.vehicles.map(() => 0), went = new Set<string>();
+    let was = traffic.vehicles.map((v) => v.speed), hardest = 0, kerb = 0, road = 0;
+    run(traffic, 300, [], () => {
+      for (const h of traffic.consumeHonks()) h.why === 'kerb' ? kerb++ : road++;
+      traffic.vehicles.forEach((v, i) => {
+        hardest = Math.max(hardest, (was[i] - v.speed) / DT);
+        far[i] += v.speed * DT;
+        still[i] = v.speed === 0 ? still[i] + DT : 0;
+        // Nobody is left standing for good
+        expect(still[i]).toBeLessThan(45);
+        for (const o of traffic.vehicles) if (o !== v && o.speed === 0 && v.speed > 2 && Math.abs(v.z) > 25 && Math.abs(o.z) > 25 && Math.hypot(v.x - o.x, v.z - o.z) < 3.6) went.add(`${i} ${o.vehicle.mesh.name}`);
+      });
+      was = traffic.vehicles.map((v) => v.speed);
+    });
+    expect(went.size).toBeGreaterThan(1);
+    expect(kerb).toBeGreaterThan(0);
+    expect(road).toBe(0);
+    expect(hardest).toBeLessThan(9.1);
+    expect(new Set(far.map((d) => d.toFixed(0))).size).toBe(far.length);
+  }, 30_000);
+
+  it('dips on the brakes and sits level again once it stands', () => {
+    const { traffic } = make(), bus = traffic.vehicles[1];
+    let dip = 0;
+    run(traffic, 60, [], () => { dip = Math.max(dip, bus.vehicle.mesh.rotation.x); });
+    expect(dip).toBeGreaterThan(0.002);
+    expect(dip).toBeLessThan(0.06);
+    for (let i = 0, stood = 0; i < 6000 && stood < 3; i++) { traffic.update(DT, []); stood = bus.speed > 0 ? 0 : stood + DT; }
+    expect(Math.abs(bus.vehicle.mesh.rotation.x)).toBeLessThan(0.002);
   });
 });

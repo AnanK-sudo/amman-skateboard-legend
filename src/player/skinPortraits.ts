@@ -16,6 +16,8 @@ export function renderPortraits(items: Array<{ id: string; root: THREE.Object3D 
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  // Makes up for the light of the sky, which a portrait has none of
+  renderer.toneMappingExposure = 2.1;
   const out = new Map<string, string>();
   try {
     for (const { id, root } of items) {

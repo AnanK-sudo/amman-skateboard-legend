@@ -7,7 +7,7 @@ export interface DeckProgress {
   owned: string[];
 }
 
-const ZONE_PREFIXES = ['park_', 'street_', 'amman_'];
+const ZONE_PREFIXES = ['park_', 'street_', 'amman_', 'wadi_'];
 
 function earned(rule: DeckUnlock, p: DeckProgress): boolean {
   switch (rule.kind) {

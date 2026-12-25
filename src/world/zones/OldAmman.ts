@@ -7,18 +7,19 @@ import { Bowl } from '@/world/objects/Bowl';
 import { LaunchRamp } from '../objects/LaunchRamp';
 import { Ledge } from '../objects/Ledge';
 import { Platform } from '../objects/Platform';
-import { createConcreteMaterial, createTexturedToon } from '@/shaders/GraffitiMaterial';
+import { createConcreteMaterial, createTextured } from '@/shaders/GraffitiMaterial';
 import { boxWithWorldUVs, planeWithWorldUVs } from '@/world/geometry/worldUV';
 import { ZoneContext } from '@/world/assets/ZoneContext';
 import { mergeStatic } from '@/world/geometry/mergeStatic';
 import { placeAll, kitsFor } from '@/world/assets/place';
 import { OLD_AMMAN_PEOPLE } from './layouts/oldAmman.people';
 import { OLD_AMMAN_PICKUPS } from './layouts/oldAmman.pickups';
-import { OLD_AMMAN_LAYOUT, OLD_AMMAN_BUILDINGS, OLD_AMMAN_MINARETS, type BuildingSpec, type MinaretSpec } from './layouts/oldAmman';
+import { roofGear } from '../objects/RoofGear';
+import { OLD_AMMAN_LAYOUT, OLD_AMMAN_BUILDINGS, OLD_AMMAN_MINARETS, OLD_AMMAN_ROOFS, type BuildingSpec, type MinaretSpec } from './layouts/oldAmman';
 
 // 7 Hills Skate Park, Amman, Jordan — daytime, limestone architecture
-/** Cool grey for everything that is skated, so it stands out from the warm stone around it */
-const RIDDEN = 0xc3cbd2;
+/** Plain grey for everything that is skated, so it stands out from the warm stone around it */
+const RIDDEN = 0xbcb9b2;
 
 export class OldAmman implements Zone {
   readonly kits = kitsFor(OLD_AMMAN_LAYOUT.placements);
@@ -97,9 +98,9 @@ export class OldAmman implements Zone {
   // Limestone Amman building — Islamic arch windows, facade bands, cornice, balconies
   private addBuilding(scene: THREE.Scene, world: CANNON.World, spec: BuildingSpec): void {
     const { w, h, d, color: baseColor } = spec;
-    const stoneMat   = createTexturedToon('stonewall', 3, baseColor);
-    const lightMat   = createTexturedToon('stonewall', 3, Math.min(0xffffff, baseColor + 0x141410));
-    const darkMat    = createTexturedToon('stonewall', 3, 0xe8dcc0);
+    const stoneMat   = createTextured('stonewall', 3, baseColor);
+    const lightMat   = createTextured('stonewall', 3, Math.min(0xffffff, baseColor + 0x141410));
+    const darkMat    = createTextured('stonewall', 3, 0xe8dcc0);
 
     const group = new THREE.Group();
     group.position.set(spec.x, spec.y0, spec.z);
@@ -287,8 +288,8 @@ export class OldAmman implements Zone {
   // Minaret — tall slender tower with Islamic tiers, typical of Amman mosques
   private addMinaret(scene: THREE.Scene, world: CANNON.World, spec: MinaretSpec): void {
     const { x, z, h, y0 } = spec;
-    const stoneMat  = createTexturedToon('stonewall', 2.5, 0xd8c8a0);
-    const accentMat = createTexturedToon('stonewall', 2.5, 0xe8d8b0);
+    const stoneMat  = createTextured('stonewall', 2.5, 0xd8c8a0);
+    const accentMat = createTextured('stonewall', 2.5, 0xe8d8b0);
     const start = this.objects.length;
     const r = 0.7;
 
@@ -381,7 +382,7 @@ export class OldAmman implements Zone {
     // =========================================================
     // GROUND — grass + concrete park surface
     // =========================================================
-    const grassMat = createTexturedToon('concrete_bare', 6, 0xcdbb94);
+    const grassMat = createTextured('concrete_bare', 6, 0xcdbb94);
     const grass = new THREE.Mesh(planeWithWorldUVs(140, 140), grassMat);
     grass.rotation.x = -Math.PI / 2;
     grass.receiveShadow = true;
@@ -393,7 +394,7 @@ export class OldAmman implements Zone {
     this.addBody(world, groundBody);
 
     // Concrete park surface — real PBR texture from Poly Haven
-    const concreteMat = createTexturedToon('stonewall', 4, 0xe0cfa8);
+    const concreteMat = createTextured('stonewall', 4, 0xe0cfa8);
     const concrete = new THREE.Mesh(planeWithWorldUVs(48, 36), concreteMat);
     concrete.rotation.x = -Math.PI / 2;
     concrete.position.set(0, 0.01, 2);
@@ -487,9 +488,9 @@ export class OldAmman implements Zone {
     // HILLSIDE TERRAIN — Amman valley walls
     // =========================================================
     // Hillside terrain — real PBR limestone/rock texture
-    const hillMat = createTexturedToon('stonewall', 5, 0xece0c4);
-    const hillMatLight = createTexturedToon('stonewall', 6, 0xf2e8d0);
-    const hillMatAlt = createTexturedToon('stonewall', 4, 0xe6d8b8);
+    const hillMat = createTextured('stonewall', 5, 0xece0c4);
+    const hillMatLight = createTextured('stonewall', 6, 0xf2e8d0);
+    const hillMatAlt = createTextured('stonewall', 4, 0xe6d8b8);
 
     this.addBox(scene, world, 0, 0, -40, 90, 12, 18, hillMat);
     this.addBox(scene, world, 0, 0, -52, 100, 20, 12, hillMatLight);
@@ -509,7 +510,7 @@ export class OldAmman implements Zone {
     // =========================================================
     // RETAINING WALL + STREET LAMPS
     // =========================================================
-    const wallMat = createTexturedToon('stonewall', 3, 0xece0c4);
+    const wallMat = createTextured('stonewall', 3, 0xece0c4);
     this.addBox(scene, world, 0, 0, -24, 50, 2.0, 0.6, wallMat);
     this.addBox(scene, world, -25, 0, -16, 0.6, 2.0, 16, wallMat);
     this.addBox(scene, world, 25, 0, -16, 0.6, 2.0, 16, wallMat);
@@ -551,6 +552,7 @@ export class OldAmman implements Zone {
 
     this.ctx = new ZoneContext(scene, world);
     placeAll(this.ctx, OLD_AMMAN_LAYOUT.placements);
+    OLD_AMMAN_ROOFS.forEach((r, i) => this.ctx!.add(roofGear(r, 300 + i)));
   }
 
   unload(scene: THREE.Scene, world: CANNON.World): void {

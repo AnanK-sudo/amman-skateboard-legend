@@ -24,11 +24,17 @@ describe('Rail', () => {
     const rail = new Rail({ position: new THREE.Vector3(3, 1.5, -2), length: 6, height: 0.6 }, world());
     rail.mesh.updateMatrixWorld(true);
     const pipe = new THREE.Box3().setFromObject(rail.mesh.children[0], true);
-    const posts = rail.mesh.children.slice(1).map((p) => new THREE.Box3().setFromObject(p));
+    const [, ...parts] = rail.mesh.children.map((p) => new THREE.Box3().setFromObject(p));
+    // Each post is followed by the foot it is bolted down with
+    const posts = parts.filter((_, i) => i % 2 === 0), feet = parts.filter((_, i) => i % 2 === 1);
     expect(rail.grindPath.start.y).toBeCloseTo(2.1);
-    // The ink outline adds 2 cm round the pipe
-    expect(Math.abs(pipe.max.y - 2.1)).toBeLessThan(0.025);
+    expect(pipe.max.y).toBeCloseTo(2.1);
     expect(posts).toHaveLength(2);
+    expect(feet).toHaveLength(2);
+    for (const f of feet) {
+      expect(f.min.y).toBeCloseTo(1.5);
+      expect(f.max.y).toBeLessThan(1.52);
+    }
     for (const p of posts) {
       expect(p.min.y).toBeCloseTo(1.5);
       expect(p.max.y).toBeGreaterThan(pipe.min.y);
