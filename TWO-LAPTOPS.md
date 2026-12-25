@@ -13,7 +13,7 @@ Overwrite this section at the end of every session. It stands in for Claude's me
 
 - **Updated:** 2026-12-25, laptop B
 - **Branch with the latest work:** `main`
-- **Live:** https://skate.var.it.com, same as `main` (menus, HUD, two-minute run, settings, sky, bowls, gaps, music; deployed 2026-12-17). Run `npm ci` after pulling: the fonts are new packages.
+- **Live:** https://skate.var.it.com, same as `main` (the next level, pull request 13; deployed 2026-12-25). Run `npm ci` after pulling: the fonts are new packages.
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done. Deploying from it needs the two Windows fixes under "Deploy".
 - **Feel-check fixes, five pieces.** Designs and plans are in `docs/superpowers/`:
   1. Ramps: merged (PR #2), live.
@@ -30,7 +30,7 @@ Overwrite this section at the end of every session. It stands in for Claude's me
 - **Newest tricks:** copings grind all the way round the bowls (`GrindDetector.carryOn`); wall rides are `catchWall` and `rideWall` in `Skater.ts`. Ground murals and the two painted walls are in `Murals.ts` and `artWalls.ts`. After a bail, walking up to the board gets you on it.
 - **Downtown traffic:** the gas truck, the crimson rapid bus and three Coasters drive one-way round the plaza. `src/world/traffic/`: `StreetLoop.ts` is the line, `Traffic.ts` the driving (stops, queues, brakes and horns for the rider, `push` when one still gets hit), `downtown.ts` who drives. The loop, stops and routes are `STREET_SPOT_TRAFFIC` in the downtown layout. Keep the loop clear: `tests/world/traffic/` drives it against every solid prop. Vehicles are KINEMATIC bodies, added after the bake.
 - **Vehicles:** `GasTruck.ts`, `CityBus.ts`, `Coaster.ts` (paint jobs in `COASTER_PAINTS`), built with `Paintwork.ts`, lettered by `PaintedSign.ts`. The truck's tune is `playGasTruck` in `AudioManager.ts`, heard within 32 m; `Music.setAside` lowers the band beside it.
-- **Next level (2026-12-25), branch `feat/next-level` until its pull request is merged, not live yet.** Design and table of pieces: `docs/superpowers/specs/2026-12-25-next-level-design.md` and the plan of the same name.
+- **Next level (2026-12-25): merged (PR #13), live.** Design and table of pieces: `docs/superpowers/specs/2026-12-25-next-level-design.md` and the plan of the same name.
   - Riding: C cruises (`Skater.cruising`), W only pushes when speed is needed (`PushCycle.ts`), and rolling keeps speed. Pumping with W on a curve.
   - Ramps: airs turn round by themselves (hold S early to come back fakie), F straight up a ramp is a lip trick on the coping (`tricks/stalls.ts`, poses in `anim/rampPose.ts`), a slow roll off the deck drops in. Strips: `/pose-lab.html?s=pipe`, `?s=stalls`, `?s=steps`, `?s=powerslide`.
   - Camera: `cameraViews.ts`, V or Settings. Close is the default.
