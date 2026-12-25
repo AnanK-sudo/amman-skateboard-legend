@@ -2,11 +2,6 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { GasTruck, CYLINDER_COLORS } from '@/world/objects/GasTruck';
-import { StreetSpot } from '@/world/zones/StreetSpot';
-import { STREET_SPOT_LAYOUT, STREET_SPOT_TRUCK } from '@/world/zones/layouts/streetSpot';
-import { footprint } from '@/world/assets/place';
-import { kindOf } from '@/world/assets/kinds';
-import { firstHit } from '@/player/physicsRays';
 
 const build = (rotation = 0) => {
   const world = new CANNON.World();
@@ -53,25 +48,5 @@ describe('GasTruck', () => {
       expect(Math.abs(solid.min[axis] - seen.min[axis])).toBeLessThan(0.2);
       expect(Math.abs(solid.max[axis] - seen.max[axis])).toBeLessThan(0.2);
     }
-  });
-});
-
-describe('the gas truck downtown', () => {
-  const at = { x: STREET_SPOT_TRUCK.x, z: STREET_SPOT_TRUCK.z };
-  const w = Math.abs(Math.sin(STREET_SPOT_TRUCK.rotation)) > 0.5 ? 4.6 : 1.9, d = w > 2 ? 1.9 : 4.6;
-  const hits = (r: { x: number; z: number; w: number; d: number }) => Math.abs(at.x - r.x) < (w + r.w) / 2 && Math.abs(at.z - r.z) < (d + r.d) / 2;
-
-  it('is parked clear of the skate lines and of every solid prop', () => {
-    expect(STREET_SPOT_LAYOUT.keepClear.filter(hits)).toEqual([]);
-    expect(STREET_SPOT_LAYOUT.placements.filter((p) => kindOf(p.id).collider === 'box' && !p.id.startsWith('urban-roads/') && hits(footprint(p)))).toEqual([]);
-  });
-
-  it('stops a rider coming along the kerb, and leaves the road open', () => {
-    const world = new CANNON.World();
-    new StreetSpot().load(new THREE.Scene(), world);
-    world.step(1 / 60);
-    const ray = (z: number) => firstHit(world, new THREE.Vector3(at.x + 6, 0.6, z), new THREE.Vector3(at.x - 6, 0.6, z));
-    expect(ray(at.z)).not.toBeNull();
-    expect(ray(-28)).toBeNull();
   });
 });

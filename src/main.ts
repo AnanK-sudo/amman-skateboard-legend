@@ -154,6 +154,7 @@ function stopLoops(): void {
   citySound = null;
   truckSound?.stop();
   truckSound = null;
+  music.setAside(0);
 }
 
 // --- Effects ---
@@ -876,7 +877,8 @@ const engine = new Engine({
       citySound?.update(delta);
       if (ready) {
         truckSound ??= audio.playGasTruck();
-        truckSound?.update(_focus.distanceTo(gasTruck));
+        // Two tunes at once is a racket: the band is out of the way by the time the truck is halfway up
+        music.setAside(Math.min(1, 2 * (truckSound?.update(_focus.distanceTo(gasTruck)) ?? 0)));
       }
     }
     if (state === 'play') updatePlay(delta);

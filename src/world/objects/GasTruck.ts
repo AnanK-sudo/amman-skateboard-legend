@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RAMPS } from '@/shaders/GraffitiMaterial';
+import { Paintwork, parkedBodies, wheelArch } from './Paintwork';
 
 export interface GasTruckConfig {
   /** On the ground, under the middle of the truck */
@@ -14,7 +13,7 @@ export interface GasTruckConfig {
 export const CYLINDER_COLORS = [0x6b8f38, 0xb05a34, 0x74767b];
 
 const BLUE = 0x6698bd, BLUE_DARK = 0x4a7596, GLASS = 0x36414a, TYRE = 0x2b2a29, STEEL = 0x8c8d8c, TRIM = 0x34363a;
-const LAMP = 0xdfe3e0, AMBER = 0xd9772b, RED = 0xa02c24, DUST = 0xa8957c, RUST = 0x6f5848;
+const LAMP = 0xdfe3e0, AMBER = 0xd9772b, RED = 0xa02c24, RUST = 0x6f5848;
 
 const WIDTH = 1.7;
 /** The back of the cab, which sits over the front wheels */
@@ -24,75 +23,28 @@ const AXLES = [1.3, -1.3];
 const WHEEL = 0.34;
 const BOTTLE = { radius: 0.17, height: 0.7 };
 
-// Both sides are drawn for the collars of the cylinders, which are sheet metal. Only the far side casts, or the paint shades itself in stripes
-const material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: RAMPS.r3, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
-
 /** A light blue flat-nosed pickup loaded with gas cylinders, a horn speaker on its roof. One mesh, coloured by vertex; it faces +Z */
 export class GasTruck {
   readonly mesh: THREE.Mesh;
   readonly bodies: CANNON.Body[];
 
   constructor({ position, rotation = 0 }: GasTruckConfig, world: CANNON.World) {
-    this.mesh = new THREE.Mesh(truckGeometry(), material);
-    this.mesh.name = 'gas-truck';
+    this.mesh = paint();
     this.mesh.position.copy(position);
     this.mesh.rotation.y = rotation;
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
-
     // The cab is taller than the load: [from z, to z, top]
-    this.bodies = [[CAB, 2.24, 1.86], [-2.26, CAB, BED.floor + BOTTLE.height]].map(([z0, z1, top]) => {
-      const body = new CANNON.Body({ type: CANNON.Body.STATIC, mass: 0 });
-      body.addShape(new CANNON.Box(new CANNON.Vec3(WIDTH / 2, top / 2, (z1 - z0) / 2)));
-      const at = new THREE.Vector3(0, top / 2, (z0 + z1) / 2).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotation).add(position);
-      body.position.set(at.x, at.y, at.z);
-      body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), rotation);
-      body.aabbNeedsUpdate = true;
-      world.addBody(body);
-      return body;
-    });
+    this.bodies = parkedBodies([[CAB, 2.24, 1.86], [-2.26, CAB, BED.floor + BOTTLE.height]], WIDTH, position, rotation, world);
   }
 }
 
-function truckGeometry(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-
-  /** dusty: road dust climbs the paint from the bottom */
-  const add = (geo: THREE.BufferGeometry, color: number, dusty = false) => {
-    const flat = geo.index ? geo.toNonIndexed() : geo;
-    flat.deleteAttribute('uv');
-    flat.computeVertexNormals();
-    const pos = flat.attributes.position, colors = new Float32Array(pos.count * 3);
-    const paint = new THREE.Color(color), dust = new THREE.Color(DUST), c = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) {
-      c.copy(paint);
-      if (dusty) c.lerp(dust, 0.55 * THREE.MathUtils.clamp((0.85 - pos.getY(i)) / 0.5, 0, 1));
-      c.toArray(colors, i * 3);
-    }
-    flat.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    parts.push(flat);
-  };
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number, color: number, dusty = false) =>
-    add(new THREE.BoxGeometry(w, h, d).translate(x, y, z), color, dusty);
-  /** A side view as [z, y] points, given a width and a small chamfer */
-  const slab = (points: [number, number][], width: number, x: number, color: number, dusty = false, bevel = 0) => {
-    const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y)));
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: width - bevel * 2, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelOffset: -bevel, bevelSegments: 1, curveSegments: 6 });
-    // The profile's x becomes the truck's length
-    add(geo.translate(0, 0, -(width - bevel * 2) / 2).rotateY(-Math.PI / 2).translate(x, 0, 0), color, dusty);
-  };
-  const bar = (a: THREE.Vector3, b: THREE.Vector3, r: number, color: number, sides = 6) => {
-    const geo = new THREE.CylinderGeometry(r, r, a.distanceTo(b), sides, 1, true);
-    geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()));
-    add(geo.translate(...a.clone().add(b).multiplyScalar(0.5).toArray()), color);
-  };
+function paint(): THREE.Mesh {
+  const p = new Paintwork(0.35, 0.85), { add, box, slab, bar } = p;
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
   const sides = [-1, 1];
 
   // --- Cab: one profile over the front wheel, its windscreen running straight down to the nose ---
-  const arch: [number, number][] = [];
-  for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI; arch.push([AXLES[0] - Math.cos(a) * 0.42, 0.4 + Math.sin(a) * 0.38]); }
-  slab([[CAB, 0.4], ...arch, [2.1, 0.4], [2.15, 0.5], [2.15, 0.94], [2.08, 1.08], [1.68, 1.76], [1.54, 1.85], [CAB + 0.08, 1.86], [CAB, 1.8]], WIDTH, 0, BLUE, true, 0.05);
+  slab([[CAB, 0.4], ...wheelArch(AXLES[0], 0.42, 0.4, 0.38), [2.1, 0.4], [2.15, 0.5], [2.15, 0.94], [2.08, 1.08], [1.68, 1.76], [1.54, 1.85], [CAB + 0.08, 1.86], [CAB, 1.8]], WIDTH, 0, BLUE, true, 0.05);
   const slope = Math.atan2(0.4, 0.68);
   const onScreen = (w: number, h: number, d: number, x: number, up: number, color: number) =>
     add(new THREE.BoxGeometry(w, h, d).translate(x, up, 0).rotateX(-slope).translate(0, 1.42, 1.88), color);
@@ -168,13 +120,7 @@ function truckGeometry(): THREE.BufferGeometry {
   box(WIDTH - 0.1, 0.1, 0.06, 0, 0.5, BED.z0 - 0.02, TRIM);
 
   // --- Wheels: pressed steel, a darker dish round the hub ---
-  for (const z of AXLES) for (const s of sides) {
-    const wheel = (r: number, w: number, color: number) => add(new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2).translate(s * 0.73, WHEEL, z), color);
-    wheel(WHEEL, 0.2, TYRE);
-    wheel(0.215, 0.21, STEEL);
-    wheel(0.15, 0.215, 0x5e5f5f);
-    wheel(0.085, 0.24, STEEL);
-  }
+  for (const z of AXLES) for (const s of sides) p.wheel(s * 0.73, WHEEL, z, [[WHEEL, 0.2, TYRE], [0.215, 0.21, STEEL], [0.15, 0.215, 0x5e5f5f], [0.085, 0.24, STEEL]]);
 
   // --- Cylinders, seven rows of four: 0 lime, 1 orange, 2 grey ---
   const load = ['0121', '2102', '1020', '0212', '2101', '1220', '0112'];
@@ -201,5 +147,5 @@ function truckGeometry(): THREE.BufferGeometry {
   add(new THREE.CylinderGeometry(0.17, 0.045, 0.26, 12, 1, true).rotateX(Math.PI / 2).translate(0.1, 2.0, 1.17), 0xa9a69c);
   add(new THREE.CylinderGeometry(0.035, 0.05, 0.12, 8).rotateX(Math.PI / 2).translate(0.1, 2.0, 1.2), 0xa9a69c);
 
-  return mergeGeometries(parts)!;
+  return p.build('gas-truck');
 }

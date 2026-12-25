@@ -1,5 +1,6 @@
 import { CATALOG } from '@/world/assets/catalog.gen';
 import type { Placement, Rect } from '@/world/assets/place';
+import type { CoasterPaint } from '@/world/objects/Coaster';
 import type { ZoneLayout } from './types';
 
 export interface StreetVolume {
@@ -183,7 +184,7 @@ function trafficAndCars(): void {
     add({ id: 'urban-street/traffic_light_L', x: sx * 58, y: SW, z: 37.5 - 1.9, rotY: Math.PI });
   }
   const cars: Array<[string, number, number]> = [
-    ['cars/Car_01', -50, -33], ['cars/Car_03', -41, -33], ['cars/Car_04', 34, -33.3], ['cars/Car_05', 47, -33.2],
+    ['cars/Car_01', -50, -33], ['cars/Car_04', 34, -33.3], ['cars/Car_05', 47, -33.2],
     ['cars/Car_02', -31, 33.2], ['cars/Car_01', 40, 33], ['cars/Car_03', -49, 33],
   ];
   for (const [id, x, z] of cars) add({ id, x, z, y: 0.01, rotY: z < 0 ? HALF_PI : -HALF_PI });
@@ -287,6 +288,14 @@ const keepClear: Rect[] = [
 
 /** The gas seller, stopped at the north kerb in sight of the start and facing with the traffic */
 export const STREET_SPOT_TRUCK = { x: 7, z: -32.8, rotation: -HALF_PI };
+
+/** The rapid bus at the south stop and the minibuses, all with their doors to the kerb */
+export const STREET_SPOT_BUS = { x: 26, z: 32.65, rotation: HALF_PI, route: '99  صويلح - رأس العين' };
+export const STREET_SPOT_COASTERS: { x: number; z: number; rotation: number; paint: CoasterPaint; route?: string }[] = [
+  { x: -39.5, z: -32.9, rotation: -HALF_PI, paint: 'white', route: 'عمّان - وادي السير' },
+  { x: 14, z: 32.9, rotation: HALF_PI, paint: 'turquoise' },
+  { x: -18, z: 32.9, rotation: HALF_PI, paint: 'yellow' },
+];
 
 export const STREET_SPOT_VOLUMES: StreetVolume[] = volumes;
 

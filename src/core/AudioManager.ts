@@ -22,7 +22,7 @@ const GAS_REACH = 32;
 export interface RollSound { update: (speed: number) => void; stop: () => void }
 export interface GrindSound { update: (speed: number) => void; stop: () => void }
 export interface CitySound { update: (delta: number) => void; stop: () => void }
-export interface TruckSound { update: (distance: number) => void; stop: () => void }
+export interface TruckSound { /** Returns how close it is, 0 out of earshot to 1 beside it */ update: (distance: number) => number; stop: () => void }
 
 export class AudioManager {
   private ctx: AudioContext | null = null;
@@ -212,13 +212,14 @@ export class AudioManager {
         const near = Math.max(0, 1 - distance / GAS_REACH), now = ctx.currentTime;
         gain.gain.value = 0.9 * near * near;
         // Out of earshot it stops, and begins again when you come back
-        if (near === 0) { next = -1; return; }
+        if (near === 0) { next = -1; return 0; }
         if (next < 0) { start = now + 0.1; next = 0; }
         while (start + GAS_TUNE[next][0] * GAS_STEP < now + 0.2) {
           const [step, pitch, length] = GAS_TUNE[next];
           this.chime(horn, 440 * 2 ** ((pitch - 69) / 12), Math.max(now, start + step * GAS_STEP), length * GAS_STEP + 0.12);
           if (++next === GAS_TUNE.length) { next = 0; start = Math.max(now, start + GAS_EVERY); }
         }
+        return near;
       },
       stop: () => {
         gain.gain.setValueAtTime(gain.gain.value, ctx.currentTime);

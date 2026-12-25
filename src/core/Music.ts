@@ -22,6 +22,7 @@ export class Music {
   private readonly strings = new Map<number, AudioBuffer>();
   private volume = 0;
   private away = true;
+  private aside = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private barNumber = 0;
   private nextBar = 0;
@@ -37,8 +38,19 @@ export class Music {
   /** 0 to 1; 0 stops the band */
   setVolume(volume: number): void {
     this.volume = volume;
-    if (this.ctx) this.out.gain.value = volume * FULL;
+    this.level();
     this.follow();
+  }
+
+  /** Makes room for other music in the street: 0 not at all, 1 down to a murmur */
+  setAside(aside: number): void {
+    if (aside === this.aside) return;
+    this.aside = aside;
+    this.level();
+  }
+
+  private level(): void {
+    if (this.ctx) this.out.gain.value = this.volume * FULL * (1 - 0.88 * this.aside);
   }
 
   /** Muffled behind a menu */
@@ -95,7 +107,7 @@ export class Music {
   private build(ctx: BaseAudioContext): void {
     this.ctx = ctx;
     this.out = ctx.createGain();
-    this.out.gain.value = this.volume * FULL;
+    this.level();
     this.room = ctx.createBiquadFilter();
     this.room.type = 'lowpass';
     this.room.frequency.value = this.away ? AWAY : OPEN;
