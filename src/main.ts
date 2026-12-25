@@ -30,7 +30,8 @@ import { GrindDetector } from '@/player/GrindDetector';
 import { mergeGrindPaths } from '@/player/grindMerge';
 import { isSignature } from '@/player/tricks/moves';
 import { Customization } from '@/player/Customization';
-import { SkaterModel, loadOriginalSkater } from '@/player/SkaterModel';
+import { SkaterModel, loadOriginalSkater, type SkaterAnimState } from '@/player/SkaterModel';
+import { Ghost } from '@/player/ghost/Ghost';
 import { availableSkins, skinById, SkinLoader, SkinSwitcher } from '@/player/skins';
 import { renderPortraits } from '@/player/skinPortraits';
 import { DECKS, deckById } from '@/world/decks';
@@ -124,6 +125,7 @@ const customization = new Customization();
 const skins = availableSkins(import.meta.env.VITE_PEOPLE !== 'off');
 const skinLoader = new SkinLoader(library, loadOriginalSkater);
 const skinSwitcher = new SkinSwitcher(skinLoader, (s) => skaterModel.setCharacter(s.root, s.tintable));
+const ghost = new Ghost(scene, (id) => skinLoader.fresh(skinById(id, skins)), () => settings.values.ghost);
 const pickSkin = (id: string) => skinSwitcher.pick(skinById(id, skins)).catch((e) => console.error('[skins] rider failed to load', e));
 
 // --- Camera and picture ---
@@ -291,6 +293,7 @@ function showRecord(): void {
 /** Puts the rider on the board there, with nothing held over from before */
 function placeAt(spot: { x: number; y: number; z: number; yaw: number }): void {
   riderMode.resetToSpawn(spot, spot.yaw);
+  ghost.cut();
   gaps.forget();
   endGrind();
   timeWarp.cancel();
@@ -323,6 +326,7 @@ function startRun(): void {
     trickSystem.bail();
     special.bail();
     run.start();
+    ghost.start(zone.id, zone.region.offset, skinById(save.skin, skins).id, save.stance, stats.best(zone.id).bestRun);
     play();
     engine.pause();
     refreshScore();
@@ -585,6 +589,7 @@ function finishRun(): void {
   if (!r) return;
   const best = stats.best(zone.id).bestRun;
   stats.record(zone.id, 'bestRun', r.score);
+  ghost.finish(r.score);
   hud.setClock(null);
   refreshScore();
   stop();
@@ -718,10 +723,13 @@ function clearGaps(): void {
   }
 }
 
+/** The rider as last drawn, for the ghost to write down */
+let look: SkaterAnimState;
+
 /** Moves the visible rider and board to where the physics has them */
 function drawRider(delta: number, pose: ReturnType<RiderMode['pose']>): void {
   const riding = riderMode.mode === 'riding';
-  skaterModel.update(delta, {
+  look = {
     mode: riderMode.mode, feet: pose.feet, yaw: pose.yaw,
     speed: skater.speed, maxSpeed: skater.maxSpeed, isGrounded: skater.isGrounded, shock: skater.shock,
     trick: skater.trick, trickProgress: skater.trickProgress, pushState: skater.pushState,
@@ -732,7 +740,8 @@ function drawRider(delta: number, pose: ReturnType<RiderMode['pose']>): void {
     bail: riderMode.bailView, mountProgress: riderMode.mountProgress,
     walkSpeed: walker.speed, stridePhase: walker.stridePhase,
     board: { position: board.position, yaw: board.yaw, pitch: board.pitch, roll: board.roll, wheelsUp: board.wheelsUp, speed: Math.hypot(board.velocity.x, board.velocity.z) },
-  });
+  };
+  skaterModel.update(delta, look);
   _focus.set(pose.feet.x, pose.feet.y + 0.9, pose.feet.z);
   const under = contactUnder(physics.world, pose.feet.x, pose.feet.y, pose.feet.z, pose.yaw, pose.feet.y + 0.3);
   if (under) groundShadow.update(pose.feet.x, under.y, pose.feet.z, Math.max(0, pose.feet.y - under.y), under);
@@ -798,6 +807,7 @@ function trackZone(): void {
 
 /** The picture behind a menu: the rider stands, the city goes on */
 function updateStage(delta: number, view: Stage): void {
+  ghost.hide();
   if (ready && state === 'title') titleDemo.update(delta);
   const pose = riderMode.pose();
   drawRider(delta, pose);
@@ -887,10 +897,11 @@ function updatePlay(rawDelta: number): void {
   if (run.active) {
     const before = Math.ceil(run.timeLeft);
     run.tick(rawDelta);
+    ghost.update(rawDelta, look, run.current.score, followCam.camera.position);
     if (run.timeLeft < 10 && Math.ceil(run.timeLeft) < before) audio.playTick();
     hud.setClock(run.timeLeft);
     if (run.overtime && !trickSystem.comboActive) finishRun();
-  }
+  } else ghost.hide();
 }
 
 // --- Input ---
@@ -950,5 +961,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, trickSystem, run, goals, quality, settings, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, trickSystem, run, goals, quality, settings, ghost, placeAt, timeOfDay, get city() { return city; } } });
 }
