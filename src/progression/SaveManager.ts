@@ -1,4 +1,5 @@
 import type { Stance } from '@/player/anim/mirror';
+import { readGoals, type GoalsSave } from './runGoals/goalsSave';
 
 const SAVE_KEY = 'anan_skate_save';
 
@@ -18,6 +19,8 @@ export interface GameSave {
   skin: string;
   /** Zone the game starts in */
   startZone: string;
+  /** Letters, tapes, run scores and spots */
+  goals: GoalsSave;
 }
 
 const DEFAULT_SAVE: GameSave = {
@@ -34,18 +37,18 @@ const DEFAULT_SAVE: GameSave = {
   gaps: [],
   skin: 'teta',
   startZone: 'skate_park',
+  goals: readGoals(null),
 };
 
 export class SaveManager {
   static load(): GameSave {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return { ...DEFAULT_SAVE };
-    try { return { ...DEFAULT_SAVE, ...JSON.parse(raw) }; }
-    catch { return { ...DEFAULT_SAVE }; }
+    let kept: Partial<GameSave> = {};
+    try { kept = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}') ?? {}; } catch { /* a broken save starts over */ }
+    return { ...DEFAULT_SAVE, ...kept, goals: readGoals(kept.goals) };
   }
 
   static save(data: GameSave): void {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* full, or a private window */ }
   }
 
   static exportSave(): string {

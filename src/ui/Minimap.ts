@@ -2,6 +2,8 @@ import { el } from './dom';
 
 export interface MapShape { x: number; z: number; w: number; d: number; yaw: number; color: string; /** Triangles seen from above, as x, z pairs from the middle; without them it is a rectangle */ tris?: number[] }
 export interface MapLine { x0: number; z0: number; x1: number; z1: number }
+/** A named piece of the city, edges in the world */
+export interface MapSpot { x0: number; x1: number; z0: number; z1: number; owned: boolean }
 export interface MapView { canvas: HTMLCanvasElement }
 
 const SIZE = 148;
@@ -17,6 +19,8 @@ export class Minimap implements MapView {
   private picture: HTMLCanvasElement | null = null;
   private originX = 0;
   private originZ = 0;
+  /** Framed on the map, in one colour when the player holds them and another when not */
+  spots: MapSpot[] = [];
 
   /** shapes are drawn in order, lines (rails and ledges) on top */
   setWorld(bounds: { x0: number; x1: number; z0: number; z1: number }, shapes: MapShape[], lines: MapLine[]): void {
@@ -67,6 +71,14 @@ export class Minimap implements MapView {
     if (this.picture) {
       const span = RANGE * 2 * SCALE;
       c.drawImage(this.picture, (x - RANGE - this.originX) * SCALE, (z - RANGE - this.originZ) * SCALE, span, span, 0, 0, s, s);
+    }
+    c.lineWidth = 4;
+    for (const { x0, x1, z0, z1, owned } of this.spots) {
+      const at = [s / 2 + (x0 - x) * k, s / 2 + (z0 - z) * k, (x1 - x0) * k, (z1 - z0) * k] as const;
+      c.fillStyle = owned ? 'rgba(123, 214, 111, 0.3)' : 'rgba(247, 238, 220, 0.08)';
+      c.fillRect(...at);
+      c.strokeStyle = owned ? '#7bd66f' : 'rgba(247, 238, 220, 0.55)';
+      c.strokeRect(...at);
     }
     c.fillStyle = '#ffc83d';
     for (const p of pickups) {

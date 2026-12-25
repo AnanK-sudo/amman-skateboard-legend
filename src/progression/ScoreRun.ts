@@ -44,6 +44,9 @@ export class ScoreRun {
     this.result.tricks += tricks;
   }
 
+  /** Points that no combo made; the best combo stays what it was */
+  bonus(points: number): void { if (this._active) this.result.score += points; }
+
   onBail(): void { if (this._active) this.result.bails++; }
 
   tick(delta: number): void { if (this._active) this.left -= delta; }
