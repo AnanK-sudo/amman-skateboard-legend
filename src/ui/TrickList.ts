@@ -36,6 +36,16 @@ const GROUPS: [string, Row[]][] = [
     ['', 'Finish early and land square: perfect', 'x1.25'], ['', 'Nearly bail: sketchy', 'x0.7'], ['', 'Ride into it fakie', 'x1.2'],
     ['', 'Mix tricks to raise the rank, D to S+', 'up to x1.5'], ['', 'Land six signature moves, never one twice in a row', 'free special'],
   ]],
+  ['Traffic, downtown', [
+    ['[F]', 'Fare Dodge: hold at the back of a bus, truck or Coaster', 250],
+    ['[A] [D]', 'Balance on the bumper', ''], ['[Space]', 'Hold to swing out, let go to be slung past', ''],
+    ['', 'Next Stop: still there when it pulls away again', 150],
+    ['', 'Round the Block: hold on through a corner', 400],
+    ['', 'Mirror Check: fast and close past a moving vehicle', '70 to 490'],
+    ['', 'Right of Way: across its nose', '210 to 840'],
+    ['', 'Third Lane: between two of them', '350 to 1,120'],
+    ['', 'Afwan: fast and close past a person', 60],
+  ]],
   ['On foot and the rest', [
     ['[W] [A] [S] [D]', 'Walk', ''], ['[Shift]', 'Run', ''], ['[E]', 'Back on the board, or just walk up to it', ''],
     ['[V]', 'Camera: close, far, film, rider\'s eyes', ''], ['Right mouse', 'Look around', ''], ['[Tab]', 'Next part of town', ''], ['[T]', 'This list', ''], ['[Esc]', 'Pause', ''],

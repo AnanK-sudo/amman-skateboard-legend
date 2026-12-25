@@ -161,6 +161,9 @@ const WALL_PUSH = 3.2;
 /** The top of a big air: rising no faster than this, falling no faster than that */
 const TOP_RISE = 1.5;
 const TOP_FALL = -4;
+/** The hop off a tow, and how far past the top speed it may throw the rider */
+const TOW_POP = 6;
+const TOW_FASTEST = 1.25;
 const GRIND_MIN_ENTRY = 4;
 const GRIND_MIN_SPEED = 3;
 /** Share of the speed a grind takes each second */
@@ -309,6 +312,7 @@ export class Skater {
   private railSide = 1;
   private heldSide = 0;
   private grindFailed = false;
+  private towed = false;
 
   private pendingLanding: LandingEvent | null = null;
   private pendingWallHit: { before: number; after: number } | null = null;
@@ -478,7 +482,7 @@ export class Skater {
    * for the lip. consumeMove says what came of it.
    */
   pressMove(signature: boolean, twist: number): void {
-    if (this.manualId || this.moveId || this.stall) return;
+    if (this.manualId || this.moveId || this.stall || this.towed) return;
     if (this._grindType !== null) {
       if (MOVE_GRINDS.includes(this._grindType)) return;
       const id = moveFor('rail', signature);
@@ -537,7 +541,7 @@ export class Skater {
 
   /** L on the ground: off one foot and up. Not on a face, or with a pop charged: that L is an early grab */
   startStep(id: string): boolean {
-    if (this.airborne || this.stall || this._grindType !== null || this.charge > 0 || Math.abs(this.pitch) > SLIDE_MAX_PITCH) return false;
+    if (this.airborne || this.stall || this.towed || this._grindType !== null || this.charge > 0 || Math.abs(this.pitch) > SLIDE_MAX_PITCH) return false;
     return this.startFlip(id, STEP_POP);
   }
 
@@ -571,7 +575,7 @@ export class Skater {
    * after landing back on a quarter pipe it is a revert.
    */
   pressShift(manualId: string): void {
-    if (this.endManual() || this._grindType !== null || this.stall) return;
+    if (this.endManual() || this._grindType !== null || this.stall || this.towed) return;
     if (this.airborne) this.queuedShift = { id: manualId, left: SHIFT_EARLY };
     else if (this.revertLeft > 0) this.revert();
     else if (this.startManual(manualId)) this.started.push(manualId);
@@ -592,6 +596,56 @@ export class Skater {
     if (!this.manualId) return false;
     this.manualId = null;
     return true;
+  }
+
+  // ── Tow: somebody else moves the rider, see player/city/Skitch ──
+
+  /** Holding on to a vehicle */
+  get towing(): boolean { return this.towed; }
+
+  startTow(): void {
+    this.towed = true;
+    this.slideSide = this.slideAt = 0;
+    this.manualId = null;
+    this.queuedShift = null;
+    this.queuedMove = null;
+    this.chargeOwner = null;
+    this.charge = 0;
+    this.pendingWallHit = null;
+  }
+
+  /** Each frame: where the vehicle has the rider now */
+  followTow(point: { x: number; z: number }, yaw: number, speed: number): void {
+    const y = groundHit(this.world, point.x, point.z, this.body.position.y - HALF_HEIGHT + STEP_HEIGHT)?.y ?? 0;
+    this.body.position.set(point.x, y + HALF_HEIGHT, point.z);
+    this.groundY = y;
+    this._yaw = yaw;
+    this._speed = speed;
+  }
+
+  /** boost: thrown forward and into the air with this much more speed; 0 just lets go */
+  endTow(boost = 0): void {
+    if (!this.towed) return;
+    this.towed = false;
+    this._crouched = false;
+    // Keys still down from the tow need a fresh press
+    this.wasOllieHeld = false;
+    this.wasFlipHeld = true;
+    if (boost <= 0) return;
+    this._speed = Math.min(this._speed + boost, this.maxSpeed * TOW_FASTEST);
+    this.pop(TOW_POP, true);
+  }
+
+  private stepTowed(delta: number): void {
+    this.isPushing = false;
+    this.push.update(delta, this._speed, false, false);
+    this._turnInput = 0;
+    this._braking = false;
+    this._crouched = true;
+    this.pitch = this.roll = this._slopePitch = this._slopeRoll = 0;
+    this.landingShock = Math.max(0, this.landingShock - delta * 4);
+    this.revertLeft = 0;
+    if (this.revertTimer >= 0 && (this.revertTimer += delta) >= REVERT_TIME) this.revertTimer = -1;
   }
 
   setGrinding(type: string | null): void { this._grindType = type; }
@@ -674,6 +728,7 @@ export class Skater {
     this.stallSpent = true;
     this.airTurn = 0;
     this.drop.left = 0;
+    this.towed = false;
     this.wall = null;
     this.wallSpent = false;
     this.flipId = null;
@@ -749,6 +804,7 @@ export class Skater {
     if (!input.stall) this.stallSpent = false;
     if (this.stall) { this.holdStall(delta, input); return; }
     if (input.stall && this.catchCoping(input.stall)) return;
+    if (this.towed) { this.stepTowed(delta); return; }
     const inManual = this.manualId !== null;
     const onRail = this._grindType !== null;
     // On a rail the line steers, and A and D balance

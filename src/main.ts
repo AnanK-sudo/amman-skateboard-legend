@@ -16,6 +16,7 @@ import { AudioManager } from '@/core/AudioManager';
 import { Skater, type SkaterInput } from '@/player/Skater';
 import { RiderMode } from '@/player/RiderMode';
 import { SafeSpot } from '@/player/SafeSpot';
+import { CityTricks } from '@/player/city/CityTricks';
 import { Board } from '@/player/board/Board';
 import { Walker } from '@/player/Walker';
 import { readTricks } from '@/player/tricks/TrickInput';
@@ -185,6 +186,8 @@ const cover = new ZoneTransition();
 // --- Score and progress ---
 const trickSystem = new TrickSystem();
 const comboWindow = new ComboWindow();
+/** Near misses and tows. The last argument: nothing solid stands between two places on the street */
+const cityTricks = new CityTricks(skater, trickSystem, (a, b) => [0.4, 1].every((h) => firstHit(physics.world, { x: a.x, y: h, z: a.z }, { x: b.x, y: h, z: b.z }) === null));
 const special = new SpecialMeter();
 const style = new StyleRank();
 const word = new SignatureWord();
@@ -277,6 +280,7 @@ function play(): void {
 
 function stop(): void {
   state = 'stopped';
+  cityTricks.letGo();
   input.capture = false;
   touch?.setVisible(false);
   music.setAway(true);
@@ -326,6 +330,7 @@ function placeAt(spot: { x: number; y: number; z: number; yaw: number }): void {
   riderMode.resetToSpawn(spot, spot.yaw);
   ghost.cut();
   gaps.forget();
+  cityTricks.forget();
   endGrind();
   timeWarp.cancel();
   followCam.hero = false;
@@ -455,6 +460,7 @@ Promise.all([
     minimap.setWorld(WORLD_LIMITS, mapShapes(physics.world), lines.map(({ start, end }) => ({ x0: start.x, z0: start.z, x1: end.x, z1: end.z })));
     // After the map is drawn and the scenery merged: these move
     city = createDowntownTraffic(physics.world);
+    cityTricks.traffic = city.traffic;
     scene.add(...city.meshes);
     lamps = new Lamps(openWorld.lampHeads());
     scene.add(lamps.group);
@@ -523,6 +529,7 @@ function dropCombo(): void {
 /** Rider and board separate; the combo is lost. A wall hit passes the speed it was hit at */
 function bail(reason: BailReason, impactSpeed?: number): void {
   riderMode.bail(reason, impactSpeed);
+  cityTricks.forget();
   endGrind();
   dropCombo();
   special.bail();
@@ -712,11 +719,18 @@ function ride(delta: number): void {
   }
   if (skater.isGrounded) followCam.hero = false;
 
+  // --- The street: a tow behind a vehicle, and going close past vehicles and people ---
+  const street = cityTricks.ride(delta, { hold: input.isDown('KeyF') && !grindDetector.isGrinding, pop: input.isDown('Space'), left: input.isDown('KeyA'), right: input.isDown('KeyD') }, wasGrounded, population.flatMap((p) => p.people.spots(p.region.offset)));
+  if (street.grabbed) { audio.playCatch(); did.add('skitch'); }
+  if (street.slung) { audio.playOlliePop(); did.add('ollie'); }
+  // Off a tow counts from where it was let go
+  if (skater.towing) gaps.leave(skater.position.x - zone.region.offset.x, skater.position.z - zone.region.offset.z);
+
   // --- Grinds: the direction held when locking on picks the grind ---
   const wasGrinding = grindDetector.isGrinding;
   // Popped off the rail with Space or J
   if (wasGrinding && skater.grindType === null) grindDetector.release();
-  const grind = grindDetector.update(skater.feet, input.isDown('KeyF') && !skater.lipBound && !skater.stallTrick, delta, { yaw: skater.yaw, speed: skater.speed, ready: skater.readyToGrind });
+  const grind = grindDetector.update(skater.feet, input.isDown('KeyF') && !skater.lipBound && !skater.stallTrick && !skater.towing, delta, { yaw: skater.yaw, speed: skater.speed, ready: skater.readyToGrind });
   if (grind) {
     if (wasGrinding) skater.rideRail(grind.position, grind.yaw);
     else skater.startGrind(presses.grind ?? 'fifty_fifty', grind);
@@ -744,7 +758,7 @@ function ride(delta: number): void {
   const wallBail = wallHit ? judgeWallHit(wallHit.before, wallHit.after) : null;
   if (wallHit && wallBail) bail(wallBail, wallHit.before);
   else if (skater.consumeManualFail()) bail('manual');
-  else if (skater.consumeGrindFail()) bail('crooked');
+  else if (skater.consumeGrindFail() || street.lost) bail('crooked');
   else {
     const landing = skater.consumeLanding();
     if (landing) {
@@ -764,7 +778,7 @@ function ride(delta: number): void {
     if (skater.stallTrick !== null) trickSystem.extend(delta * STALL_SECOND);
   }
   // Only plain riding runs the combo down, and then it is banked
-  const linking = skater.isAirborne || skater.grindType !== null || skater.manualTrick !== null || skater.onRamp || skater.stallTrick !== null;
+  const linking = skater.isAirborne || skater.grindType !== null || skater.manualTrick !== null || skater.onRamp || skater.stallTrick !== null || cityTricks.linking || street.passed;
   if (comboWindow.update(delta, trickSystem.comboActive, linking)) cashOut();
   special.update(delta, trickSystem.comboActive);
   safeSpot.update(delta, skater);
@@ -822,8 +836,8 @@ function drawRider(delta: number, pose: ReturnType<RiderMode['pose']>): void {
     speed: skater.speed, maxSpeed: skater.maxSpeed, isGrounded: skater.isGrounded, shock: skater.shock,
     trick: skater.trick, trickProgress: skater.trickProgress, pushState: skater.pushState,
     turn: skater.turnInput, braking: skater.braking,
-    grinding: riding && (skater.stallTrick !== null || grindDetector.isGrinding), grindType: skater.stallTrick ?? skater.grindType, vertAir: skater.vertAir, powerslide: skater.powerslide,
-    crouch: skater.crouch, airTuck: skater.airTuck, manualBalance: skater.manualBalance, grindBalance: skater.grindBalance ?? skater.stallBalance, spinAngle: skater.spinAngle, fakie: skater.fakie,
+    grinding: riding && (skater.stallTrick !== null || grindDetector.isGrinding || skater.towing), grindType: skater.stallTrick ?? skater.grindType, vertAir: skater.vertAir, powerslide: skater.powerslide,
+    crouch: skater.crouch, airTuck: skater.airTuck, manualBalance: skater.manualBalance, grindBalance: skater.grindBalance ?? skater.stallBalance ?? cityTricks.needle, spinAngle: skater.spinAngle, fakie: skater.fakie,
     slopePitch: pose.pitch, slopeRoll: pose.roll,
     bail: riderMode.bailView, mountProgress: riderMode.mountProgress,
     walkSpeed: walker.speed, stridePhase: walker.stridePhase,
@@ -868,6 +882,7 @@ function drive(delta: number): void {
   traffic.update(delta, riding ? [riderMode.pose().feet] : [riderMode.pose().feet, board.position]);
   if (riding) {
     const knock = traffic.push(skater.body.position, skater.feet.y, RIDER_WIDTH);
+    if (knock) cityTricks.touched();
     if (knock?.nose && knock.speed > KNOCKED_DOWN && state === 'play') bail('wall', Math.max(knock.speed, skater.speed));
   } else {
     traffic.push(riderMode.riderFeet, riderMode.riderFeet.y, RIDER_WIDTH);
@@ -953,10 +968,11 @@ function updatePlay(rawDelta: number): void {
   if (settings.values.shake) followCam.camera.position.add(shake);
 
   // --- HUD ---
-  const rail = skater.grindBalance ?? skater.stallBalance;
+  const rail = skater.grindBalance ?? skater.stallBalance ?? cityTricks.needle;
   const balance = riding ? rail ?? skater.manualBalance : null;
   hud.setBalance(balance, rail === null ? ['S', 'W'] : ['A', 'D']);
-  const hint = settings.values.hints && riding ? hints.update(delta) : null;
+  const bumper = riding && cityTricks.inReach && !did.has('skitch') ? 'Hold [F] to grab the bumper' : null;
+  const hint = settings.values.hints && riding ? bumper ?? hints.update(delta) : null;
   hud.setPrompt(riderMode.canMount ? '[E] back on the board' : riderMode.mode === 'walking' ? 'Walk to your board to get back on, or [R] to start again' : balance === null && !trickSystem.comboActive ? hint : null);
   style.update(delta, trickSystem.comboActive);
   if (trickSystem.comboActive) hud.updateCombo(trickSystem.comboChain, trickSystem.comboMultiplier, trickSystem.comboScore / trickSystem.comboMultiplier, comboWindow.ratio, style.bonus);
@@ -1066,5 +1082,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, style, word, music, trickSystem, run, boards, goals, quality, settings, ghost, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, quality, settings, ghost, placeAt, timeOfDay, get city() { return city; } } });
 }

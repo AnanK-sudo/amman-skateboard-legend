@@ -100,6 +100,11 @@ export class Pedestrians {
     return n;
   }
 
+  /** Where everybody stands, always in the same order. offset: of the region, for world space */
+  spots(offset: { x: number; y: number; z: number }): { x: number; y: number; z: number }[] {
+    return this.people.map(({ root: { position: p } }) => ({ x: p.x + offset.x, y: p.y + offset.y, z: p.z + offset.z }));
+  }
+
   update(dt: number, skater: THREE.Vector3): void {
     for (const p of this.people) {
       p.time += dt;
