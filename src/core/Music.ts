@@ -27,6 +27,7 @@ export class Music {
   private barNumber = 0;
   private nextBar = 0;
   private allowed = false;
+  private intensity: number | null = null;
 
   /** Browsers stay silent until the player touches something: call it from the first key or click */
   unlock(): void {
@@ -41,6 +42,9 @@ export class Music {
     this.level();
     this.follow();
   }
+
+  /** 0 to 1 plays as much of the band as the skating deserves, null the song as written. Heard from the next bar */
+  setIntensity(intensity: number | null): void { this.intensity = intensity; }
 
   /** Makes room for other music in the street: 0 not at all, 1 down to a murmur */
   setAside(aside: number): void {
@@ -99,7 +103,7 @@ export class Music {
     // The page slept: carry on from here rather than catching up all at once
     if (this.nextBar < now) this.nextBar = now + 0.05;
     while (this.nextBar < now + AHEAD) {
-      this.play(bar(this.barNumber++), this.nextBar);
+      this.play(bar(this.barNumber++, this.intensity), this.nextBar);
       this.nextBar += STEPS * STEP;
     }
   }

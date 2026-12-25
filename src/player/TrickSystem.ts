@@ -1,10 +1,21 @@
 import { TRICKS, GRAB_TICK_POINTS, SPIN_MULTIPLIER, spinTrick } from './tricks/catalog';
+import type { LandingQuality } from './LandingJudge';
+import { Staleness } from './Staleness';
+
+/** What a landing does to the points of its air */
+const QUALITY_WORTH: Record<LandingQuality, number> = { perfect: 1.25, clean: 1, sketchy: 0.7 };
+/** Riding in backward is harder */
+const FAKIE_WORTH = 1.2;
+/** At this share of its points or less, a trick is called stale on screen */
+const STALE_AT = 0.6;
 
 export interface LandedTrick {
   /** Catalog ids it counts as, for challenges and stats (a 360 kickflip is kickflip and spin_360) */
   ids: string[];
   name: string;
   points: number;
+  /** Repeated so much that it lost a good part of its worth */
+  stale: boolean;
 }
 
 export interface AirSummary {
@@ -14,9 +25,13 @@ export interface AirSummary {
   ollied: boolean;
 }
 
+const LINKS = new Set(['manual', 'revert']);
+const isLink = (id: string): boolean => LINKS.has(TRICKS[id]?.family);
+
 export class TrickSystem {
   private chain: LandedTrick[] = [];
   private landed: LandedTrick[] = [];
+  private readonly staleness = new Staleness();
 
   get comboActive(): boolean { return this.chain.length > 0; }
   /** Different tricks, so repeating one trick never raises it */
@@ -31,14 +46,19 @@ export class TrickSystem {
 
   getBaseScore(id: string): number { return TRICKS[id]?.score ?? 0; }
 
-  /** Adds a trick to the combo; a trick repeated in the same combo scores half each time and does not raise the multiplier */
+  /**
+   * Adds a trick to the combo; a trick repeated in the same combo scores half each time and does not raise the multiplier.
+   * One leaned on in earlier combos is worth less too, except manuals and reverts: those only link.
+   */
   landTrick(id: string, opts: { name?: string; points?: number; extraIds?: string[] } = {}): LandedTrick {
     const repeats = this.chain.filter(t => t.ids[0] === id).length;
     const base = opts.points ?? this.getBaseScore(id);
+    const link = isLink(id), worth = Math.pow(0.5, repeats) * (link ? 1 : this.staleness.factor(id));
     const trick: LandedTrick = {
       ids: [id, ...(opts.extraIds ?? [])],
       name: opts.name ?? TRICKS[id]?.name ?? id,
-      points: Math.round(base * Math.pow(0.5, repeats)),
+      points: Math.round(base * worth),
+      stale: !link && worth <= STALE_AT,
     };
     this.chain.push(trick);
     this.landed.push(trick);
@@ -51,8 +71,9 @@ export class TrickSystem {
     if (last) last.points += points;
   }
 
-  /** Scores everything from one clean air: spins multiply and prefix the flips and grabs */
-  landAir(air: AirSummary, fakie: boolean): LandedTrick[] {
+  /** Scores everything from one air: spins multiply and prefix the flips and grabs, and the landing weighs all of it */
+  landAir(air: AirSummary, fakie: boolean, quality: LandingQuality = 'clean'): LandedTrick[] {
+    const worth = QUALITY_WORTH[quality] * (fakie ? FAKIE_WORTH : 1);
     const spin = spinTrick(air.halfTurns);
     const mult = SPIN_MULTIPLIER[Math.min(Math.abs(air.halfTurns), SPIN_MULTIPLIER.length - 1)];
     const prefix = (fakie ? 'Fakie ' : '') + (spin ? `${spin.name} ` : '');
@@ -63,13 +84,13 @@ export class TrickSystem {
         const ticks = id === lastGrab ? air.grabTicks * GRAB_TICK_POINTS : 0;
         return this.landTrick(id, {
           name: prefix + TRICKS[id].name,
-          points: (this.getBaseScore(id) + ticks) * mult,
+          points: (this.getBaseScore(id) + ticks) * mult * worth,
           extraIds: [TRICKS[id].base, spin?.id].filter((x): x is string => !!x),
         });
       });
     }
-    if (spin) return [this.landTrick(spin.id, { name: (fakie ? 'Fakie ' : '') + spin.name })];
-    if (air.ollied) return [this.landTrick('ollie', { name: (fakie ? 'Fakie ' : '') + 'Ollie' })];
+    if (spin) return [this.landTrick(spin.id, { name: (fakie ? 'Fakie ' : '') + spin.name, points: spin.score * worth })];
+    if (air.ollied) return [this.landTrick('ollie', { name: (fakie ? 'Fakie ' : '') + 'Ollie', points: this.getBaseScore('ollie') * worth })];
     return [];
   }
 
@@ -79,12 +100,21 @@ export class TrickSystem {
     return l;
   }
 
+  /** A bailed combo paid nothing, so its tricks do not wear */
   bail(): number { this.reset(); return 0; }
 
-  cashOut(): number {
-    const score = this.comboScore;
+  /** bonus: what the style rank multiplies it by */
+  cashOut(bonus = 1): number {
+    const score = Math.round(this.comboScore * bonus);
+    for (const id of new Set(this.comboIds)) if (!isLink(id)) this.staleness.landed(id);
     this.reset();
     return score;
+  }
+
+  /** A new run: nothing is open and nothing is stale */
+  startOver(): void {
+    this.reset();
+    this.staleness.reset();
   }
 
   private reset(): void {

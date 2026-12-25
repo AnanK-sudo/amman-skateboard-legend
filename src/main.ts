@@ -19,12 +19,14 @@ import { SafeSpot } from '@/player/SafeSpot';
 import { Board } from '@/player/board/Board';
 import { Walker } from '@/player/Walker';
 import { readTricks } from '@/player/tricks/TrickInput';
-import { judgeLanding, judgeWallHit, type BailReason } from '@/player/LandingJudge';
+import { judgeLanding, judgeWallHit, landingQuality, type BailReason, type LandingQuality } from '@/player/LandingJudge';
 import { FollowCamera } from '@/player/Camera';
 import { TrickFraming } from '@/player/TrickFraming';
 import { contactUnder, firstHit, groundHit } from '@/player/physicsRays';
 import { TrickSystem } from '@/player/TrickSystem';
 import { SpecialMeter } from '@/player/SpecialMeter';
+import { StyleRank } from '@/player/StyleRank';
+import { SignatureWord, WORD } from '@/player/SignatureWord';
 import { ComboWindow } from '@/player/ComboWindow';
 import { GrindDetector } from '@/player/GrindDetector';
 import { mergeGrindPaths } from '@/player/grindMerge';
@@ -171,6 +173,8 @@ const cover = new ZoneTransition();
 const trickSystem = new TrickSystem();
 const comboWindow = new ComboWindow();
 const special = new SpecialMeter();
+const style = new StyleRank();
+const word = new SignatureWord();
 const stats = new StatsTracker();
 const run = new ScoreRun();
 const goals = new ChallengeManager(CHALLENGES);
@@ -268,8 +272,17 @@ function pause(): void {
   pauseMenu.open(stats.getSession(), run.active);
 }
 
+/** Nothing carried over from the skating before: rank, letters, stale tricks */
+function freshStart(): void {
+  trickSystem.startOver();
+  style.reset();
+  word.reset();
+}
+
 function toTitle(): void {
   dropCombo();
+  freshStart();
+  music.setIntensity(null);
   run.cancel();
   hud.setClock(null);
   placeAt(homeOf(zone.region));
@@ -320,7 +333,7 @@ async function travel(to: (typeof zones)[number], then?: () => void): Promise<vo
 
 function startRun(): void {
   void travel(zone, () => {
-    trickSystem.bail();
+    freshStart();
     special.bail();
     run.start();
     play();
@@ -333,7 +346,7 @@ const zoneChoices = zones.map(({ id, name }) => ({ id, name }));
 const pauseMenu = new PauseMenu(zoneChoices, {
   onResume: play,
   onRun: startRun,
-  onEndRun: () => { run.cancel(); hud.setClock(null); refreshScore(); play(); },
+  onEndRun: () => { run.cancel(); word.reset(); hud.setClock(null); refreshScore(); play(); },
   onGoals: () => openFrom(pauseMenu, goalsMenu),
   onCustomize: () => { openFrom(pauseMenu, customizeMenu, 'rider'); void makePortraits(); },
   onTricks: () => openFrom(pauseMenu, trickList),
@@ -428,6 +441,8 @@ Promise.all([
 let hardCatch = false;
 let grindDistance = 0;
 let airTime = 0;
+/** Seconds in the air since the last trick was finished */
+let settled = 0;
 /** Seconds in the air worth a mention */
 const BIG_AIR = 1.3;
 
@@ -474,6 +489,7 @@ function bail(reason: BailReason, impactSpeed?: number): void {
   endGrind();
   dropCombo();
   special.bail();
+  style.bail();
   hud.say('Bail', { tone: 'bail' });
   audio.playBail();
   cameraShake.trigger(0.4);
@@ -520,7 +536,9 @@ function reportLanded(big = false): void {
     if (signature) goals.onTrickLanded('signature');
     if (/_[23]$/.test(t.ids[0])) goals.onTrickLanded('double');
     stats.onTrickLanded();
-    hud.say(t.name, { points: t.points, big: big || signature, tone: signature ? 'special' : undefined });
+    style.land(t.ids[0], t.points);
+    if (signature && word.land(t.ids[0], run.active) && word.held) { hud.tag(`${WORD}: special is on the house`, 'gold', 3); audio.playSpecial(); }
+    hud.say(t.name, { points: t.points, stale: t.stale, big: big || signature, tone: signature ? 'special' : undefined });
     checkGoals();
   }
 }
@@ -551,14 +569,18 @@ function showGoals(): void {
 
 function refreshScore(): void { hud.updateScore(run.active ? run.current.score : sessionScore); }
 
+function announceSpecial(wasReady: boolean): void {
+  if (special.ready && !wasReady) { hud.tag('Special ready: press K', 'gold'); audio.playSpecial(); }
+}
+
 function cashOut(): void {
   if (!trickSystem.comboActive) return;
   const links = trickSystem.comboChain.length;
   const wasReady = special.ready;
   // A signature move does not pay for the next one
   special.bank(trickSystem.comboIds.filter((id) => !isSignature(id)));
-  if (special.ready && !wasReady) { hud.tag('Special ready: press K', 'gold'); audio.playSpecial(); }
-  const score = trickSystem.cashOut();
+  announceSpecial(wasReady);
+  const score = trickSystem.cashOut(style.bonus);
   hud.updateCombo([], 0, 0, null);
   if (score <= 0) return;
   sessionScore += score;
@@ -583,6 +605,7 @@ function cashOut(): void {
 function finishRun(): void {
   const r = run.finish();
   if (!r) return;
+  word.reset();
   const best = stats.best(zone.id).bestRun;
   stats.record(zone.id, 'bestRun', r.score);
   hud.setClock(null);
@@ -616,6 +639,7 @@ function ride(delta: number): void {
   if (skater.speed > 4) did.add('push');
   if (skater.manualTrick !== null) did.add('manual');
   airTime = skater.isAirborne ? airTime + delta : airTime;
+  if (skater.isAirborne) settled = skater.trick === 'none' || skater.trick === 'ollie' ? settled + delta : 0;
 
   const move = skater.consumeMove();
   if (move === 'short') hud.tag('Needs more air');
@@ -692,7 +716,8 @@ function ride(delta: number): void {
 
 function land(landing: NonNullable<ReturnType<Skater['consumeLanding']>>): void {
   const fakieBefore = skater.fakie;
-  trickSystem.landAir(landing, fakieBefore);
+  const quality = landingQuality(landing.snapshot, { tricks: landing.airTricks.length, halfTurns: landing.halfTurns + landing.moveTurns, settled });
+  if (trickSystem.landAir(landing, fakieBefore, quality).length > 0) showQuality(quality);
   skater.landClean(landing.halfTurns + landing.moveTurns);
   clearGaps();
   const level = landingLevel(landing, trickSystem.comboMultiplier);
@@ -702,6 +727,16 @@ function land(landing: NonNullable<ReturnType<Skater['consumeLanding']>>): void 
   if (airTime > BIG_AIR) hud.tag(`${airTime.toFixed(1)} seconds of air`);
   airTime = 0;
   if (skater.fakie !== fakieBefore) hud.tag(skater.fakie ? 'Fakie' : 'Regular');
+}
+
+/** One word for a landing that was better or worse than clean */
+function showQuality(quality: LandingQuality): void {
+  if (quality === 'clean') return;
+  const perfect = quality === 'perfect', wasReady = special.ready;
+  hud.tag(perfect ? 'Perfect' : 'Sketchy', perfect ? 'gold' : 'plain', 1);
+  audio.playLandingQuality(perfect);
+  if (perfect) special.perfect();
+  announceSpecial(wasReady);
 }
 
 /** Named jumps cleared by the air that just ended: they join the combo as a trick of their own */
@@ -853,7 +888,13 @@ function updatePlay(rawDelta: number): void {
   hud.setBalance(balance, rail === null ? ['S', 'W'] : ['A', 'D']);
   const hint = settings.values.hints && riding ? hints.update(delta) : null;
   hud.setPrompt(riderMode.canMount ? '[E] back on the board' : riderMode.mode === 'walking' ? 'Walk to your board to get back on, or [R] to start again' : balance === null && !trickSystem.comboActive ? hint : null);
-  if (trickSystem.comboActive) hud.updateCombo(trickSystem.comboChain, trickSystem.comboMultiplier, trickSystem.comboScore / trickSystem.comboMultiplier, comboWindow.ratio);
+  style.update(delta, trickSystem.comboActive);
+  if (trickSystem.comboActive) hud.updateCombo(trickSystem.comboChain, trickSystem.comboMultiplier, trickSystem.comboScore / trickSystem.comboMultiplier, comboWindow.ratio, style.bonus);
+  word.update(delta);
+  special.held = word.held;
+  music.setIntensity(style.intensity);
+  hud.setStyle(style);
+  hud.setWord(word.lit, word.held);
   hud.setSpecial(special.value, special.ready);
   hud.setSpeed(riding ? skater.speed : 0, riding && skater.cruising);
   minimap.update(_focus.x, _focus.z, pose.yaw);
@@ -950,5 +991,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, trickSystem, run, goals, quality, settings, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, style, word, music, trickSystem, run, goals, quality, settings, placeAt, timeOfDay, get city() { return city; } } });
 }
