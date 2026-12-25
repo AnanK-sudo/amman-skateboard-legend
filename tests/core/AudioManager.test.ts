@@ -86,3 +86,34 @@ describe('AudioManager trick and crowd sounds', () => {
     expect(voices(5)).toBe(voices(1));
   });
 });
+
+describe('the gas truck tune', () => {
+  /** Runs it for that many seconds with the rider that far away */
+  const listen = (seconds: number, distance: number) => {
+    started = [];
+    let now = 0;
+    vi.stubGlobal('AudioContext', class extends FakeContext { constructor() { super(); Object.defineProperty(this, 'currentTime', { get: () => now }); } });
+    const truck = new AudioManager().playGasTruck()!;
+    for (; now < seconds; now += 1 / 60) truck.update(distance);
+    return started.length;
+  };
+
+  it('plays its phrase near the truck, rests, then starts again', () => {
+    const phrase = listen(9, 5);
+    expect(phrase).toBeGreaterThan(25);
+    expect(started.every((s) => s.heard() && s.to < Infinity)).toBe(true);
+    expect(listen(16, 5)).toBe(phrase);
+    expect(listen(27, 5)).toBe(phrase * 2);
+  });
+
+  it('is silent from across town', () => {
+    expect(listen(20, 80)).toBe(0);
+  });
+
+  it('makes nothing at all when muted', () => {
+    const a = new AudioManager();
+    a.setVolume(0);
+    expect(a.playGasTruck()).toBeNull();
+    expect(contexts).toBe(0);
+  });
+});

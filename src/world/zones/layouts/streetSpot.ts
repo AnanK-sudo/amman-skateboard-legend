@@ -285,6 +285,9 @@ const keepClear: Rect[] = [
   { x: 0, z: 35, w: 16, d: 2 },
 ];
 
+/** The gas seller, stopped at the north kerb in sight of the start and facing with the traffic */
+export const STREET_SPOT_TRUCK = { x: 7, z: -32.8, rotation: -HALF_PI };
+
 export const STREET_SPOT_VOLUMES: StreetVolume[] = volumes;
 
 export const STREET_SPOT_LAYOUT: ZoneLayout = {

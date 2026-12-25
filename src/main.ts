@@ -36,6 +36,7 @@ import { renderPortraits } from '@/player/skinPortraits';
 import { DECKS, deckById } from '@/world/decks';
 import type { Region } from '@/world/OpenWorld';
 import { buildOpenWorld, WORLD_LIMITS } from '@/world/worldLayout';
+import { STREET_SPOT_TRUCK } from '@/world/zones/layouts/streetSpot';
 import { createHills } from '@/world/Hills';
 import { mapShapes } from '@/world/mapShapes';
 import { library } from '@/world/assets/AssetLibrary';
@@ -141,6 +142,7 @@ const music = new Music();
 let rollSound: ReturnType<typeof audio.playRollLoop> = null;
 let grindSound: ReturnType<typeof audio.playGrindLoop> = null;
 let citySound: ReturnType<typeof audio.playCity> = null;
+let truckSound: ReturnType<typeof audio.playGasTruck> = null;
 /** A key or a click came in: before that a browser plays nothing */
 let touched = false;
 let lastPush = 'none';
@@ -150,6 +152,8 @@ function stopLoops(): void {
   rollSound = grindSound = null;
   citySound?.stop();
   citySound = null;
+  truckSound?.stop();
+  truckSound = null;
 }
 
 // --- Effects ---
@@ -422,6 +426,8 @@ let airTime = 0;
 const BIG_AIR = 1.3;
 
 const _focus = new THREE.Vector3();
+/** Where the gas seller's tune comes from */
+const gasTruck = new THREE.Vector3(STREET_SPOT_TRUCK.x, 2, STREET_SPOT_TRUCK.z).add(zones.find((z) => z.id === 'street')!.region.offset);
 /** Points for every metre ground and every second of a manual, on top of the trick itself */
 const GRIND_METRE = 30;
 const MANUAL_SECOND = 120;
@@ -868,6 +874,10 @@ const engine = new Engine({
     if (touched) {
       citySound ??= audio.playCity();
       citySound?.update(delta);
+      if (ready) {
+        truckSound ??= audio.playGasTruck();
+        truckSound?.update(_focus.distanceTo(gasTruck));
+      }
     }
     if (state === 'play') updatePlay(delta);
     else if (stage) updateStage(delta, stage);
