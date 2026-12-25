@@ -397,3 +397,6 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
   .rider-stats { gap: 9px; font-size: 15px; }
   .rider-stats div { column-gap: 3px; }
 }
+/* A long hint stays between the stick and the buttons */
+.has-touch .hud-prompt { font-size: 17px; line-height: 1.35; max-width: 31vw; padding: 5px 12px 6px; }
+@media (max-width: 560px) { .has-touch .hud-prompt { max-width: 90vw; } }

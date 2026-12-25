@@ -1,3 +1,4 @@
+import { RUN_TIERS } from '@/progression/runGoals/tiers';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { GoalsMenu } from '@/ui/GoalsMenu';
 import { ChallengeManager } from '@/progression/ChallengeManager';
@@ -39,7 +40,7 @@ describe('GoalsMenu', () => {
 
   it('counts everything there is to do in a zone', () => {
     const eight = SPOTS.find((s) => s.id === 'street-eight')!;
-    const all = CHALLENGES.filter((c) => c.zone === 'street').length + SPOTS.filter((s) => s.zone === 'street').length + 2 + 3;
+    const all = CHALLENGES.filter((c) => c.zone === 'street').length + SPOTS.filter((s) => s.zone === 'street').length + 2 + RUN_TIERS.street.length;
     expect(open().chips[1].textContent).toContain(`0 of ${all}`);
     const { chips, text } = open(readGoals({ letters: ['street'], tapes: ['street'], tiers: { street: 2 }, spots: { [eight.id]: eight.score + 1, 'street-five': 1 } }));
     expect(chips[1].textContent).toContain(`5 of ${all}`);

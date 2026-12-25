@@ -56,7 +56,7 @@ export class GoalsMenu extends Screen {
       el('section', null, el('h3', null, 'In a two-minute run'),
         this.line(`Collect ${WORD.join('-')}`, word ? 'Done' : 'Open', word),
         tape ? this.line(found ? `Lost tape: ${tape.title}` : `Lost tape. ${tape.hint}`, found ? 'Found' : 'Open', found) : null,
-        this.tags('Score', run.map((t, i) => [n(t), i < tier])),
+        this.tags('Medals', run.map((t, i) => [n(t), i < tier])),
         el('h3', null, 'Spots to hold'),
         ...SPOTS.filter((s) => s.zone === zone).map((s) => {
           const mine = this.spots.owned(s);
