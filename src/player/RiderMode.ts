@@ -72,7 +72,7 @@ export class RiderMode {
     );
     this.body.start({
       feet, yaw, speed: impactSpeed, reason, side: this.random() < 0.5 ? -1 : 1,
-      pitch, roll, offRail, air: this.skater.isAirborne ? { rise: this.skater.verticalSpeed } : undefined,
+      pitch, roll, offRail, pace: this.skater.rider.getUp, air: this.skater.isAirborne ? { rise: this.skater.verticalSpeed } : undefined,
     });
     this.skater.clearHeld();
     this.enter('bailing');

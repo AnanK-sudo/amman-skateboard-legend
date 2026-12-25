@@ -364,3 +364,36 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
 
 /* The stick balances on a phone: no key names, which would sit under the buttons */
 .has-touch .hud-low .row > kbd { display: none; }
+/* ---------- Riders: what the one in view is like, beside the panel ---------- */
+.screen-customize .panel { flex: none; width: min(780px, 61%); }
+.rider-card { flex: 1; min-width: 0; max-width: 460px; align-self: flex-start; margin: 20px auto 0; padding: 10px 16px 14px; background: var(--ink-soft); }
+.rider-name { display: flex; align-items: baseline; gap: 10px; }
+.rider-name b { font: 400 32px/1 var(--display); }
+.rider-name small { font-size: 17px; color: var(--stone); }
+.rider-card p { font-size: 19px; line-height: 1.15; margin: 2px 0 9px; }
+.rider-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; font-size: 16px; line-height: 1.1; }
+.rider-stats div { display: flex; column-gap: 4px; flex-wrap: wrap; }
+.rider-stats em { font-style: normal; font-weight: 700; }
+.rider-stats i { flex-basis: 100%; height: 8px; margin-top: 4px; --change: var(--green); background: linear-gradient(90deg, var(--paper) var(--both), var(--change) 0 var(--most), rgba(247, 238, 220, 0.2) 0); }
+.rider-stats .up em { color: var(--green); }
+.rider-stats .down em { color: var(--red); }
+.rider-stats .down i { --change: var(--red); }
+@media (max-height: 480px) {
+  .rider-card { margin: 10px 10px 0; padding: 6px 10px 9px; }
+  .rider-name b { font-size: 23px; }
+  .rider-name small { font-size: 14px; }
+  .rider-card p { font-size: 15px; margin-bottom: 5px; }
+  .rider-stats { gap: 6px; font-size: 13px; }
+  .rider-stats i { height: 6px; margin-top: 2px; }
+  .riders { grid-template-columns: repeat(7, 1fr); gap: 5px; }
+  .riders .tile { font-size: 14px; padding-bottom: 4px; }
+  .riders img { aspect-ratio: 1; margin-bottom: 3px; }
+}
+/* Upright phones: no room beside the panel, so the card stands under it */
+@media (max-aspect-ratio: 1/1) and (max-width: 700px) {
+  .screen-customize { flex-direction: column; }
+  .screen-customize .panel { flex: 1; min-height: 0; width: 100%; }
+  .rider-card { flex: none; width: 100%; max-width: none; margin: 0; background: #2c251e; }
+  .rider-stats { gap: 9px; font-size: 15px; }
+  .rider-stats div { column-gap: 3px; }
+}

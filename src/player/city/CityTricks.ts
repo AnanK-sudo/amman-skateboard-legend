@@ -74,6 +74,7 @@ export class CityTricks {
     // Something else put the rider down in the meantime
     if (skitch.active && !skater.towing) skitch.letGo(traffic);
     const car = skitch.vehicle;
+    skitch.rider = skater.rider;
     const s = skitch.update(dt, { x: f.x, z: f.z, feetY: f.y, yaw: skater.yaw, speed: skater.speed, ready: settled && skater.isGrounded && !skater.onRamp && skater.grindType === null }, keys, traffic, this.clear);
     if (s.state === 'towed') {
       if (s.grabbed) { skater.startTow(); step.grabbed = true; }

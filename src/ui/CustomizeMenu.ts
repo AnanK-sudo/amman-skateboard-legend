@@ -4,6 +4,7 @@ import { Customization, PRESET_STYLES } from '@/player/Customization';
 import type { Stance } from '@/player/anim/mirror';
 import type { DeckDef } from '@/world/decks';
 import type { SkinDef } from '@/player/skins';
+import { STAT_KEYS, sheetOf } from '@/player/riderStats';
 
 const DECK_W = 412, DECK_H = 92;
 
@@ -31,24 +32,60 @@ export class CustomizeMenu extends Screen {
   setOnClose(cb: () => void): void { this.onClose = cb; }
 
   private skinRow: HTMLDivElement | null = null;
+  /** Beside the panel, over the live picture, so it stays in view however far the panel is scrolled */
+  private readonly card = el('div.rider-card');
+
+  /** What this rider is like, next to the one they would replace */
+  showRider(skin: SkinDef, had = skin): void {
+    const { stats, trait } = sheetOf(skin.id), old = sheetOf(had.id).stats;
+    this.card.replaceChildren(
+      el('div.rider-name', null, el('b', null, skin.name), had === skin ? null : el('small', null, `next to ${had.name}`)),
+      el('p', null, trait.text),
+      el('div.rider-stats', null, ...STAT_KEYS.map((key) => {
+        const now = stats[key], diff = now - old[key], bar = el('i');
+        bar.style.setProperty('--both', `${Math.min(now, old[key]) * 10}%`);
+        bar.style.setProperty('--most', `${Math.max(now, old[key]) * 10}%`);
+        const stat = el('div', { title: `${now} of 10` }, el('span', null, key[0].toUpperCase() + key.slice(1)), el('em', null, diff ? `${diff > 0 ? '+' : '\u2212'}${Math.abs(diff)}` : ''), bar);
+        stat.dataset.stat = key;
+        if (diff) stat.className = diff > 0 ? 'up' : 'down';
+        return stat;
+      })),
+    );
+    this.root.append(this.card);
+  }
 
   /** Outfits only tint the original skater, so they show for that one */
   addSkinRow(skins: SkinDef[], equipped: string, onPick: (id: string) => void): void {
+    let riding = skins.find((s) => s.id === equipped) ?? skins[0];
     const tiles = skins.map((skin) => {
       const img = el('img', { alt: skin.name });
       img.style.visibility = 'hidden';
       const tile = el('button.tile', { type: 'button' }, img, skin.name);
       tile.dataset.skin = skin.id;
-      tile.addEventListener('click', () => { mark(skin); onPick(skin.id); });
+      // Looking at a rider compares before you pick; after picking, the one you had stays on the card
+      tile.addEventListener('focus', () => this.showRider(skin, riding));
+      tile.addEventListener('blur', () => this.showRider(riding));
+      tile.addEventListener('click', () => {
+        if (skin === riding) return;
+        this.showRider(skin, riding);
+        mark(skin);
+        onPick(skin.id);
+      });
       return tile;
     });
     const mark = (skin: SkinDef) => {
-      for (const t of tiles) t.setAttribute('aria-pressed', String(t.dataset.skin === skin.id));
+      riding = skin;
+      for (const t of tiles) {
+        t.setAttribute('aria-pressed', String(t.dataset.skin === skin.id));
+        // Where the keyboard starts
+        t.toggleAttribute('data-first', t.dataset.skin === skin.id);
+      }
       this.outfits.hidden = skin.character !== null;
     };
     this.skinRow = el('div.riders', null, ...tiles);
     this.body.prepend(el('h3', null, 'Rider'), this.skinRow);
-    mark(skins.find((s) => s.id === equipped) ?? skins[0]);
+    mark(riding);
+    this.showRider(riding);
   }
 
   setSkinPortrait(id: string, url: string): void {

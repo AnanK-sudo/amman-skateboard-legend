@@ -1,4 +1,5 @@
 import { ManualBalance } from '../tricks/ManualBalance';
+import { NEUTRAL, type RiderTuning } from '../riderStats';
 import { toLocal, type Traffic, type VehicleState } from '@/world/traffic/Traffic';
 
 export interface TowRider { x: number; z: number; feetY: number; yaw: number; speed: number; /** On the ground and not in the middle of anything */ ready: boolean }
@@ -60,6 +61,8 @@ const turn = (from: number, to: number): number => Math.atan2(Math.sin(to - from
 export class Skitch {
   private car: VehicleState | null = null;
   private readonly balance: ManualBalance;
+  /** Who is holding on */
+  rider: RiderTuning = NEUTRAL;
   /** Place in the vehicle's own space */
   private across = 0;
   private along = 0;
@@ -116,7 +119,7 @@ export class Skitch {
     if (!keys.right) this.leanReady.right = true;
     const lean = (keys.right && this.leanReady.right ? 1 : 0) - (keys.left && this.leanReady.left ? 1 : 0);
     this.balance.nudge(yawed * CORNER_PULL);
-    if (this.balance.update(dt * BALANCE_PACE * Math.min(1, car.speed / FULL_SPEED), lean)) { this.letGo(traffic); return { state: 'lost' }; }
+    if (this.balance.update(dt * BALANCE_PACE * Math.min(1, car.speed / FULL_SPEED), lean, this.rider)) { this.letGo(traffic); return { state: 'lost' }; }
     if (keys.pop && this.side === 0) this.side = this.sideToJump(car, lean, yawed / dt, traffic, clear);
 
     // ── Place ──

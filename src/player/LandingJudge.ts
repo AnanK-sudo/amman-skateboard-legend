@@ -1,3 +1,5 @@
+import { NEUTRAL, type RiderTuning } from './riderStats';
+
 export type BailReason = 'unfinished' | 'grab' | 'crooked' | 'drop' | 'wall' | 'manual';
 
 export interface LandingSnapshot {
@@ -23,11 +25,11 @@ const DROP_CROUCHED = 8;
 const WALL_SPEED = 9;
 const WALL_KEPT = 0.3;
 
-export function judgeLanding(s: LandingSnapshot): { clean: true } | { clean: false; reason: BailReason } {
-  if (s.flipProgress !== null && s.flipProgress < FLIP_DONE) return { clean: false, reason: 'unfinished' };
+export function judgeLanding(s: LandingSnapshot, rider: Pick<RiderTuning, 'flipDone' | 'crooked' | 'drop'> = NEUTRAL): { clean: true } | { clean: false; reason: BailReason } {
+  if (s.flipProgress !== null && s.flipProgress < FLIP_DONE * rider.flipDone) return { clean: false, reason: 'unfinished' };
   if (s.grabHeld) return { clean: false, reason: 'grab' };
-  if (Math.abs(s.spinResidualDeg) > CROOKED_DEG) return { clean: false, reason: 'crooked' };
-  if (s.dropHeight > (s.crouched ? DROP_CROUCHED : DROP_SAFE)) return { clean: false, reason: 'drop' };
+  if (Math.abs(s.spinResidualDeg) > CROOKED_DEG * rider.crooked) return { clean: false, reason: 'crooked' };
+  if (s.dropHeight > (s.crouched ? DROP_CROUCHED : DROP_SAFE) * rider.drop) return { clean: false, reason: 'drop' };
   return { clean: true };
 }
 
@@ -54,14 +56,14 @@ const SETTLED = 0.15;
 const REAL_DROP = 2;
 
 /** How well a landing that judgeLanding let through was ridden out */
-export function landingQuality(s: LandingSnapshot, air: AirShown): LandingQuality {
-  const off = Math.abs(s.spinResidualDeg), limit = s.crouched ? DROP_CROUCHED : DROP_SAFE, dropped = s.dropHeight >= REAL_DROP;
-  if ((s.flipProgress ?? 1) < SKETCHY_FLIP || off > SKETCHY_DEG || s.dropHeight > limit * SKETCHY_DROP) return 'sketchy';
+export function landingQuality(s: LandingSnapshot, air: AirShown, rider: Pick<RiderTuning, 'crooked' | 'drop'> = NEUTRAL): LandingQuality {
+  const off = Math.abs(s.spinResidualDeg), limit = (s.crouched ? DROP_CROUCHED : DROP_SAFE) * rider.drop, dropped = s.dropHeight >= REAL_DROP;
+  if ((s.flipProgress ?? 1) < SKETCHY_FLIP || off > SKETCHY_DEG * rider.crooked || s.dropHeight > limit * SKETCHY_DROP) return 'sketchy';
   if (s.flipProgress !== null || off > SQUARE_DEG || (dropped && !s.crouched)) return 'clean';
   if (air.tricks > 0) return air.settled >= SETTLED ? 'perfect' : 'clean';
   return air.halfTurns !== 0 || dropped ? 'perfect' : 'clean';
 }
 
-export function judgeWallHit(speedBefore: number, speedAfter: number): BailReason | null {
-  return speedBefore > WALL_SPEED && speedAfter < speedBefore * WALL_KEPT ? 'wall' : null;
+export function judgeWallHit(speedBefore: number, speedAfter: number, rider: Pick<RiderTuning, 'wallHit'> = NEUTRAL): BailReason | null {
+  return speedBefore > WALL_SPEED * rider.wallHit && speedAfter < speedBefore * WALL_KEPT ? 'wall' : null;
 }

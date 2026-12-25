@@ -128,6 +128,8 @@ describe('Lip tricks', () => {
   it('are lost when the needle goes over', () => {
     const r = stall('axle_stall');
     let failed = false;
+    // A key held from before the stall does not count: up first
+    step(r, { stall: 'axle_stall' });
     for (let i = 0; i < 300 && !failed; i++) { step(r, { stall: 'axle_stall', right: true }); failed = r.skater.consumeManualFail(); }
     expect(failed).toBe(true);
   });

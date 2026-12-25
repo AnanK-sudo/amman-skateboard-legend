@@ -22,10 +22,10 @@ export class SpecialMeter {
   /** A signature move is available: from full until one is used, or the meter has drained by half */
   get ready(): boolean { return this.held || this._ready; }
 
-  /** A combo was banked; repeats of a trick count once */
-  bank(trickIds: readonly string[]): void {
+  /** A combo was banked; repeats of a trick count once. flow: the rider's, how fast it fills */
+  bank(trickIds: readonly string[], flow = 1): void {
     const points = [...new Set(trickIds)].reduce((sum, id) => sum + (TRICKS[id]?.score ?? 0), 0);
-    this.add(Math.min(MOST_PER_COMBO, points / FULL_AT));
+    this.add(Math.min(MOST_PER_COMBO, points * flow / FULL_AT));
   }
 
   perfect(): void { this.add(PERFECT); }
@@ -41,7 +41,8 @@ export class SpecialMeter {
     this._ready = false;
   }
 
-  bail(): void { this._value = 0; this._ready = false; }
+  /** kept: the share that survives the fall */
+  bail(kept = 0): void { this._value *= kept; this._ready = false; }
 
   update(delta: number, comboOpen: boolean): void {
     if (comboOpen) return;
