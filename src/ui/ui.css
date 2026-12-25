@@ -216,3 +216,30 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
 @media (max-height: 620px) { .hud-top:has(.hud-ghost:not([hidden])) ~ .hud-mid { top: calc(var(--edge) + 94px); } }
 /* Upright phone: below the special bar, which reaches under the clock */
 @media (max-width: 520px) { .hud-ghost { margin-top: 14px; } }
+/* ---------- Style: rank, signature word, stale tricks ---------- */
+.hud-rank { display: flex; align-items: center; gap: 9px; --c: var(--stone); }
+.hud-rank-ring { position: relative; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle, var(--ink) 0 21px, transparent 22px), conic-gradient(var(--c) calc(var(--p, 0) * 100%), rgba(247, 238, 220, 0.22) 0); outline: 3px solid var(--ink); outline-offset: -1px; }
+.hud-rank b { font: 400 33px/1 var(--display); color: var(--c); padding-top: 5px; }
+.hud-rank small { font: 700 20px/1 var(--text); color: var(--c); text-shadow: 0 1px 2px var(--ink), 0 0 6px var(--ink); font-variant-numeric: tabular-nums; }
+.hud-rank[data-rank='1'] { --c: var(--paper); }
+.hud-rank[data-rank='2'] { --c: var(--sky); }
+.hud-rank[data-rank='3'] { --c: var(--green); }
+.hud-rank[data-rank='4'] { --c: var(--gold); }
+.hud-rank[data-rank='5'] { --c: var(--orange); }
+.hud-rank[data-rank='5'] b { font-size: 28px; }
+.hud-special { position: relative; }
+.hud-word { position: absolute; right: 0; top: 0; display: flex; gap: 3px; font: 700 15px/1.2 var(--text); color: rgba(247, 238, 220, 0.4); text-shadow: 0 1px 2px var(--ink), 0 0 6px var(--ink); }
+.hud-word .lit { color: var(--paper); }
+.hud-word.whole .lit { color: var(--gold); }
+.hud-say small i { font-style: normal; color: var(--stone); }
+.hud-combo-score i { font-style: normal; color: var(--gold); font-size: 0.7em; }
+@media (max-height: 620px), (max-width: 820px) {
+  .hud-rank-ring { width: 44px; height: 44px; background: radial-gradient(circle, var(--ink) 0 16px, transparent 17px), conic-gradient(var(--c) calc(var(--p, 0) * 100%), rgba(247, 238, 220, 0.22) 0); }
+  .hud-rank b { font-size: 25px; padding-top: 4px; }
+  .hud-rank[data-rank='5'] b { font-size: 21px; }
+  .hud-rank small { font-size: 17px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hud-rank.up .hud-rank-ring { animation: rank-up 0.42s cubic-bezier(0.2, 0.8, 0.3, 1); }
+}
+@keyframes rank-up { 0% { scale: 1.9; } 60% { scale: 0.92; } }

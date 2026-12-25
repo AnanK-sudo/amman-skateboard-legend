@@ -31,6 +31,37 @@ export function judgeLanding(s: LandingSnapshot): { clean: true } | { clean: fal
   return { clean: true };
 }
 
+/** sketchy: nearly a bail. perfect: finished early and square, with something to show for it */
+export type LandingQuality = 'perfect' | 'clean' | 'sketchy';
+
+export interface AirShown {
+  /** Flips, grabs and K moves thrown */
+  tricks: number;
+  /** Half turns of spin, K moves included */
+  halfTurns: number;
+  /** Seconds the rider had the board back underfoot, with nothing left to finish */
+  settled: number;
+}
+
+const SKETCHY_FLIP = 0.95;
+const SKETCHY_DEG = 20;
+/** Share of the drop that would have been a bail */
+const SKETCHY_DROP = 0.9;
+const SQUARE_DEG = 8;
+/** A flip off flat ground is over a tenth of a second before the wheels land: more than that takes real air */
+const SETTLED = 0.15;
+/** A drop worth something by itself; from here it has to be soaked up with Space */
+const REAL_DROP = 2;
+
+/** How well a landing that judgeLanding let through was ridden out */
+export function landingQuality(s: LandingSnapshot, air: AirShown): LandingQuality {
+  const off = Math.abs(s.spinResidualDeg), limit = s.crouched ? DROP_CROUCHED : DROP_SAFE, dropped = s.dropHeight >= REAL_DROP;
+  if ((s.flipProgress ?? 1) < SKETCHY_FLIP || off > SKETCHY_DEG || s.dropHeight > limit * SKETCHY_DROP) return 'sketchy';
+  if (s.flipProgress !== null || off > SQUARE_DEG || (dropped && !s.crouched)) return 'clean';
+  if (air.tricks > 0) return air.settled >= SETTLED ? 'perfect' : 'clean';
+  return air.halfTurns !== 0 || dropped ? 'perfect' : 'clean';
+}
+
 export function judgeWallHit(speedBefore: number, speedAfter: number): BailReason | null {
   return speedBefore > WALL_SPEED && speedAfter < speedBefore * WALL_KEPT ? 'wall' : null;
 }

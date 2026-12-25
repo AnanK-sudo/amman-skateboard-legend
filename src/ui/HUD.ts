@@ -1,5 +1,9 @@
 import { el, withKeys } from './dom';
 import type { MapView } from './Minimap';
+import { WORD } from '@/player/SignatureWord';
+
+/** What the HUD shows of the style rank */
+export interface StyleView { rank: number; name: string; fill: number; bonus: number }
 
 export interface GoalView { id: string; text: string; progress: number; target: number }
 
@@ -14,7 +18,11 @@ export class HUD {
   private readonly score = el('div.hud-score', null, '0');
   private readonly specialLabel = el('div.hud-special-label', null, 'Special');
   private readonly specialFill = el('div.hud-special-fill');
-  private readonly special = el('div.hud-special', null, this.specialLabel, el('div.hud-special-bar', null, this.specialFill));
+  private readonly word = el('div.hud-word', null, ...[...WORD].map((letter) => el('span', null, letter)));
+  private readonly special = el('div.hud-special', null, this.word, this.specialLabel, el('div.hud-special-bar', null, this.specialFill));
+  private readonly rankName = el('b');
+  private readonly rankBonus = el('small');
+  private readonly rank = el('div.hud-rank', null, el('div.hud-rank-ring', null, this.rankName), this.rankBonus);
   private readonly found = el('div.hud-found');
   private readonly zone = el('div.hud-zone');
   private readonly goals = el('div.hud-goals.hud-card');
@@ -42,14 +50,14 @@ export class HUD {
     this.balance.style.margin = '0';
     this.balanceRow.style.alignItems = 'center';
     hud.append(
-      el('div.hud-tl', null, this.score, this.special),
+      el('div.hud-tl', null, this.score, this.special, this.rank),
       el('div.hud-tr', null, this.zone, map?.canvas ?? null, this.found, this.goals),
       el('div.hud-top', null, this.clock),
       el('div.hud-mid', null, this.sayBox, this.tagBox),
       el('div.hud-low', null, this.prompt, this.balanceRow, this.combo),
       el('div.hud-bl', null, this.speed),
     );
-    for (const e of [this.goals, this.clock, this.combo, this.balanceRow, this.prompt, this.found]) e.hidden = true;
+    for (const e of [this.goals, this.clock, this.combo, this.balanceRow, this.prompt, this.found, this.rank, this.word]) e.hidden = true;
     this.setSpeed(0);
   }
 
@@ -109,22 +117,23 @@ export class HUD {
     this.clock.classList.toggle('low', seconds !== null && seconds <= 10);
   }
 
-  updateCombo(chain: string[], multiplier: number, base: number, timeLeft: number | null): void {
+  /** bonus: what the style rank multiplies the combo by when it is banked */
+  updateCombo(chain: string[], multiplier: number, base: number, timeLeft: number | null, bonus = 1): void {
     const open = chain.length > 0;
     if (this.changed('comboOpen', String(open))) this.toggle(this.combo, open);
     if (!open) return;
-    if (this.changed('combo', `${chain.length}|${multiplier}|${base}`)) {
+    if (this.changed('combo', `${chain.length}|${multiplier}|${base}|${bonus}`)) {
       const visible = chain.slice(-5);
       this.comboChain.textContent = (chain.length > 5 ? '... + ' : '') + visible.join(' + ');
-      this.comboScore.replaceChildren(base.toLocaleString('en'), multiplier > 1 ? el('em', null, `  x ${multiplier}`) : '');
+      this.comboScore.replaceChildren(base.toLocaleString('en'), multiplier > 1 ? el('em', null, `  x ${multiplier}`) : '', bonus > 1 ? el('i', null, `  x ${bonus}`) : '');
     }
     this.comboTime.style.scale = `${timeLeft ?? 1} 1`;
     this.comboTime.classList.toggle('late', timeLeft !== null && timeLeft < 0.35);
   }
 
   /** The trick just landed, big in the middle; a newer one replaces it */
-  say(text: string, opts: { points?: number; big?: boolean; tone?: 'special' | 'bail' } = {}): void {
-    const node = el('div.hud-say', null, text, opts.points ? el('small', null, `+${opts.points.toLocaleString('en')}`) : null);
+  say(text: string, opts: { points?: number; stale?: boolean; big?: boolean; tone?: 'special' | 'bail' } = {}): void {
+    const node = el('div.hud-say', null, text, opts.points ? el('small', null, `+${opts.points.toLocaleString('en')}`, opts.stale ? el('i', null, ' stale') : null) : null);
     if (opts.big) node.classList.add('big');
     if (opts.tone) node.classList.add(opts.tone);
     this.sayBox.replaceChildren(node);
@@ -167,6 +176,28 @@ export class HUD {
     this.special.classList.toggle('ready', ready);
     this.specialLabel.textContent = ready ? 'Special: press K' : 'Special';
     this.specialFill.style.scale = `${value.toFixed(2)} 1`;
+  }
+
+  /** Letter, ring and what it pays; hidden until there is something in it */
+  setStyle(s: StyleView): void {
+    const fill = s.fill.toFixed(2), was = Number(this.last.get('rank') ?? 0);
+    if (this.changed('rankFill', fill)) this.rank.style.setProperty('--p', fill);
+    if (this.changed('rankShown', String(s.rank > 0 || s.fill > 0))) this.toggle(this.rank, s.rank > 0 || s.fill > 0);
+    if (!this.changed('rank', String(s.rank))) return;
+    this.rank.dataset.rank = String(s.rank);
+    this.rankName.textContent = s.name;
+    this.rankBonus.textContent = s.bonus > 1 ? `x ${s.bonus}` : '';
+    this.rank.classList.remove('up');
+    void this.rank.offsetWidth;
+    if (s.rank > was) this.rank.classList.add('up');
+  }
+
+  /** Letters of the signature word lit so far; whole while it holds the special ready */
+  setWord(lit: number, whole: boolean): void {
+    if (!this.changed('word', `${lit}${whole}`)) return;
+    this.toggle(this.word, lit > 0);
+    this.word.classList.toggle('whole', whole);
+    [...this.word.children].forEach((letter, i) => letter.classList.toggle('lit', i < lit));
   }
 
   /** Metres a second */

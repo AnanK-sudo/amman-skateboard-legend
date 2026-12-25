@@ -32,6 +32,10 @@ const GROUPS: [string, Row[]][] = [
     ['[K]', 'Seven Hills, off a quarter pipe', 4000], ['[K] + [A] [D]', 'Amman 900, off a quarter pipe', 5000],
     ['[K]', 'Citadel Plant, up to the lip', 3500], ['[K]', 'Downtown Darkslide, in a grind', 3500], ['[K]', 'Qahwa Flip, in a flat ollie', 3000],
   ]],
+  ['Style', [
+    ['', 'Finish early and land square: perfect', 'x1.25'], ['', 'Nearly bail: sketchy', 'x0.7'], ['', 'Ride into it fakie', 'x1.2'],
+    ['', 'Mix tricks to raise the rank, D to S+', 'up to x1.5'], ['', 'Land six signature moves, never one twice in a row', 'free special'],
+  ]],
   ['On foot and the rest', [
     ['[W] [A] [S] [D]', 'Walk', ''], ['[Shift]', 'Run', ''], ['[E]', 'Back on the board, or just walk up to it', ''],
     ['[V]', 'Camera: close, far, film, rider\'s eyes', ''], ['Right mouse', 'Look around', ''], ['[Tab]', 'Next part of town', ''], ['[T]', 'This list', ''], ['[Esc]', 'Pause', ''],
@@ -52,7 +56,7 @@ export class TrickList extends Screen {
     columns.style.marginTop = '22px';
     this.root.append(el('div.panel', null,
       el('h2', null, 'Tricks and controls'),
-      el('p', null, 'Link tricks before the bar runs out. Every different trick adds one to the multiplier, and repeats are worth half.'),
+      el('p', null, 'Link tricks before the bar runs out. Every different trick adds one to the multiplier, and repeats are worth half. A trick you lean on goes stale until you land others.'),
       columns,
       done,
     ));

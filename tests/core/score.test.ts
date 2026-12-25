@@ -3,6 +3,39 @@ import { bar, inHijaz, STEPS } from '@/core/score';
 
 const song = Array.from({ length: 64 }, (_, n) => bar(n));
 
+const LEVELS = [0, 0.2, 0.4, 0.6, 0.8, 1];
+const at = (level: number) => Array.from({ length: 32 }, (_, n) => bar(n, level));
+const count = (bars: ReturnType<typeof at>, voice?: string) => bars.flat().filter((n) => !voice || n.voice === voice).length;
+
+describe('the tune building with the skating', () => {
+  it('starts with drums and bass, then the oud, then more of it, then busier drums', () => {
+    expect(count(at(0), 'oud')).toBe(0);
+    expect(count(at(0), 'bass')).toBeGreaterThan(0);
+    expect(count(at(0), 'kick')).toBeGreaterThan(0);
+    expect(count(at(0.2), 'oud')).toBeGreaterThan(0);
+    expect(count(at(0.4), 'oud')).toBeGreaterThan(count(at(0.2), 'oud'));
+    expect(count(at(0.4), 'hat')).toBe(count(at(0), 'hat'));
+    expect(count(at(0.6), 'hat')).toBeGreaterThan(count(at(0.4), 'hat'));
+    expect(count(at(0.6), 'ka')).toBeGreaterThan(count(at(0.4), 'ka'));
+    const height = (level: number) => at(level).flat().filter((n) => n.voice === 'oud').reduce((sum, n) => sum + n.pitch!, 0) / count(at(level), 'oud');
+    expect(height(0.8)).toBeGreaterThan(height(0.6) + 1);
+  });
+
+  it('is one song: bass and chords do not change with the level', () => {
+    const under = (level: number) => at(level).flat().filter((n) => n.voice === 'bass' || n.voice === 'pad');
+    for (const level of LEVELS) expect(under(level)).toEqual(under(0));
+  });
+
+  it('keeps to the scale, the bar and the reach of an oud at every level', () => {
+    for (const n of LEVELS.flatMap((l) => at(l)).flat()) {
+      expect(n.step).toBeGreaterThanOrEqual(0);
+      expect(n.step).toBeLessThan(STEPS);
+      if (n.pitch !== undefined) expect(inHijaz(n.pitch)).toBe(true);
+      if (n.voice === 'oud') { expect(n.pitch).toBeGreaterThanOrEqual(50); expect(n.pitch).toBeLessThanOrEqual(88); }
+    }
+  });
+});
+
 describe('the tune', () => {
   it('stays in the scale and inside the bar', () => {
     for (const n of song.flat()) {

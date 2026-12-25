@@ -62,6 +62,63 @@ describe('TrickSystem', () => {
   });
 });
 
+describe('TrickSystem, trick after trick', () => {
+  let tricks: TrickSystem;
+  beforeEach(() => { tricks = new TrickSystem(); });
+  const bank = (...ids: string[]) => { for (const id of ids) tricks.landTrick(id); return tricks.cashOut(); };
+
+  it('pays less for the same trick in the next combo, and says so when it is a lot less', () => {
+    const first = tricks.landTrick('kickflip');
+    tricks.cashOut();
+    const second = tricks.landTrick('kickflip');
+    tricks.cashOut();
+    const third = tricks.landTrick('kickflip');
+    expect([first.stale, second.stale, third.stale]).toEqual([false, false, true]);
+    expect(second.points).toBeLessThan(first.points);
+    expect(third.points).toBeLessThan(second.points);
+  });
+
+  it('wears a trick once a combo, on top of nothing but the half for repeats inside it', () => {
+    tricks.landTrick('kickflip');
+    expect(tricks.landTrick('kickflip').points).toBe(100);
+    tricks.cashOut();
+    expect(tricks.landTrick('kickflip').points).toBe(160);
+  });
+
+  it('never wears manuals and reverts, and never calls them stale', () => {
+    for (let i = 0; i < 5; i++) bank('manual', 'revert');
+    tricks.landTrick('manual');
+    const again = tricks.landTrick('manual');
+    expect(tricks.comboScore).toBe(150);
+    expect(again.stale).toBe(false);
+    expect(tricks.landTrick('revert').points).toBe(100);
+  });
+
+  it('does not wear the tricks of a bailed combo', () => {
+    for (let i = 0; i < 4; i++) { tricks.landTrick('kickflip'); tricks.bail(); }
+    expect(tricks.landTrick('kickflip').points).toBe(200);
+  });
+
+  it('is fresh again at the start of a run', () => {
+    for (let i = 0; i < 4; i++) bank('kickflip');
+    tricks.landTrick('heelflip');
+    tricks.startOver();
+    expect(tricks.comboActive).toBe(false);
+    expect(tricks.landTrick('kickflip').points).toBe(200);
+  });
+
+  it('banks the rank bonus on the whole combo, in whole points', () => {
+    tricks.landTrick('kickflip');
+    tricks.landTrick('pop_shove_it');
+    expect(tricks.cashOut(1.05)).toBe(735);
+  });
+
+  it('keeps a 20,000 point combo in reach of a varied line at the lowest rank, even the third time', () => {
+    const line = ['tre_flip', 'smith', 'manual', 'hardflip', 'crooked', 'revert', 'melon', 'impossible', 'nosegrind'];
+    for (let i = 0; i < 3; i++) expect(bank(...line)).toBeGreaterThan(20000);
+  });
+});
+
 describe('TrickSystem air landings', () => {
   let tricks: TrickSystem;
   beforeEach(() => { tricks = new TrickSystem(); });
@@ -76,6 +133,17 @@ describe('TrickSystem air landings', () => {
   it('prefixes fakie', () => {
     const [t] = tricks.landAir(air({ airTricks: ['melon'], halfTurns: -1 }), true);
     expect(t.name).toBe('Fakie 180 Melon');
+  });
+
+  it('weighs the whole air by how it was landed, and by riding in fakie', () => {
+    const points = (over: Parameters<typeof air>[0], fakie: boolean, quality?: 'perfect' | 'clean' | 'sketchy') =>
+      new TrickSystem().landAir(air(over), fakie, quality).map((t) => t.points);
+    expect(points({ airTricks: ['kickflip', 'indy'] }, false, 'perfect')).toEqual([250, 250]);
+    expect(points({ airTricks: ['kickflip'] }, false, 'sketchy')).toEqual([140]);
+    expect(points({ halfTurns: 2 }, false, 'perfect')).toEqual([500]);
+    expect(points({ airTricks: ['kickflip'] }, true)).toEqual([240]);
+    expect(points({ halfTurns: 1 }, true)).toEqual([300]);
+    expect(points({ ollied: true }, true)).toEqual([60]);
   });
 
   it('adds held grab ticks to the grab', () => {
