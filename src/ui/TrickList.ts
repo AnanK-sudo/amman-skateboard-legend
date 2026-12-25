@@ -29,6 +29,16 @@ const GROUPS: [string, Row[]][] = [
     ['[K]', 'Seven Hills, off a quarter pipe', 4000], ['[K] + [A] [D]', 'Amman 900, off a quarter pipe', 5000],
     ['[K]', 'Citadel Plant, up to the lip', 3500], ['[K]', 'Downtown Darkslide, in a grind', 3500], ['[K]', 'Qahwa Flip, in a flat ollie', 3000],
   ]],
+  ['Traffic, downtown', [
+    ['[F]', 'Fare Dodge: hold at the back of a bus, truck or Coaster', 250],
+    ['[A] [D]', 'Balance on the bumper', ''], ['[Space]', 'Hold to swing out, let go to be slung past', ''],
+    ['', 'Next Stop: still there when it pulls away again', 150],
+    ['', 'Round the Block: hold on through a corner', 400],
+    ['', 'Mirror Check: fast and close past a moving vehicle', '70 to 490'],
+    ['', 'Right of Way: across its nose', '210 to 840'],
+    ['', 'Third Lane: between two of them', '350 to 1,120'],
+    ['', 'Afwan: fast and close past a person', 60],
+  ]],
   ['On foot and the rest', [
     ['[W] [A] [S] [D]', 'Walk', ''], ['[Shift]', 'Run', ''], ['[E]', 'Back on the board, or just walk up to it', ''],
     ['Right mouse', 'Look around', ''], ['[Tab]', 'Next part of town', ''], ['[T]', 'This list', ''], ['[Esc]', 'Pause', ''],
