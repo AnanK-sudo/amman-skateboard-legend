@@ -1,5 +1,6 @@
 import { Screen } from './Screen';
 import { button, el } from './dom';
+import { VIEW_NAMES } from '@/player/cameraViews';
 import type { Quality, Settings, SettingsData } from '@/core/Settings';
 
 const QUALITIES: [Quality, string][] = [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']];
@@ -27,17 +28,19 @@ export class SettingsMenu extends Screen {
       });
       return el('div.set', null, label, el('div.row', null, ...chips));
     };
-    const onOff = (label: string, key: 'shake' | 'slowMotion' | 'hints') => choice(label, key, [[true, 'On'], [false, 'Off']]);
+    const onOff = (label: string, key: 'shake' | 'slowMotion' | 'hints' | 'ghost') => choice(label, key, [[true, 'On'], [false, 'Off']]);
 
     this.root.append(el('div.panel', null,
       el('h2', null, 'Settings'),
       slider('Sound', 'sound'),
       slider('Music', 'music'),
       choice('Light', 'time', [['auto', 'Amman now'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']]),
+      choice('Camera', 'view', VIEW_NAMES),
       choice('Picture', 'quality', QUALITIES),
       onOff('Camera shake', 'shake'),
       onOff('Slow motion', 'slowMotion'),
       onOff('Hints', 'hints'),
+      onOff('Ghost of your best run', 'ghost'),
       el('div.spacer'),
       el('p', null, 'Auto lowers the picture quality only when the game runs slow.'),
       button('Done', onDone),

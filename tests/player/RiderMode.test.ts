@@ -5,6 +5,7 @@ import { RiderMode, type ModeInput } from '@/player/RiderMode';
 import { Skater, type SkaterInput } from '@/player/Skater';
 import { Board } from '@/player/board/Board';
 import { Walker } from '@/player/Walker';
+import { NEUTRAL, tuningOf, type RiderTuning } from '@/player/riderStats';
 
 function world(): CANNON.World {
   const w = new CANNON.World();
@@ -170,12 +171,24 @@ describe('RiderMode', () => {
   });
 });
 
+it('is up sooner with a rider who is used to falling', () => {
+  const time = (rider: RiderTuning) => {
+    const w = world(), skater = new Skater(w, { x: 0, y: 0.9, z: 0 }), mode = new RiderMode(skater, new Board(), new Walker(), () => 0.5);
+    skater.rider = rider;
+    mode.bail('crooked');
+    let t = 0;
+    while (mode.mode === 'bailing' && t < 5) { step(mode, w, 1 / 60); t += 1 / 60; }
+    return t;
+  };
+  expect(time(tuningOf('clown'))).toBeLessThan(time(NEUTRAL) * 0.7);
+});
+
 describe('RiderMode bails from odd places', () => {
   /** Skater stand-in holding just what a bail reads */
   const from = (s: Partial<Record<'yaw' | 'spinAngle' | 'slopePitch' | 'slopeRoll' | 'verticalSpeed', number>> & { grindType?: string; isAirborne?: boolean; y?: number }) => {
     const skater = {
       feet: new THREE.Vector3(0, (s.y ?? 0.9) - 0.9, 0), speed: 6, yaw: 0, spinAngle: 0, slopePitch: 0, slopeRoll: 0,
-      verticalSpeed: 0, grindType: null, isAirborne: false, clearHeld() {}, ...s,
+      verticalSpeed: 0, grindType: null, isAirborne: false, rider: NEUTRAL, clearHeld() {}, ...s,
     } as unknown as Skater;
     return new RiderMode(skater, new Board(), new Walker(), () => 0.75);
   };

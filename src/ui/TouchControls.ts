@@ -8,6 +8,7 @@ const STICK_ON = 0.4;
 const BUTTONS: [string, string, number, number, boolean][] = [
   ['Jump', 'Space', 24, 30, false], ['Flip', 'KeyJ', 104, 22, false], ['Grab', 'KeyL', 34, 110, false], ['Grind', 'KeyF', 112, 102, false],
   ['Move', 'KeyK', 190, 66, false], ['Manual', 'ShiftLeft', 188, 4, true], ['Spin L', 'KeyQ', 120, 186, true], ['Spin R', 'KeyE', 50, 192, true],
+  ['Cruise', 'KeyC', 196, 150, true],
 ];
 
 export const isTouch = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0;

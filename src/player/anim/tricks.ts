@@ -155,6 +155,32 @@ const jumpClear = (lift: number, joints: JointPose, board: (t: number) => Partia
 });
 
 const ANIMS: Record<string, TrickAnimDef> = {
+  // The back hand holds the board to the feet while the front foot steps down in front and jumps
+  boneless: {
+    cameraMoment: true,
+    keys: [
+      { t: 0, hipDrop: 0.2, frontKick: [-0.04, 0.3], frontLift: -0.1, joints: GRAB_REACH['back:toe'] },
+      { t: 0.14, hipDrop: 0.04, frontKick: [-0.08, 0.34], frontLift: -0.34, backLift: 0.02, joints: GRAB_REACH['back:toe'] },
+      { t: 0.34, frontKick: [0, 0.3], frontLift: 0.02, joints: { ...GRAB_REACH['back:toe'], frontArm: [0, 0, 34] } },
+      { t: 0.6, frontKick: [0, 0.06], frontLift: 0.12, joints: { ...GRAB_REACH['back:toe'], frontArm: [0, 0, 30] } },
+      { t: 0.8, hipDrop: 0.02, joints: { spine: [10, 0, 0] } },
+      { t: 1, hipDrop: 0.06 },
+    ],
+    board: t => ({ lift: 0.34 * arc((t - 0.04) / 0.9), roll: -0.3 * arc(t), pitch: 0.1 * arc(t) }),
+  },
+  // The front foot steps off behind, the back foot scoops the tail and the board comes round to meet both
+  no_comply: {
+    cameraMoment: true,
+    keys: [
+      { t: 0, hipDrop: 0.16, frontKick: [-0.02, -0.26], frontLift: -0.08, joints: { spine: [6, 18, 0] } },
+      { t: 0.16, hipDrop: 0, frontKick: [-0.1, -0.32], frontLift: -0.32, backLift: 0.06, joints: { spine: [0, -16, 0], frontArm: [0, 10, 24], backArm: [0, -20, -20], head: [22, 0, 0] } },
+      { t: 0.42, frontKick: [-0.04, -0.28], frontLift: 0.1, backLift: 0.26, joints: { spine: [6, -24, 0], frontArm: [0, 20, 20], backArm: [0, -24, -24], head: [24, 0, 0] } },
+      { t: 0.68, frontKick: [0, -0.06], frontLift: 0.2, backLift: 0.2, joints: { spine: [8, -8, 0], head: [16, 0, 0] } },
+      { t: CATCH, frontLift: 0.02, backLift: 0.02, hipDrop: 0.02 },
+      { t: 1, hipDrop: 0.06 },
+    ],
+    board: t => ({ shove: -0.5 * flipTurned(t), pitch: 0.6 * arc(t / 0.5), lift: 0.12 * arc(t) }),
+  },
   // Tight, chin in, back hand on the board
   backflip: heldMove({ ...GRAB_REACH['back:toe'], frontArm: [0, 0, 30], head: [-20, 0, 0] }, 0.36),
   // Front hand on the heel edge, looking over the shoulder into the spin

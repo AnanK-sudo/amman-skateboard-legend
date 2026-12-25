@@ -19,12 +19,12 @@ npm run test:run     # Tests (CI mode, single run)
 ```
 src/main.ts       entry point, scene init
 src/core/         game loop, engine utilities
-src/player/       player controller, input handling
+src/player/       player controller, input handling, rider stats, ghost, traffic tricks
 src/world/        terrain, obstacles, level geometry
 src/effects/      visual effects, particles
 src/shaders/      custom GLSL shaders
 src/ui/           HUD, menus
-src/progression/  scoring, unlocks
+src/progression/  scoring, unlocks, boards and medals, run goals
 tests/            unit and integration tests
 ```
 

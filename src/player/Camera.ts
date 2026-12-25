@@ -1,13 +1,12 @@
 import * as THREE from 'three';
+import { VIEWS, type CameraView } from './cameraViews';
 
 export type CameraMode = 'ride' | 'walk' | 'bail';
 
-const SWOOP_DISTANCE = 3.0;
 const SWOOP_SWING    = THREE.MathUtils.degToRad(40);
 const SWOOP_PITCH    = 0.12;
 // Critically damped follow: settles in about 4/omega seconds
 const FOLLOW_OMEGA: Record<CameraMode, number> = { ride: 8, walk: 3, bail: 0 };
-const WALK_DISTANCE = 3.5;
 const LOOK_SENSITIVITY = 0.004;
 // Free-look offsets fade at this rate once the button is released (about 1.2 s to settle)
 const LOOK_RETURN = 1 / 0.4;
@@ -28,12 +27,17 @@ const CLIMB_RATE = 9;
 /** Big moves: the camera drops below the rider and comes in close with a wide view, so they fill it against the sky */
 const HERO_PITCH = -0.5;
 const HERO_DISTANCE = 2.3;
+/** Through the rider's eyes: degrees of lens, metres in front of the head, radians the gaze drops, and how fast it follows the body */
+const EYES = { fov: 82, speedFov: 10, ahead: 0.13, above: 0.07, down: 0.16, rate: 14 };
+const HALF_TURN = new THREE.Quaternion(0, 1, 0, 0);
 const HERO_FOV = 10;
 // Quick: it runs in slow motion, so on screen it takes twice as long
 const HERO_RATE = 16;
 /** Degrees the view tightens on a hard landing, and how fast it lets go, per second */
 const KICK_FOV = 5;
 const KICK_RATE = 9;
+
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler();
 
 export class FollowCamera {
   readonly camera: THREE.PerspectiveCamera;
@@ -52,19 +56,23 @@ export class FollowCamera {
   private lookPitch = 0;
   private looking = false;
 
-  private pitch = 0.2;
-  private basePitch = 0.2;
-  private baseDistance = 4.2;
-  private distance = 4.2;
+  private _view: CameraView = 'far';
+  /** The chase the view stands for; the rider's eyes fall back to the close one off the board */
+  private shape = VIEWS.far;
+  private pitch = this.shape.pitch;
+  private distance = this.shape.distance;
+  private readonly gaze = new THREE.Quaternion();
+  private inEyes = false;
   // Trick swing on top of the heading, radians (kept for getCameraYaw)
   private swingYaw = 0;
   /** Side the swing goes to, easing toward the rider's chest side so a stance change never cuts */
   private swingSide = 1;
+  private sideYaw = 0;
+  private restSide = 1;
   private lastMode: CameraMode = 'ride';
   private lastFraming = 0;
   private currentLookTarget = new THREE.Vector3();
-  private baseFov = 60;
-  private fov = 60;
+  private fov = this.shape.fov;
   /** Low and wide while a big move is in the air */
   hero = false;
   private heroAt = 0;
@@ -76,11 +84,33 @@ export class FollowCamera {
     this.camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 1000);
   }
 
+  get view(): CameraView { return this._view; }
+  set view(v: CameraView) {
+    this._view = v;
+    this.shape = VIEWS[v === 'eyes' ? 'close' : v];
+  }
+
+  /**
+   * The rider's own view, after update(): head is where their head is, body how the board and body lie, nose along +Z.
+   * Tilts with the ramp, so the sky, the turn and the way down are what a skater sees.
+   */
+  throughEyes(delta: number, head: THREE.Vector3, body: THREE.Quaternion, speedRatio: number): void {
+    _q.copy(body).multiply(HALF_TURN).multiply(_q2.setFromEuler(_e.set(-EYES.down - this.lookPitch, this.lookYaw, 0, 'YXZ')));
+    if (this.inEyes) this.gaze.slerp(_q, 1 - Math.exp(-EYES.rate * delta));
+    else this.gaze.copy(_q);
+    this.inEyes = true;
+    this.camera.quaternion.copy(this.gaze);
+    this.camera.position.set(0, EYES.above, -EYES.ahead).applyQuaternion(this.gaze).add(head);
+    this.camera.fov = EYES.fov + EYES.speedFov * Math.min(1, speedRatio) - this.kicked;
+    this.camera.updateProjectionMatrix();
+  }
+
   /** Straight to behind the rider, after they were moved */
   snap(target: THREE.Vector3, yaw: number): void {
     this.cameraYaw = yaw + Math.PI;
     this.yawVelocity = this.lookYaw = this.lookPitch = this.heroAt = this.kicked = this.climb = 0;
-    this.distance = this.baseDistance;
+    this.distance = this.shape.distance;
+    this.inEyes = false;
     this.currentLookTarget.copy(target).add(this.lookOffset);
   }
 
@@ -109,13 +139,14 @@ export class FollowCamera {
     delta: number, target: THREE.Vector3, speed = 0, maxSpeed = 15, followYaw = 0,
     framing = 0, chestSide = 1, mode: CameraMode = 'ride',
   ): void {
-    const speedRatio = mode === 'ride' ? Math.min(speed / maxSpeed, 1) : 0;
+    if (this._view !== 'eyes' || mode !== 'ride') this.inEyes = false;
+    const shape = this.shape, speedRatio = mode === 'ride' ? Math.min(speed / maxSpeed, 1) : 0;
     const f = mode === 'ride' ? Math.min(Math.max(framing, 0), 1) : 0;
     if (mode === 'bail' && this.lastMode !== 'bail') {
       // The bail camera holds still: keep the trick swing and pull-in it had, rather than cutting back behind
       this.cameraYaw += this.swingYaw;
       this.swingYaw = 0;
-      this.distance += (SWOOP_DISTANCE - this.distance) * this.lastFraming;
+      this.distance += (shape.trick - this.distance) * this.lastFraming;
     }
     this.lastMode = mode;
     this.lastFraming = f;
@@ -140,24 +171,28 @@ export class FollowCamera {
       this.yawVelocity = 0;
     }
 
-    this.swingYaw = SWOOP_SWING * this.swingSide * f;
+    // The view's own turn to the side eases in and out with the mode; a trick swings the rest of the way
+    if (mode !== 'bail') this.sideYaw += ((mode === 'ride' ? shape.side : 0) - this.sideYaw) * (1 - Math.exp(-5 * delta));
+    if (f === 0 && this.sideYaw > 0.001) this.restSide += (chestSide - this.restSide) * (1 - Math.exp(-5 * delta));
+    else this.restSide = this.swingSide;
+    this.swingYaw = this.sideYaw * this.restSide + (Math.max(SWOOP_SWING, this.sideYaw) - this.sideYaw) * this.swingSide * f;
     // Pitch eases quickly (it held still through a bail); the swing itself is paced by framing
     if (mode !== 'bail') {
-      const pitchTarget = this.basePitch + (SWOOP_PITCH - this.basePitch) * f;
+      const pitchTarget = shape.pitch + (Math.min(SWOOP_PITCH, shape.pitch) - shape.pitch) * f;
       this.pitch += (pitchTarget - this.pitch) * (1 - Math.exp(-10 * delta));
     }
 
     this.heroAt += ((this.hero && mode === 'ride' ? 1 : 0) - this.heroAt) * (1 - Math.exp(-HERO_RATE * delta));
     this.kicked *= Math.exp(-KICK_RATE * delta);
 
-    const chaseDist = mode === 'walk' ? WALK_DISTANCE : this.baseDistance + speedRatio * 1.5;
+    const chaseDist = mode === 'walk' ? shape.walk : shape.distance + speedRatio * shape.speedDistance;
     if (mode !== 'bail') this.distance += (chaseDist - this.distance) * (1 - Math.exp(-3 * delta));
-    const framed = this.distance + (SWOOP_DISTANCE - this.distance) * f;
-    const distance = framed + (HERO_DISTANCE - framed) * this.heroAt;
+    const framed = this.distance + (shape.trick - this.distance) * f;
+    const distance = framed + (Math.min(HERO_DISTANCE, framed) - framed) * this.heroAt;
 
-    const targetFov = this.baseFov + speedRatio * 10;
+    const targetFov = shape.fov + speedRatio * shape.speedFov;
     this.fov += (targetFov - this.fov) * (1 - Math.exp(-4 * delta));
-    this.camera.fov = this.fov + HERO_FOV * this.heroAt - this.kicked;
+    this.camera.fov = Math.min(84, this.fov + HERO_FOV * this.heroAt) - this.kicked;
     this.camera.updateProjectionMatrix();
 
     const yaw = this.cameraYaw + this.swingYaw + this.lookYaw;

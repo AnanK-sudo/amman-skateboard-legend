@@ -148,7 +148,7 @@ describe('FallPoser', () => {
     const control = new Run(rider());
     shared.bail('crumpleRoll', 1, () => {}, {}, 0.5);
     shared.step({}, 120);
-    control.step({}, 180);
+    control.step({}, 120);
     for (const b of BONES) expect(shared.at(b).distanceTo(control.at(b)), b).toBeLessThan(0.03);
     for (const bone of ['Hips', 'Spine', 'LeftArm', 'RightLeg'].map((b) => `mixamorig${b}`)) {
       expect(shared.root.getObjectByName(bone)!.quaternion.angleTo(control.root.getObjectByName(bone)!.quaternion)).toBeLessThan(deg(2));

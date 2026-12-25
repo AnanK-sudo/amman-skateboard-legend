@@ -56,13 +56,24 @@ function random(seed: number): () => number {
   };
 }
 
+/** Intensity each layer needs: the oud every other bar, the oud in all of them, the busy drums, the oud reaching up */
+const OUD_IN = 0.2;
+const OUD_ON = 0.4;
+const BUSY_IN = 0.6;
+const HIGH_IN = 0.8;
+
 /**
  * One bar. The song goes round in 32: eight bars of drums and bass, eight with the oud, eight busier, eight that thin out.
+ * An intensity, 0 to 1, decides who plays instead. Bass and harmony stay the same whatever it is, so layers come and go in one song.
  */
-export function bar(n: number): Note[] {
-  const notes: Note[] = [], rnd = random(n + 1);
+export function bar(n: number, intensity: number | null = null): Note[] {
+  const notes: Note[] = [], rnd = random(n + 1), hats = random(n + 1001);
   const section = Math.floor((n % 32) / 8), inSection = n % 8, { bass, chord } = PROGRESSION[inSection];
-  const last = inSection === 7, busy = section === 2, thin = section === 3;
+  const last = inSection === 7, written = intensity === null, even = inSection % 2 === 0;
+  const busy = written ? section === 2 : intensity >= BUSY_IN, thin = written && section === 3;
+  // Every other bar answers with silence while the tune thins out, and while the oud is only coming in
+  const oud = written ? section > 0 && (even || !thin) : intensity >= OUD_ON || (intensity >= OUD_IN && even);
+  const high = written ? busy && inSection % 4 === 2 : intensity >= HIGH_IN && even && inSection !== 4;
 
   for (const [step, voice, level] of MAQSUM) notes.push({ step, voice, level });
   for (const [step, voice, level] of FILL) if (rnd() < (busy ? 0.85 : 0.5)) notes.push({ step, voice, level });
@@ -71,7 +82,7 @@ export function bar(n: number): Note[] {
     for (const step of [0, 7, 10]) if (step !== 7 || rnd() < 0.6) notes.push({ step, voice: 'kick', level: step === 0 ? 1 : 0.8 });
     for (const step of [4, 12]) notes.push({ step, voice: 'snare', level: 0.8 });
     if (last) for (const step of [13, 14, 15]) notes.push({ step, voice: 'snare', level: 0.25 + (step - 13) * 0.15 });
-    for (let step = 0; step < STEPS; step += busy ? 1 : 2) notes.push({ step, voice: 'hat', level: step % 4 === 2 ? 0.5 : 0.2 + rnd() * 0.12 });
+    for (let step = 0; step < STEPS; step += busy ? 1 : 2) notes.push({ step, voice: 'hat', level: step % 4 === 2 ? 0.5 : 0.2 + hats() * 0.12 });
   }
 
   const low = degree(bass) - 24;
@@ -82,11 +93,10 @@ export function bar(n: number): Note[] {
 
   for (const d of chord) notes.push({ step: 0, voice: 'pad', pitch: degree(d) - 12, length: STEPS, level: thin ? 0.8 : 0.55 });
 
-  if (section > 0) {
-    let at = chord[Math.floor(rnd() * 3)] + (busy && inSection % 4 === 2 ? 4 : 0);
+  if (oud) {
+    let at = chord[Math.floor(rnd() * 3)] + (high ? 4 : 0);
     const cell = last ? CELLS[3] : CELLS[Math.floor(rnd() * CELLS.length)];
-    // Every other bar answers with silence while the tune thins out
-    if (!(thin && inSection % 2 === 1)) for (const [step, move, length] of cell) {
+    for (const [step, move, length] of cell) {
       at += move;
       notes.push({ step, voice: 'oud', pitch: degree(at), length, level: step === 0 ? 1 : 0.8 });
       // Long notes shake, the way a plectrum does on an oud

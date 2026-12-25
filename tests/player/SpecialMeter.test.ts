@@ -34,6 +34,30 @@ describe('SpecialMeter', () => {
     expect(m.ready).toBe(false);
   });
 
+  it('takes a little from a perfect landing, and can be topped off by one', () => {
+    const m = new SpecialMeter();
+    m.perfect();
+    expect(m.value).toBeGreaterThan(0);
+    expect(m.value).toBeLessThan(0.1);
+    for (let i = 0; i < 30; i++) m.perfect();
+    expect(m.ready).toBe(true);
+  });
+
+  it('is ready and free while the word holds it, bail or not, then is what it was', () => {
+    const m = new SpecialMeter();
+    m.bank(['kickflip']);
+    const was = m.value;
+    m.held = true;
+    expect([m.value, m.ready]).toEqual([1, true]);
+    m.spend();
+    expect(m.ready).toBe(true);
+    m.held = false;
+    expect([m.value, m.ready]).toEqual([was, false]);
+    m.held = true;
+    m.bail();
+    expect(m.ready).toBe(true);
+  });
+
   it('is lost in a bail, and drains only while no combo is open', () => {
     const m = new SpecialMeter();
     for (let i = 0; i < 4; i++) m.bank(GOOD);

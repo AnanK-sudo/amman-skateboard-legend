@@ -25,6 +25,7 @@ describe('SaveManager', () => {
       stance: 'goofy',
       bestCombo: 0,
       collected: [], gaps: [],
+      goals: { letters: [], tapes: [], tiers: {}, spots: {} },
       skin: 'teta', startZone: 'street',
     };
     SaveManager.save(save);
@@ -47,6 +48,30 @@ describe('SaveManager', () => {
     expect(loaded.collected).toEqual([]);
     expect(loaded.highScore).toBe(4200);
     expect(loaded.stance).toBe('goofy');
+  });
+
+  it('loads a save written before run goals unchanged, with none of them done', () => {
+    const old = { highScore: 4200, unlockedBoards: ['default', 'citadel'], completedChallenges: ['park_ollie_5'], gaps: ['park-roof'], stance: 'goofy', startZone: 'street' };
+    localStorage.setItem('anan_skate_save', JSON.stringify(old));
+    const loaded = SaveManager.load();
+    expect(loaded).toMatchObject(old);
+    expect(loaded.goals).toEqual({ letters: [], tapes: [], tiers: {}, spots: {} });
+  });
+
+  it('keeps run goals, and throws out what is not one', () => {
+    SaveManager.save({ ...SaveManager.load(), goals: { letters: ['street'], tapes: ['old_amman'], tiers: { street: 2 }, spots: { 'park-bowl': 7000 } } });
+    expect(SaveManager.load().goals).toEqual({ letters: ['street'], tapes: ['old_amman'], tiers: { street: 2 }, spots: { 'park-bowl': 7000 } });
+    localStorage.setItem('anan_skate_save', JSON.stringify({ highScore: 10, goals: { letters: 'street', tapes: [3, 'street', 'street'], tiers: [1], spots: { a: 'x', b: -4, c: 5 } } }));
+    expect(SaveManager.load().goals).toEqual({ letters: [], tapes: ['street'], tiers: {}, spots: { c: 5 } });
+    for (const rubbish of ['null', '{"goals":7}', 'not json']) {
+      localStorage.setItem('anan_skate_save', rubbish);
+      expect(SaveManager.load().goals).toEqual({ letters: [], tapes: [], tiers: {}, spots: {} });
+    }
+  });
+
+  it('two loads never share what they hold', () => {
+    SaveManager.load().goals.letters.push('street');
+    expect(SaveManager.load().goals.letters).toEqual([]);
   });
 
   it('exports save as JSON string', () => {

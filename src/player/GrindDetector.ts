@@ -90,6 +90,20 @@ export class GrindDetector {
     return this.target ? this.point() : null;
   }
 
+  /** The closest line to a point, and which way it runs; null when none is that near */
+  nearest(p: { x: number; y: number; z: number }, reach: number): { x: number; y: number; z: number; yaw: number } | null {
+    let best: { x: number; y: number; z: number; yaw: number } | null = null, closest = reach;
+    const from = new THREE.Vector3(p.x, p.y, p.z);
+    for (const obj of this.grindables) {
+      const at = this.at(obj, this.closestT(from, obj)), d = at.distanceTo(from);
+      if (d >= closest) continue;
+      closest = d;
+      const { start, end } = obj.grindPath;
+      best = { x: at.x, y: at.y, z: at.z, yaw: Math.atan2(end.x - start.x, end.z - start.z) };
+    }
+    return best;
+  }
+
   /** Past the end of a line: onto the one that begins there, if there is one */
   private carryOn(): boolean {
     const from = this.target!, tip = this.way > 0 ? from.grindPath.end : from.grindPath.start, going = this.direction(from, this.way);

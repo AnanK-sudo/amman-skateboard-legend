@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { FollowCamera } from '@/player/Camera';
+import { nextView, VIEW_NAMES } from '@/player/cameraViews';
 
 const target = new THREE.Vector3(0, 0.9, 0);
 
@@ -234,5 +235,46 @@ describe('FollowCamera in big moments', () => {
     expect(cam.camera.fov).toBeLessThan(fov - 3);
     run(cam, 30);
     expect(cam.camera.fov).toBeCloseTo(fov, 0);
+  });
+});
+
+describe('FollowCamera views', () => {
+  /** Share of the picture's height a 1.75 m rider fills */
+  const fills = (view: 'close' | 'far' | 'film', speed: number) => {
+    const cam = new FollowCamera(1.6);
+    cam.view = view;
+    for (let t = 0; t < 4; t += 1 / 60) cam.update(1 / 60, target, speed, 15, 0);
+    return 1.75 / (2 * cam.camera.position.distanceTo(target) * Math.tan(THREE.MathUtils.degToRad(cam.camera.fov / 2)));
+  };
+
+  it('fills far more of the picture with the rider up close, at any speed', () => {
+    expect(fills('close', 0)).toBeGreaterThan(0.5);
+    expect(fills('close', 15)).toBeGreaterThan(0.38);
+    expect(fills('close', 15)).toBeGreaterThan(1.6 * fills('far', 15));
+  });
+
+  it('steps through every view and back', () => {
+    let v = nextView('close');
+    const seen = [v];
+    while (v !== 'close') seen.push(v = nextView(v));
+    expect(seen.length).toBe(VIEW_NAMES.length);
+  });
+
+  it('films from the chest side, for both stances', () => {
+    for (const chest of [1, -1]) {
+      const cam = new FollowCamera(1.5);
+      cam.view = 'film';
+      run(cam, 3, 0, chest);
+      expect(angleFromBehind(cam) * chest).toBeGreaterThan(20);
+    }
+  });
+
+  it('looks the way the board points, and up the wall of a ramp', () => {
+    const cam = new FollowCamera(1.5);
+    cam.view = 'eyes';
+    cam.update(1 / 60, target);
+    const gaze = (body: THREE.Quaternion) => { cam.snap(target, 0); cam.throughEyes(1 / 60, target, body, 0); return cam.camera.getWorldDirection(new THREE.Vector3()); };
+    expect(gaze(new THREE.Quaternion()).z).toBeGreaterThan(0.95);
+    expect(gaze(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0))).y).toBeGreaterThan(0.95);
   });
 });

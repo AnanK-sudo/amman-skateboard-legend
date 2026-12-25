@@ -20,6 +20,8 @@ export interface BailStart {
   air?: { rise: number };
   /** Bailed out of a grind: the body goes off the rail on its fall side */
   offRail?: boolean;
+  /** How long this rider takes over a fall, 1 as everybody */
+  pace?: number;
 }
 
 /** What the model needs to draw the fall */
@@ -93,8 +95,8 @@ export class BailBody {
     this.side = s.side;
     this.elapsed = 0;
     this.getupAt = null;
-    this.getupTime = getupDuration(s.speed);
-    this.fallTime = bailDuration(s.reason, s.speed) - this.getupTime;
+    this.getupTime = getupDuration(s.speed) * (s.pace ?? 1);
+    this.fallTime = bailDuration(s.reason, s.speed) * (s.pace ?? 1) - this.getupTime;
   }
 
   update(dt: number, world: CANNON.World): void {

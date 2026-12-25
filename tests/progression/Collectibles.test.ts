@@ -34,6 +34,16 @@ describe('Collectibles', () => {
     expect(c.counts()).toEqual({ found: 2, total: 2 });
   });
 
+  it('scales what it shows to pickup size, or leaves it as built', () => {
+    const scaleWith = (size?: number | null) => {
+      const scene = new THREE.Scene();
+      new Collectibles(lib, new Set(), size).spawn(scene, spots.slice(0, 1));
+      return scene.children[0].children[0].scale.x;
+    };
+    expect(scaleWith()).toBeCloseTo(1.5);
+    expect(scaleWith(null)).toBe(1);
+  });
+
   it('clear removes pickups from the scene', () => {
     const scene = new THREE.Scene();
     const c = new Collectibles(lib, new Set());

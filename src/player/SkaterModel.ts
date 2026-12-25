@@ -33,6 +33,9 @@ export interface SkaterAnimState {
   grindType: string | null;
   crouch: number;
   airTuck?: number;
+  /** An air off a pipe, see Skater.vertAir */
+  vertAir?: { t: number; turn: number } | null;
+  powerslide?: number;
   manualBalance: number | null;
   grindBalance?: number | null;
   /** Signed radians of spin this air */
@@ -118,6 +121,18 @@ export class SkaterModel {
   get cameraMoment(): boolean { return this.frame?.cameraMoment ?? false; }
   /** +1 when the chest faces the right of travel (regular), -1 for goofy */
   get chestSide(): number { return stanceSign(this.stance); }
+
+  /** For the rider's own view: where the head is, how board and body lie (nose along +Z). False with no model yet */
+  eyes(head: THREE.Vector3, body: THREE.Quaternion, turn: number): boolean {
+    const bone = this.character?.getObjectByName('mixamorigHead');
+    if (!bone) return false;
+    bone.getWorldPosition(head);
+    body.copy(this.group.quaternion).multiply(_q1.setFromAxisAngle(UP, turn));
+    return true;
+  }
+
+  /** The head is folded away while the camera is in it */
+  set headless(on: boolean) { this.character?.getObjectByName('mixamorigHead')?.scale.setScalar(on ? 0.001 : 1); }
 
   constructor(scene: THREE.Scene) {
     this.group = new THREE.Group();
@@ -221,6 +236,7 @@ export class SkaterModel {
       walkSpeed: state.walkSpeed, stridePhase: state.stridePhase,
       trick: state.trick, trickProgress: state.trickProgress, shock: state.shock, crouch: state.crouch, airTuck: state.airTuck,
       manualBalance: state.manualBalance, grindBalance: state.grindBalance, stance: this.stance,
+      slope: state.slopePitch, vertAir: state.vertAir, powerslide: state.powerslide,
     });
     this.frame = f;
 
@@ -242,6 +258,7 @@ export class SkaterModel {
     const stand = bail ? 0 : f.stand;
     this.stanceRoot.rotation.y = stand * (STANCE_YAW[this.stance] + f.bodyYaw * sign) + this.bodyYaw;
     this.stanceRoot.position.y = BOARD.DECK_TOP * stand;
+    this.stanceRoot.position.z = riding ? -f.hipShift : 0;
     this.bodyTilt.position.set(0, 0, 0);
     this.bodyTilt.quaternion.identity();
 

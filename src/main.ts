@@ -16,23 +16,30 @@ import { AudioManager } from '@/core/AudioManager';
 import { Skater, type SkaterInput } from '@/player/Skater';
 import { RiderMode } from '@/player/RiderMode';
 import { SafeSpot } from '@/player/SafeSpot';
+import { CityTricks } from '@/player/city/CityTricks';
 import { Board } from '@/player/board/Board';
 import { Walker } from '@/player/Walker';
 import { readTricks } from '@/player/tricks/TrickInput';
-import { judgeLanding, judgeWallHit, type BailReason } from '@/player/LandingJudge';
+import { judgeLanding, judgeWallHit, landingQuality, type BailReason, type LandingQuality } from '@/player/LandingJudge';
 import { FollowCamera } from '@/player/Camera';
+import { nextView, viewName } from '@/player/cameraViews';
 import { TrickFraming } from '@/player/TrickFraming';
 import { contactUnder, firstHit, groundHit } from '@/player/physicsRays';
 import { TrickSystem } from '@/player/TrickSystem';
 import { SpecialMeter } from '@/player/SpecialMeter';
+import { StyleRank } from '@/player/StyleRank';
+import { SignatureWord, WORD } from '@/player/SignatureWord';
 import { ComboWindow } from '@/player/ComboWindow';
 import { GrindDetector } from '@/player/GrindDetector';
 import { mergeGrindPaths } from '@/player/grindMerge';
 import { isSignature } from '@/player/tricks/moves';
+import { isStall } from '@/player/tricks/stalls';
 import { Customization } from '@/player/Customization';
-import { SkaterModel, loadOriginalSkater } from '@/player/SkaterModel';
-import { availableSkins, skinById, SkinLoader, SkinSwitcher } from '@/player/skins';
+import { SkaterModel, loadOriginalSkater, type SkaterAnimState } from '@/player/SkaterModel';
+import { Ghost } from '@/player/ghost/Ghost';
+import { availableSkins, skinById, SKINS, SkinLoader, SkinSwitcher } from '@/player/skins';
 import { renderPortraits } from '@/player/skinPortraits';
+import { tuningOf } from '@/player/riderStats';
 import { DECKS, deckById } from '@/world/decks';
 import type { Region } from '@/world/OpenWorld';
 import { buildOpenWorld, WORLD_LIMITS } from '@/world/worldLayout';
@@ -48,7 +55,13 @@ import { UnlockManager } from '@/progression/UnlockManager';
 import { newlyUnlocked } from '@/progression/DeckUnlocks';
 import { StatsTracker } from '@/progression/StatsTracker';
 import { ScoreRun } from '@/progression/ScoreRun';
+import { RunBoards } from '@/progression/boards/RunBoards';
+import { LocalLeaderboardStore } from '@/progression/boards/LocalLeaderboardStore';
+import { houseScores } from '@/progression/boards/house';
+import { standing } from '@/progression/boards/medals';
+import type { DailyPlan } from '@/progression/boards/daily';
 import { Collectibles } from '@/progression/Collectibles';
+import { GoalsLayer } from '@/progression/runGoals/GoalsLayer';
 import { SparkSystem } from '@/effects/SparkSystem';
 import { CameraShake } from '@/effects/CameraShake';
 import { TimeWarp } from '@/effects/TimeWarp';
@@ -71,6 +84,7 @@ import { SettingsMenu } from '@/ui/SettingsMenu';
 import { GoalsMenu } from '@/ui/GoalsMenu';
 import { TrickList } from '@/ui/TrickList';
 import { ResultScreen } from '@/ui/ResultScreen';
+import { BoardsMenu } from '@/ui/BoardsMenu';
 import { TouchControls, isTouch } from '@/ui/TouchControls';
 import { keyNames } from '@/ui/dom';
 
@@ -119,14 +133,20 @@ const skaterModel = new SkaterModel(scene);
 skaterModel.setStance(save.stance);
 skaterModel.setDeck(save.equippedBoard);
 const grindDetector = new GrindDetector();
+skater.findCoping = (at, reach) => grindDetector.nearest(at, reach);
 
 const customization = new Customization();
 const skins = availableSkins(import.meta.env.VITE_PEOPLE !== 'off');
 const skinLoader = new SkinLoader(library, loadOriginalSkater);
 const skinSwitcher = new SkinSwitcher(skinLoader, (s) => skaterModel.setCharacter(s.root, s.tintable));
-const pickSkin = (id: string) => skinSwitcher.pick(skinById(id, skins)).catch((e) => console.error('[skins] rider failed to load', e));
+const ghost = new Ghost(scene, (id) => skinLoader.fresh(skinById(id, skins)), () => settings.values.ghost);
+const pickSkin = (id: string) => {
+  skater.rider = tuningOf(skinById(id, skins).id);
+  return skinSwitcher.pick(skinById(id, skins)).catch((e) => console.error('[skins] rider failed to load', e));
+};
 
 // --- Camera and picture ---
+const _head = new THREE.Vector3(), _gaze = new THREE.Quaternion();
 const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
 const trickFraming = new TrickFraming();
 const stageCam = new StageCamera();
@@ -146,6 +166,7 @@ let truckSound: ReturnType<typeof audio.playGasTruck> = null;
 /** A key or a click came in: before that a browser plays nothing */
 let touched = false;
 let lastPush = 'none';
+let wasSliding = false;
 function stopLoops(): void {
   rollSound?.stop();
   grindSound?.stop();
@@ -170,9 +191,16 @@ const cover = new ZoneTransition();
 // --- Score and progress ---
 const trickSystem = new TrickSystem();
 const comboWindow = new ComboWindow();
+/** Near misses and tows. The last argument: nothing solid stands between two places on the street */
+const cityTricks = new CityTricks(skater, trickSystem, (a, b) => [0.4, 1].every((h) => firstHit(physics.world, { x: a.x, y: h, z: a.z }, { x: b.x, y: h, z: b.z }) === null));
 const special = new SpecialMeter();
+const style = new StyleRank();
+const word = new SignatureWord();
 const stats = new StatsTracker();
 const run = new ScoreRun();
+// Names only: the house scores need none of the models, which GitHub Pages lacks
+const boards = new RunBoards(new LocalLeaderboardStore(houseScores(SKINS.filter((s) => s.character))));
+trickSystem.worth = (id) => run.pay(id);
 const goals = new ChallengeManager(CHALLENGES);
 goals.loadCompleted(save.completedChallenges);
 const unlockManager = new UnlockManager(save.completedChallenges);
@@ -190,19 +218,29 @@ const PEOPLE_ACTIVE_RANGE = 90;
 // --- HUD ---
 const minimap = new Minimap();
 const hud = new HUD(minimap);
+const runGoals = new GoalsLayer(save.goals, openWorld.regions, {
+  save: () => SaveManager.save(save),
+  tag: (text, tone, seconds) => hud.tag(text, tone, seconds),
+  sound: (kind) => { if (kind === 'letter') audio.playScoreDing(); else if (kind === 'tape') audio.playGap(); else audio.playSpecial(); },
+  burst: (at) => sparks.emit(at.x, at.y, at.z, 70),
+  pay: (points) => { run.bonus(points); refreshScore(); hud.say('A-M-M-A-N', { points, big: true, tone: 'special' }); },
+  spots: (list) => { minimap.spots = list; },
+});
 const touch = isTouch() ? new TouchControls() : null;
 document.body.classList.toggle('has-touch', touch !== null);
-if (touch) for (const [k, v] of [['Space', 'Jump'], ['J', 'Flip'], ['L', 'Grab'], ['F', 'Grind'], ['K', 'Move'], ['Shift', 'Manual'], ['Q', 'Spin L'], ['E', 'Spin R']]) keyNames.set(k, v);
+if (touch) for (const [k, v] of [['Space', 'Jump'], ['J', 'Flip'], ['L', 'Grab'], ['F', 'Grind'], ['K', 'Move'], ['Shift', 'Manual'], ['Q', 'Spin L'], ['E', 'Spin R'], ['C', 'Cruise']]) keyNames.set(k, v);
 
 /** What the player has managed so far, for the first-run hints */
 const did = new Set<string>();
 const hints = new Hints([
   { text: touch ? 'Hold the stick up to push, sideways to steer' : '[W] to push, [A] [D] to steer', done: () => did.has('push') },
+  { text: 'Let go and you keep rolling. [C] holds your speed for you', done: () => did.has('cruise') || did.has('ollie') },
   { text: 'Hold [Space], let go to jump', done: () => did.has('ollie') },
   { text: touch ? '[J] flips the board. Hold the stick another way for other flips' : '[J] flips the board. Add [W] [A] [S] [D] for other flips', done: () => did.has('flip') },
   { text: touch ? 'Hold [F] beside a rail or ledge to grind, balance with the stick' : 'Hold [F] beside a rail or ledge to grind, balance with [A] [D]', done: () => did.has('grind') },
   { text: touch ? '[Shift] lifts into a manual. Balance with the stick' : '[Shift] lifts into a manual. Balance with [W] [S]', done: () => did.has('manual') },
   { text: 'Link different tricks before the bar runs out: each one multiplies', done: () => did.has('combo') },
+  { text: 'Ride straight up a quarter pipe holding [F] to stop on the edge. Let go to drop back in', done: () => did.has('stall') },
   { text: 'Go up a quarter pipe and press [K] in the air', done: () => did.has('move') },
 ]);
 
@@ -242,6 +280,7 @@ function play(): void {
   for (const s of [mainMenu, pauseMenu, trickList, result]) s.hide();
   state = 'play';
   setStage(null);
+  setLight();
   // Keys pressed in the menu, and any held before it, mean nothing now
   releaseKeys();
   input.clear();
@@ -254,6 +293,7 @@ function play(): void {
 
 function stop(): void {
   state = 'stopped';
+  cityTricks.letGo();
   input.capture = false;
   touch?.setVisible(false);
   music.setAway(true);
@@ -267,30 +307,44 @@ function pause(): void {
   pauseMenu.open(stats.getSession(), run.active);
 }
 
+/** Nothing carried over from the skating before: rank, letters, stale tricks */
+function freshStart(): void {
+  trickSystem.startOver();
+  style.reset();
+  word.reset();
+}
+
 function toTitle(): void {
   dropCombo();
+  freshStart();
+  music.setIntensity(null);
   run.cancel();
+  runGoals.endRun();
   hud.setClock(null);
+  setLight();
   placeAt(homeOf(zone.region));
   state = 'title';
   hud.setVisible(false);
   mainMenu.setZone(zone.id);
   mainMenu.show();
-  showRecord();
+  void showRecord();
   setStage('title');
 }
 
-function showRecord(): void {
-  const best = stats.best(zone.id);
-  mainMenu.setRecord(best.bestRun || best.bestCombo
-    ? `Your best in ${zone.name}: run ${best.bestRun.toLocaleString('en')}, combo ${best.bestCombo.toLocaleString('en')}`
-    : `No scores in ${zone.name} yet`);
+async function showRecord(): Promise<void> {
+  const [records, today] = await Promise.all([Promise.all(zones.map(async (z) => [z.id, await boards.record(z.id)] as const)), boards.todayRecord()]);
+  mainMenu.setRecords({ zones: Object.fromEntries(records), today });
 }
+
+/** A daily run brings its own light */
+function setLight(): void { timeOfDay.set(run.active && boards.daily ? boards.daily.time : settings.values.time); }
 
 /** Puts the rider on the board there, with nothing held over from before */
 function placeAt(spot: { x: number; y: number; z: number; yaw: number }): void {
   riderMode.resetToSpawn(spot, spot.yaw);
+  ghost.cut();
   gaps.forget();
+  cityTricks.forget();
   endGrind();
   timeWarp.cancel();
   followCam.hero = false;
@@ -301,14 +355,14 @@ function placeAt(spot: { x: number; y: number; z: number; yaw: number }): void {
 }
 
 /** Behind a cover, to the start spot of a zone */
-async function travel(to: (typeof zones)[number], then?: () => void): Promise<void> {
+async function travel(to: (typeof zones)[number], then?: () => void, note = then ? 'Two minutes' : ''): Promise<void> {
   if (cover.isActive) return;
   if (state !== 'title') {
     cashOut();
     play();
   }
   engine.pause();
-  await cover.play(to.name, then ? 'Two minutes' : '', () => {
+  await cover.play(to.name, note, () => {
     zone = to;
     safeSpot.set(homeOf(to.region));
     placeAt(homeOf(to.region));
@@ -317,22 +371,38 @@ async function travel(to: (typeof zones)[number], then?: () => void): Promise<vo
   if (state === 'play') { input.clear(); engine.resume(); }
 }
 
-function startRun(): void {
-  void travel(zone, () => {
-    trickSystem.bail();
+function startRun(daily: DailyPlan | null = null): void {
+  const at = daily ? zones.find((z) => z.id === daily.zone)! : zone;
+  void travel(at, () => {
+    freshStart();
     special.bail();
-    run.start();
+    run.start(daily?.twist);
+    boards.begin(at.id, daily);
+    // A daily run scores by its own rules: no best run to ride against, no letters or targets
+    if (!daily) {
+      ghost.start(at.id, at.region.offset, riderId(), save.stance, stats.best(at.id).bestRun);
+      runGoals.startRun(at.id);
+    }
     play();
+    if (daily) hud.tag(daily.twist.rule, 'gold', 5);
     engine.pause();
     refreshScore();
-  });
+  }, daily?.twist.rule);
+}
+
+/** The same kind of run once more, where the last one was */
+function runAgain(): void {
+  if (boards.daily) { startRun(boards.today()); return; }
+  zone = zones.find((z) => z.id === boards.zone) ?? zone;
+  startRun();
 }
 
 const zoneChoices = zones.map(({ id, name }) => ({ id, name }));
 const pauseMenu = new PauseMenu(zoneChoices, {
   onResume: play,
-  onRun: startRun,
-  onEndRun: () => { run.cancel(); hud.setClock(null); refreshScore(); play(); },
+  onRun: () => { if (run.active) runAgain(); else startRun(); },
+  onEndRun: () => { dropCombo(); run.cancel(); runGoals.endRun(); word.reset(); hud.setClock(null); refreshScore(); play(); },
+  onBoards: () => openFrom(pauseMenu, boardsMenu),
   onGoals: () => openFrom(pauseMenu, goalsMenu),
   onCustomize: () => { openFrom(pauseMenu, customizeMenu, 'rider'); void makePortraits(); },
   onTricks: () => openFrom(pauseMenu, trickList),
@@ -343,6 +413,8 @@ const pauseMenu = new PauseMenu(zoneChoices, {
 const mainMenu = new MainMenu(zoneChoices, zone.id, {
   onPlay: play,
   onRun: () => { play(); startRun(); },
+  onDaily: () => { play(); startRun(boards.today()); },
+  onBoards: () => openFrom(mainMenu, boardsMenu),
   onGoals: () => openFrom(mainMenu, goalsMenu),
   onCustomize: () => { openFrom(mainMenu, customizeMenu, 'rider'); void makePortraits(); },
   onTricks: () => openFrom(mainMenu, trickList),
@@ -353,11 +425,11 @@ const mainMenu = new MainMenu(zoneChoices, zone.id, {
     SaveManager.save(save);
     safeSpot.set(homeOf(zone.region));
     placeAt(homeOf(zone.region));
-    showRecord();
   },
 });
 const settingsMenu = new SettingsMenu(settings, () => closeTo(settingsMenu));
-const goalsMenu = new GoalsMenu(zoneChoices, goals, gaps, () => closeTo(goalsMenu));
+const goalsMenu = new GoalsMenu(zoneChoices, goals, gaps, save.goals, () => closeTo(goalsMenu));
+const boardsMenu = new BoardsMenu(zoneChoices, { store: boards.store, here: () => zone.id, today: () => boards.today(), riderName: (id) => SKINS.find((s) => s.id === id)?.name ?? '' }, () => closeTo(boardsMenu));
 /** Opened with T while riding, it goes straight back to riding */
 let listFromRide = false;
 const trickList = new TrickList(() => {
@@ -365,7 +437,7 @@ const trickList = new TrickList(() => {
   listFromRide = false;
   play();
 });
-const result = new ResultScreen({ onAgain: () => { result.hide(); startRun(); }, onDone: play });
+const result = new ResultScreen({ onAgain: () => { result.hide(); runAgain(); }, onDone: play, onTag: (text) => boards.rename(text) });
 
 const customizeMenu = new CustomizeMenu(customization, () => skaterModel.setBodyColor(customization.getStyle().shirtColor));
 customizeMenu.setOnClose(() => closeTo(customizeMenu));
@@ -375,7 +447,7 @@ if (skins.length > 1) {
     SaveManager.save(save);
     void pickSkin(id);
   });
-}
+} else customizeMenu.showRider(skins[0]);
 customizeMenu.addDeckRow(DECKS, () => save.unlockedBoards, save.equippedBoard, (id) => {
   save.equippedBoard = id;
   SaveManager.save(save);
@@ -405,6 +477,7 @@ Promise.all([
     minimap.setWorld(WORLD_LIMITS, mapShapes(physics.world), lines.map(({ start, end }) => ({ x0: start.x, z0: start.z, x1: end.x, z1: end.z })));
     // After the map is drawn and the scenery merged: these move
     city = createDowntownTraffic(physics.world);
+    cityTricks.traffic = city.traffic;
     scene.add(...city.meshes);
     lamps = new Lamps(openWorld.lampHeads());
     scene.add(lamps.group);
@@ -427,15 +500,18 @@ Promise.all([
 let hardCatch = false;
 let grindDistance = 0;
 let airTime = 0;
+/** Seconds in the air since the last trick was finished */
+let settled = 0;
 /** Seconds in the air worth a mention */
 const BIG_AIR = 1.3;
 
-const _focus = new THREE.Vector3();
+const _focus = new THREE.Vector3(), _middle = new THREE.Vector3();
 /** Where the gas seller's tune comes from */
 const _horn = new THREE.Vector3();
 /** Points for every metre ground and every second of a manual, on top of the trick itself */
 const GRIND_METRE = 30;
 const MANUAL_SECOND = 120;
+const STALL_SECOND = 260;
 
 /** Room kept between a vehicle and the middle of the rider, and the speed at which its nose knocks them down */
 const RIDER_WIDTH = 0.32;
@@ -444,9 +520,9 @@ const KNOCKED_DOWN = 2;
 const _local = new THREE.Vector3();
 const _takeoff = new THREE.Vector3();
 
-function readInput(flipHeld: string | null): SkaterInput {
+function readInput(flipHeld: string | null, stall: string | null): SkaterInput {
   return {
-    flipHeld,
+    flipHeld, stall,
     wallHeld: input.isDown('KeyF'),
     forward: input.isDown('KeyW'), backward: input.isDown('KeyS'), left: input.isDown('KeyA'), right: input.isDown('KeyD'),
     ollieHeld: input.isDown('Space'), spinLeft: input.isDown('KeyQ'), spinRight: input.isDown('KeyE'),
@@ -464,15 +540,18 @@ function endGrind(): void {
 
 function dropCombo(): void {
   trickSystem.bail();
+  runGoals.dropped();
   hud.updateCombo([], 0, 0, null);
 }
 
 /** Rider and board separate; the combo is lost. A wall hit passes the speed it was hit at */
 function bail(reason: BailReason, impactSpeed?: number): void {
   riderMode.bail(reason, impactSpeed);
+  cityTricks.forget();
   endGrind();
   dropCombo();
-  special.bail();
+  special.bail(skater.rider.meterKept);
+  style.bail();
   hud.say('Bail', { tone: 'bail' });
   audio.playBail();
   cameraShake.trigger(0.4);
@@ -519,7 +598,11 @@ function reportLanded(big = false): void {
     if (signature) goals.onTrickLanded('signature');
     if (/_[23]$/.test(t.ids[0])) goals.onTrickLanded('double');
     stats.onTrickLanded();
-    hud.say(t.name, { points: t.points, big: big || signature, tone: signature ? 'special' : undefined });
+    style.land(t.ids[0], t.points);
+    if (signature && word.land(t.ids[0], run.active) && word.held) { hud.tag(`${WORD}: special is on the house`, 'gold', 3); audio.playSpecial(); }
+    runGoals.landed(t, skater.position, zone.id);
+    // A stall or a grind may have earned a fraction more already
+    hud.say(t.name, { points: Math.round(t.points), stale: t.stale, big: big || signature, tone: signature ? 'special' : undefined });
     checkGoals();
   }
 }
@@ -550,14 +633,19 @@ function showGoals(): void {
 
 function refreshScore(): void { hud.updateScore(run.active ? run.current.score : sessionScore); }
 
+function announceSpecial(wasReady: boolean): void {
+  if (special.ready && !wasReady) { hud.tag('Special ready: press K', 'gold'); audio.playSpecial(); }
+}
+
 function cashOut(): void {
   if (!trickSystem.comboActive) return;
   const links = trickSystem.comboChain.length;
   const wasReady = special.ready;
   // A signature move does not pay for the next one
-  special.bank(trickSystem.comboIds.filter((id) => !isSignature(id)));
-  if (special.ready && !wasReady) { hud.tag('Special ready: press K', 'gold'); audio.playSpecial(); }
-  const score = trickSystem.cashOut();
+  special.bank(trickSystem.comboIds.filter((id) => !isSignature(id)), skater.rider.flow);
+  announceSpecial(wasReady);
+  const score = trickSystem.cashOut(style.bonus);
+  runGoals.banked();
   hud.updateCombo([], 0, 0, null);
   if (score <= 0) return;
   sessionScore += score;
@@ -570,8 +658,11 @@ function cashOut(): void {
   stats.onComboCashed(score);
   audio.playScoreDing();
   cameraShake.trigger(0.08);
+  // A daily run pays by its own rules, so its combos stay off the records
+  const plain = !(run.active && boards.daily);
+  if (plain) void boards.combo(zone.id, score, links, riderId()).catch(() => {});
   // The very first score in a zone beats nothing, so it is not announced
-  if (stats.record(zone.id, 'bestCombo', score)) hud.tag(`Best combo in ${zone.name}`, 'gold');
+  if (plain && stats.record(zone.id, 'bestCombo', score)) hud.tag(`Best combo in ${zone.name}`, 'gold');
   save.highScore = Math.max(save.highScore, sessionScore);
   save.bestCombo = Math.max(save.bestCombo, score);
   SaveManager.save(save);
@@ -582,14 +673,24 @@ function cashOut(): void {
 function finishRun(): void {
   const r = run.finish();
   if (!r) return;
-  const best = stats.best(zone.id).bestRun;
-  stats.record(zone.id, 'bestRun', r.score);
+  word.reset();
+  const { zone: at, daily } = boards, best = stats.best(at).bestRun;
+  if (daily) ghost.hide();
+  else {
+    stats.record(at, 'bestRun', r.score);
+    ghost.finish(r.score);
+    runGoals.finishRun(at, r.score);
+  }
   hud.setClock(null);
   refreshScore();
   stop();
-  if (r.score > best) audio.playCheer();
-  result.open(zone.name, r, best);
+  if (!daily && r.score > best) audio.playCheer();
+  result.open(daily ? 'Daily run' : zones.find((z) => z.id === at)!.name, r, daily ? null : standing(at, r.score));
+  boards.finish(r, riderId()).then((p) => result.setPlace(p, boards.tag.value)).catch(() => {});
 }
+
+/** The rider on screen, for the boards */
+function riderId(): string { return skinById(save.skin, skins).id; }
 
 /** One step on the board: tricks, grinds, landings, bails */
 function ride(delta: number): void {
@@ -598,23 +699,29 @@ function ride(delta: number): void {
   // J again in the middle of a flip adds a turn
   if (presses.flip && skater.isAirborne && (skater.startFlip(presses.flip) || skater.addFlipTurn())) { audio.playFlipSwoosh(); did.add('flip'); }
   if (presses.move) skater.pressMove(special.ready, presses.move.twist);
-  if (presses.grab) skater.startGrab(presses.grab);
+  if (presses.step && skater.isGrounded) { if (skater.startStep(presses.step)) { audio.playOlliePop(); did.add('step'); } }
+  else if (presses.grab) skater.startGrab(presses.grab);
   if (presses.grabReleased) skater.releaseGrab();
   // Shift lifts into a manual and sets it down again, or reverts on a quarter pipe
   skater.manualLevel = trickSystem.manualsInCombo;
   if (presses.manual) skater.pressShift(presses.manual);
   const wasGrounded = skater.isGrounded;
   _takeoff.copy(skater.position).sub(zone.region.offset);
-  skater.update(delta, readInput(presses.flipHeld));
+  skater.chest = skaterModel.chestSide > 0 ? 1 : -1;
+  skater.update(delta, readInput(presses.flipHeld, presses.stall));
   if (skater.consumeFlipPop()) { audio.playOlliePop(); audio.playFlipSwoosh(); did.add('flip'); }
   if (wasGrounded && skater.isAirborne && input.justReleased('Space')) { audio.playOlliePop(); did.add('ollie'); }
   if (wasGrounded && skater.isAirborne) gaps.leave(_takeoff.x, _takeoff.z);
+  const sliding = Math.abs(skater.powerslide) > 0.4;
+  if (sliding && !wasSliding) audio.playSlide();
+  wasSliding = sliding;
   const pushing = skater.pushState.phase;
   if (pushing === 'contact' && lastPush !== 'contact') audio.playPush();
   lastPush = pushing;
   if (skater.speed > 4) did.add('push');
   if (skater.manualTrick !== null) did.add('manual');
   airTime = skater.isAirborne ? airTime + delta : airTime;
+  if (skater.isAirborne) settled = skater.trick === 'none' || skater.trick === 'ollie' ? settled + delta : 0;
 
   const move = skater.consumeMove();
   if (move === 'short') hud.tag('Needs more air');
@@ -637,11 +744,18 @@ function ride(delta: number): void {
   }
   if (skater.isGrounded) followCam.hero = false;
 
+  // --- The street: a tow behind a vehicle, and going close past vehicles and people ---
+  const street = cityTricks.ride(delta, { hold: input.isDown('KeyF') && !grindDetector.isGrinding, pop: input.isDown('Space'), left: input.isDown('KeyA'), right: input.isDown('KeyD') }, wasGrounded, population.flatMap((p) => p.people.spots(p.region.offset)));
+  if (street.grabbed) { audio.playCatch(); did.add('skitch'); }
+  if (street.slung) { audio.playOlliePop(); did.add('ollie'); }
+  // Off a tow counts from where it was let go
+  if (skater.towing) gaps.leave(skater.position.x - zone.region.offset.x, skater.position.z - zone.region.offset.z);
+
   // --- Grinds: the direction held when locking on picks the grind ---
   const wasGrinding = grindDetector.isGrinding;
   // Popped off the rail with Space or J
   if (wasGrinding && skater.grindType === null) grindDetector.release();
-  const grind = grindDetector.update(skater.feet, input.isDown('KeyF'), delta, { yaw: skater.yaw, speed: skater.speed, ready: skater.readyToGrind });
+  const grind = grindDetector.update(skater.feet, input.isDown('KeyF') && !skater.lipBound && !skater.stallTrick && !skater.towing, delta, { yaw: skater.yaw, speed: skater.speed, ready: skater.readyToGrind });
   if (grind) {
     if (wasGrinding) skater.rideRail(grind.position, grind.yaw);
     else skater.startGrind(presses.grind ?? 'fifty_fifty', grind);
@@ -666,32 +780,41 @@ function ride(delta: number): void {
 
   // --- Bails: botched landings, hard wall hits, lost balance ---
   const wallHit = skater.consumeWallHit();
-  const wallBail = wallHit ? judgeWallHit(wallHit.before, wallHit.after) : null;
+  const wallBail = wallHit ? judgeWallHit(wallHit.before, wallHit.after, skater.rider) : null;
   if (wallHit && wallBail) bail(wallBail, wallHit.before);
   else if (skater.consumeManualFail()) bail('manual');
-  else if (skater.consumeGrindFail()) bail('crooked');
+  else if (skater.consumeGrindFail() || street.lost) bail('crooked');
   else {
     const landing = skater.consumeLanding();
     if (landing) {
-      const verdict = judgeLanding(landing.snapshot);
+      const verdict = judgeLanding(landing.snapshot, skater.rider);
       if (!verdict.clean) bail(verdict.reason);
       else land(landing);
     }
     if (skater.wallRiding) trickSystem.extend(skater.speed * delta * GRIND_METRE);
     if (skater.manualTrick !== null && trickSystem.comboActive) trickSystem.extend(delta * MANUAL_SECOND);
-    for (const id of skater.consumeStarted()) trickSystem.landTrick(id);
+    for (const id of skater.consumeStarted()) {
+      trickSystem.landTrick(id);
+      if (!isStall(id)) continue;
+      did.add('stall');
+      audio.playLand(0.6);
+      sparks.emit(skater.feet.x, skater.feet.y, skater.feet.z, 8);
+    }
+    if (skater.stallTrick !== null) trickSystem.extend(delta * STALL_SECOND);
   }
   // Only plain riding runs the combo down, and then it is banked
-  const linking = skater.isAirborne || skater.grindType !== null || skater.manualTrick !== null || skater.onRamp;
-  if (comboWindow.update(delta, trickSystem.comboActive, linking)) cashOut();
+  const linking = skater.isAirborne || skater.grindType !== null || skater.manualTrick !== null || skater.onRamp || skater.stallTrick !== null || cityTricks.linking || street.passed;
+  if (comboWindow.update(delta, trickSystem.comboActive, linking, skater.rider.flow)) cashOut();
   special.update(delta, trickSystem.comboActive);
   safeSpot.update(delta, skater);
   Object.assign(skater.home, safeSpot.spot);
 }
 
 function land(landing: NonNullable<ReturnType<Skater['consumeLanding']>>): void {
-  const fakieBefore = skater.fakie;
-  trickSystem.landAir(landing, fakieBefore);
+  const fakieBefore = landing.fromFakie;
+  const airTurn = landing.airTurn === 0 ? null : landing.airTurn * skater.chest > 0 ? 'Frontside' : 'Backside';
+  const quality = landingQuality(landing.snapshot, { tricks: landing.airTricks.length, halfTurns: (airTurn ? 0 : landing.halfTurns) + landing.moveTurns, settled }, skater.rider);
+  if (trickSystem.landAir({ ...landing, airTurn }, fakieBefore, quality).length > 0) showQuality(quality);
   skater.landClean(landing.halfTurns + landing.moveTurns);
   clearGaps();
   const level = landingLevel(landing, trickSystem.comboMultiplier);
@@ -701,6 +824,16 @@ function land(landing: NonNullable<ReturnType<Skater['consumeLanding']>>): void 
   if (airTime > BIG_AIR) hud.tag(`${airTime.toFixed(1)} seconds of air`);
   airTime = 0;
   if (skater.fakie !== fakieBefore) hud.tag(skater.fakie ? 'Fakie' : 'Regular');
+}
+
+/** One word for a landing that was better or worse than clean */
+function showQuality(quality: LandingQuality): void {
+  if (quality === 'clean') return;
+  const perfect = quality === 'perfect', wasReady = special.ready;
+  hud.tag(perfect ? 'Perfect' : 'Sketchy', perfect ? 'gold' : 'plain', 1);
+  audio.playLandingQuality(perfect);
+  if (perfect) special.perfect();
+  announceSpecial(wasReady);
 }
 
 /** Named jumps cleared by the air that just ended: they join the combo as a trick of their own */
@@ -717,22 +850,28 @@ function clearGaps(): void {
   }
 }
 
+/** The rider as last drawn, for the ghost to write down */
+let look: SkaterAnimState;
+
 /** Moves the visible rider and board to where the physics has them */
 function drawRider(delta: number, pose: ReturnType<RiderMode['pose']>): void {
   const riding = riderMode.mode === 'riding';
-  skaterModel.update(delta, {
+  look = {
     mode: riderMode.mode, feet: pose.feet, yaw: pose.yaw,
     speed: skater.speed, maxSpeed: skater.maxSpeed, isGrounded: skater.isGrounded, shock: skater.shock,
     trick: skater.trick, trickProgress: skater.trickProgress, pushState: skater.pushState,
     turn: skater.turnInput, braking: skater.braking,
-    grinding: riding && grindDetector.isGrinding, grindType: skater.grindType,
-    crouch: skater.crouch, airTuck: skater.airTuck, manualBalance: skater.manualBalance, grindBalance: skater.grindBalance, spinAngle: skater.spinAngle, fakie: skater.fakie,
+    grinding: riding && (skater.stallTrick !== null || grindDetector.isGrinding || skater.towing), grindType: skater.stallTrick ?? skater.grindType, vertAir: skater.vertAir, powerslide: skater.powerslide,
+    crouch: skater.crouch, airTuck: skater.airTuck, manualBalance: skater.manualBalance, grindBalance: skater.grindBalance ?? skater.stallBalance ?? cityTricks.needle, spinAngle: skater.spinAngle, fakie: skater.fakie,
     slopePitch: pose.pitch, slopeRoll: pose.roll,
     bail: riderMode.bailView, mountProgress: riderMode.mountProgress,
     walkSpeed: walker.speed, stridePhase: walker.stridePhase,
     board: { position: board.position, yaw: board.yaw, pitch: board.pitch, roll: board.roll, wheelsUp: board.wheelsUp, speed: Math.hypot(board.velocity.x, board.velocity.z) },
-  });
+  };
+  skaterModel.update(delta, look);
   _focus.set(pose.feet.x, pose.feet.y + 0.9, pose.feet.z);
+  // The middle of the body: on a wall it is out over the ramp, not above the board
+  _middle.set(0, 0.9, 0).applyQuaternion(skaterModel.group.quaternion).add(pose.feet);
   const under = contactUnder(physics.world, pose.feet.x, pose.feet.y, pose.feet.z, pose.yaw, pose.feet.y + 0.3);
   if (under) groundShadow.update(pose.feet.x, under.y, pose.feet.z, Math.max(0, pose.feet.y - under.y), under);
 }
@@ -768,7 +907,8 @@ function drive(delta: number): void {
   traffic.update(delta, riding ? [riderMode.pose().feet] : [riderMode.pose().feet, board.position]);
   if (riding) {
     const knock = traffic.push(skater.body.position, skater.feet.y, RIDER_WIDTH);
-    if (knock?.nose && knock.speed > KNOCKED_DOWN && state === 'play') bail('wall', Math.max(knock.speed, skater.speed));
+    if (knock) cityTricks.touched();
+    if (knock?.nose && knock.speed > KNOCKED_DOWN && !skater.rider.carProof && state === 'play') bail('wall', Math.max(knock.speed, skater.speed));
   } else {
     traffic.push(riderMode.riderFeet, riderMode.riderFeet.y, RIDER_WIDTH);
     traffic.push(walker.position, walker.position.y, RIDER_WIDTH);
@@ -797,11 +937,13 @@ function trackZone(): void {
 
 /** The picture behind a menu: the rider stands, the city goes on */
 function updateStage(delta: number, view: Stage): void {
+  ghost.hide();
   if (ready && state === 'title') titleDemo.update(delta);
   const pose = riderMode.pose();
   drawRider(delta, pose);
   if (ready) updateWorld(delta, false);
   const panel = document.querySelector<HTMLElement>('.screen:not([hidden]) .panel');
+  skaterModel.headless = false;
   stageCam.update(delta, followCam.camera, view, pose.feet, pose.yaw, panel?.offsetWidth ?? 0);
   boardTrail.clear();
 }
@@ -821,6 +963,8 @@ function updatePlay(rawDelta: number): void {
   }
   if (input.justPressed('Tab')) { void travel(zones[(zones.indexOf(zone) + 1) % zones.length]); return; }
   if (input.justPressed('KeyR')) retry();
+  if (input.justPressed('KeyV')) { settings.set('view', nextView(settings.values.view)); hud.tag(`Camera: ${viewName(settings.values.view)}`); }
+  if (input.justPressed('KeyC') && riderMode.mode === 'riding') { hud.tag(skater.toggleCruise() ? 'Cruising' : 'Cruise off'); did.add('cruise'); }
 
   followCam.freeLook(input.isMouseDown(2) || pad.look.x !== 0 || pad.look.y !== 0, input.mouseDelta.x + pad.look.x * 700 * rawDelta, input.mouseDelta.y + pad.look.y * 400 * rawDelta);
   const riding = riderMode.mode === 'riding';
@@ -841,20 +985,31 @@ function updatePlay(rawDelta: number): void {
   drawRider(delta, pose);
   trackZone();
   const mode = riding ? 'ride' : riderMode.mode === 'bailing' ? 'bail' : 'walk';
-  followCam.update(delta, _focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, trickFraming.update(delta, riding ? skater.framingCue : 'off'), skaterModel.chestSide, mode);
+  followCam.update(delta, riding ? _middle : _focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, trickFraming.update(delta, riding ? skater.framingCue : 'off'), skaterModel.chestSide, mode);
+  const inEyes = followCam.view === 'eyes' && riding && skaterModel.eyes(_head, _gaze, skater.spinAngle);
+  skaterModel.headless = inEyes;
+  if (inEyes) followCam.throughEyes(delta, _head, _gaze, skater.speed / skater.maxSpeed);
   const shake = cameraShake.update(delta);
   if (settings.values.shake) followCam.camera.position.add(shake);
 
   // --- HUD ---
-  const rail = skater.grindBalance;
+  const rail = skater.grindBalance ?? skater.stallBalance ?? cityTricks.needle;
   const balance = riding ? rail ?? skater.manualBalance : null;
   hud.setBalance(balance, rail === null ? ['S', 'W'] : ['A', 'D']);
-  const hint = settings.values.hints && riding ? hints.update(delta) : null;
+  const bumper = riding && cityTricks.inReach && !did.has('skitch') ? 'Hold [F] to grab the bumper' : null;
+  const hint = settings.values.hints && riding ? bumper ?? hints.update(delta) : null;
   hud.setPrompt(riderMode.canMount ? '[E] back on the board' : riderMode.mode === 'walking' ? 'Walk to your board to get back on, or [R] to start again' : balance === null && !trickSystem.comboActive ? hint : null);
-  if (trickSystem.comboActive) hud.updateCombo(trickSystem.comboChain, trickSystem.comboMultiplier, trickSystem.comboScore / trickSystem.comboMultiplier, comboWindow.ratio);
+  style.update(delta, trickSystem.comboActive);
+  if (trickSystem.comboActive) hud.updateCombo(trickSystem.comboChain, trickSystem.comboMultiplier, trickSystem.comboScore / trickSystem.comboMultiplier, comboWindow.ratio, style.bonus);
+  word.update(delta);
+  special.held = word.held;
+  music.setIntensity(style.intensity);
+  hud.setStyle(style);
+  hud.setWord(word.lit, word.held);
   hud.setSpecial(special.value, special.ready);
-  hud.setSpeed(riding ? skater.speed : 0);
+  hud.setSpeed(riding ? skater.speed : 0, riding && skater.cruising);
   minimap.update(_focus.x, _focus.z, pose.yaw);
+  runGoals.update(delta, _focus, zone.id, riding);
 
   // --- Speed and dust ---
   const fast = riding ? skater.speed / skater.maxSpeed : 0;
@@ -863,7 +1018,7 @@ function updatePlay(rawDelta: number): void {
   streaks.update(delta, Math.max(0, (fast - 0.72) / 0.28));
   boardTrail.special = special.ready;
   boardTrail.update(delta, pose.feet, riding ? skater.speed : 0, skater.isAirborne || skater.grindType !== null);
-  if (riding && skater.isGrounded && skater.speed > 5 && Math.random() < delta * skater.speed) dust.emit(pose.feet.x, pose.feet.y, pose.feet.z, 1, 0.05);
+  if (riding && skater.isGrounded && skater.speed > 5 && Math.random() < delta * skater.speed * (wasSliding ? 5 : 1)) dust.emit(pose.feet.x, pose.feet.y, pose.feet.z, wasSliding ? 2 : 1, wasSliding ? 0.3 : 0.05);
   dust.update(delta);
   sparks.update(delta);
 
@@ -885,10 +1040,14 @@ function updatePlay(rawDelta: number): void {
   if (run.active) {
     const before = Math.ceil(run.timeLeft);
     run.tick(rawDelta);
+    if (!boards.daily) ghost.update(rawDelta, look, run.current.score, followCam.camera.position);
     if (run.timeLeft < 10 && Math.ceil(run.timeLeft) < before) audio.playTick();
     hud.setClock(run.timeLeft);
+    const passed = boards.rival.passed(run.current.score);
+    if (passed) hud.tag(`Past ${passed}`, 'green');
     if (run.overtime && !trickSystem.comboActive) finishRun();
-  }
+  } else ghost.hide();
+  hud.setRival(run.active ? boards.rival.line(run.current.score) : null);
 }
 
 // --- Input ---
@@ -937,16 +1096,17 @@ settings.onChange((s) => {
   music.setVolume(s.music);
   if (s.sound <= 0) stopLoops();
   quality.choose(s.quality);
-  if (lamps) timeOfDay.set(s.time);
+  followCam.view = s.view;
+  if (lamps) setLight();
 });
 goals.zone = zone.id;
 hud.setVisible(false);
 refreshScore();
-showRecord();
+void boards.importBests(zones.map((z) => z.id), (id) => stats.best(id)).catch(() => {}).then(showRecord);
 mainMenu.show();
 engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, trickSystem, run, goals, quality, settings, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, placeAt, timeOfDay, get city() { return city; } } });
 }
