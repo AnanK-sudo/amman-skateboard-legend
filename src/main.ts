@@ -150,6 +150,7 @@ let truckSound: ReturnType<typeof audio.playGasTruck> = null;
 /** A key or a click came in: before that a browser plays nothing */
 let touched = false;
 let lastPush = 'none';
+let wasSliding = false;
 function stopLoops(): void {
   rollSound?.stop();
   grindSound?.stop();
@@ -605,7 +606,8 @@ function ride(delta: number): void {
   // J again in the middle of a flip adds a turn
   if (presses.flip && skater.isAirborne && (skater.startFlip(presses.flip) || skater.addFlipTurn())) { audio.playFlipSwoosh(); did.add('flip'); }
   if (presses.move) skater.pressMove(special.ready, presses.move.twist);
-  if (presses.grab) skater.startGrab(presses.grab);
+  if (presses.step && skater.isGrounded) { if (skater.startStep(presses.step)) { audio.playOlliePop(); did.add('step'); } }
+  else if (presses.grab) skater.startGrab(presses.grab);
   if (presses.grabReleased) skater.releaseGrab();
   // Shift lifts into a manual and sets it down again, or reverts on a quarter pipe
   skater.manualLevel = trickSystem.manualsInCombo;
@@ -617,6 +619,9 @@ function ride(delta: number): void {
   if (skater.consumeFlipPop()) { audio.playOlliePop(); audio.playFlipSwoosh(); did.add('flip'); }
   if (wasGrounded && skater.isAirborne && input.justReleased('Space')) { audio.playOlliePop(); did.add('ollie'); }
   if (wasGrounded && skater.isAirborne) gaps.leave(_takeoff.x, _takeoff.z);
+  const sliding = Math.abs(skater.powerslide) > 0.4;
+  if (sliding && !wasSliding) audio.playSlide();
+  wasSliding = sliding;
   const pushing = skater.pushState.phase;
   if (pushing === 'contact' && lastPush !== 'contact') audio.playPush();
   lastPush = pushing;
@@ -741,7 +746,7 @@ function drawRider(delta: number, pose: ReturnType<RiderMode['pose']>): void {
     speed: skater.speed, maxSpeed: skater.maxSpeed, isGrounded: skater.isGrounded, shock: skater.shock,
     trick: skater.trick, trickProgress: skater.trickProgress, pushState: skater.pushState,
     turn: skater.turnInput, braking: skater.braking,
-    grinding: riding && (skater.stallTrick !== null || grindDetector.isGrinding), grindType: skater.stallTrick ?? skater.grindType, vertAir: skater.vertAir,
+    grinding: riding && (skater.stallTrick !== null || grindDetector.isGrinding), grindType: skater.stallTrick ?? skater.grindType, vertAir: skater.vertAir, powerslide: skater.powerslide,
     crouch: skater.crouch, airTuck: skater.airTuck, manualBalance: skater.manualBalance, grindBalance: skater.grindBalance ?? skater.stallBalance, spinAngle: skater.spinAngle, fakie: skater.fakie,
     slopePitch: pose.pitch, slopeRoll: pose.roll,
     bail: riderMode.bailView, mountProgress: riderMode.mountProgress,
@@ -887,7 +892,7 @@ function updatePlay(rawDelta: number): void {
   streaks.update(delta, Math.max(0, (fast - 0.72) / 0.28));
   boardTrail.special = special.ready;
   boardTrail.update(delta, pose.feet, riding ? skater.speed : 0, skater.isAirborne || skater.grindType !== null);
-  if (riding && skater.isGrounded && skater.speed > 5 && Math.random() < delta * skater.speed) dust.emit(pose.feet.x, pose.feet.y, pose.feet.z, 1, 0.05);
+  if (riding && skater.isGrounded && skater.speed > 5 && Math.random() < delta * skater.speed * (wasSliding ? 5 : 1)) dust.emit(pose.feet.x, pose.feet.y, pose.feet.z, wasSliding ? 2 : 1, wasSliding ? 0.3 : 0.05);
   dust.update(delta);
   sparks.update(delta);
 

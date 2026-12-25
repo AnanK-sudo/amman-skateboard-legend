@@ -1,4 +1,4 @@
-export type Family = 'ollie' | 'flip' | 'grab' | 'grind' | 'stall' | 'air' | 'manual' | 'revert' | 'spin' | 'move';
+export type Family = 'ollie' | 'flip' | 'grab' | 'grind' | 'stall' | 'air' | 'step' | 'slide' | 'manual' | 'revert' | 'spin' | 'move';
 
 /** Direction held at the moment the trick button is pressed */
 export type Dir = 'none' | 'W' | 'S' | 'A' | 'D' | 'WA' | 'WD' | 'SA' | 'SD';
@@ -94,6 +94,11 @@ const LIST: TrickDef[] = [
   { id: 'nose_manual', name: 'Nose Manual', family: 'manual', dir: 'W',    score: 150 },
   { id: 'wallride',    name: 'Wall Ride',   family: 'grind', score: 500 },
   { id: 'revert',      name: 'Revert',      family: 'revert', score: 100 },
+
+  // A foot on the ground: L before leaving it
+  { id: 'boneless', name: 'Boneless', family: 'step', dir: 'none', score: 350 },
+  { id: 'no_comply', name: 'No Comply', family: 'step', dir: 'S', score: 300 },
+  { id: 'powerslide', name: 'Powerslide', family: 'slide', score: 150 },
 
   { id: 'vert_air', name: 'Air', family: 'air', score: 200 },
   { id: 'drop_in', name: 'Drop In', family: 'air', score: 100 },

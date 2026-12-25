@@ -98,6 +98,12 @@ export class AudioManager {
     if (k > 0.8) this.noise(0.02, 0.35, 320, 0.7, 0.3 * k);
   }
 
+  /** Wheels going sideways over paving: a dry bark that drops as it slows */
+  playSlide(): void {
+    if (this.muted) return;
+    for (const [delay, pitch, level] of [[0, 1500, 0.5], [0.09, 1250, 0.45], [0.2, 1000, 0.35], [0.34, 800, 0.22]]) this.noise(delay, 0.2, pitch, 2.2, level);
+  }
+
   /** Metal on metal: noise through the pipe's ringing pitches, opening with the clank of the trucks */
   playGrindLoop(): GrindSound | null {
     if (this.muted) return null;

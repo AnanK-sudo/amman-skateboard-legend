@@ -35,6 +35,7 @@ export interface SkaterAnimState {
   airTuck?: number;
   /** An air off a pipe, see Skater.vertAir */
   vertAir?: { t: number; turn: number } | null;
+  powerslide?: number;
   manualBalance: number | null;
   grindBalance?: number | null;
   /** Signed radians of spin this air */
@@ -235,7 +236,7 @@ export class SkaterModel {
       walkSpeed: state.walkSpeed, stridePhase: state.stridePhase,
       trick: state.trick, trickProgress: state.trickProgress, shock: state.shock, crouch: state.crouch, airTuck: state.airTuck,
       manualBalance: state.manualBalance, grindBalance: state.grindBalance, stance: this.stance,
-      slope: state.slopePitch, vertAir: state.vertAir,
+      slope: state.slopePitch, vertAir: state.vertAir, powerslide: state.powerslide,
     });
     this.frame = f;
 

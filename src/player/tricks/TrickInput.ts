@@ -12,6 +12,8 @@ export interface TrickPresses {
   /** J held: the flip a release would throw (on the ground J charges the pop) */
   flipHeld: string | null;
   grab: string | null;
+  /** The same press on the ground: a trick off one foot */
+  step: string | null;
   grabReleased: boolean;
   /** Grind type for the direction held right now, while F is held; read at lock-on */
   grind: string | null;
@@ -48,6 +50,7 @@ export function readTricks(k: Keys): TrickPresses {
     // A tap shorter than a frame still counts as held for that frame: a minimal charge, not a lost flip
     flipHeld: k.isDown('KeyJ') || k.justPressed('KeyJ') ? pick('flip', dir) : null,
     grab: k.justPressed('KeyL') ? pick('grab', dir) : null,
+    step: k.justPressed('KeyL') ? pick('step', dir) : null,
     grabReleased: k.justReleased('KeyL'),
     grind: k.isDown('KeyF') ? pick('grind', dir) : null,
     stall: k.isDown('KeyF') ? pick('stall', dir) : null,

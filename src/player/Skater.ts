@@ -61,6 +61,17 @@ const OLLIE_MIN = 5;
 const OLLIE_MAX = 7.5;
 const OLLIE_CHARGE = 0.4;
 const FLIP_POP = 6;
+/** The jump off one foot is higher than a flip's, and needs some roll */
+const STEP_POP = 6.9;
+/** Powerslides: how fast to start one and when it is over, how hard it brakes, how far round the board goes and how quickly */
+const SLIDE_FROM = 5.5;
+const SLIDE_UNTIL = 2.2;
+const SLIDE_BRAKE = 7;
+const SLIDE_TURN = THREE.MathUtils.degToRad(80);
+const SLIDE_RATE = 11;
+const SLIDE_MAX_PITCH = THREE.MathUtils.degToRad(15);
+/** Held this long it counts as a trick */
+const SLIDE_COUNTS = 0.35;
 const SPIN_RATE = THREE.MathUtils.degToRad(540);
 const PIPE_SPIN_RATE = THREE.MathUtils.degToRad(750);
 /** With Q and E up, a spin this close to a half turn eases onto it, this fast */
@@ -244,6 +255,11 @@ export class Skater {
   private moveResult: MoveResult | null = null;
   private plantY: number | null = null;
 
+  /** Powerslide: which way the board is turned across, how far round it is (-1 to 1), and for how long */
+  private slideSide = 0;
+  private slideAt = 0;
+  private slideTime = 0;
+
   // Ramps
   /** Finds the coping near a point; set by main */
   findCoping: ((p: { x: number; y: number; z: number }, reach: number) => { x: number; y: number; z: number; yaw: number } | null) | null = null;
@@ -337,7 +353,9 @@ export class Skater {
   get crouch(): number { return this._crouched ? Math.max(0.5, Math.min(this.charge / OLLIE_CHARGE, 1)) : 0; }
   get crouched(): boolean { return this._crouched; }
   /** Signed radians of spin this air; left is positive */
-  get spinAngle(): number { return this._spinAngle + this.revertSpin + this.moveSpin + this.drop.turn * this.dropLeft; }
+  get spinAngle(): number { return this._spinAngle + this.revertSpin + this.moveSpin + this.drop.turn * this.dropLeft + this.slideAt * SLIDE_TURN; }
+  /** Powersliding: how far the board is across, 1 with the chest facing the way of travel, -1 with the back */
+  get powerslide(): number { return this.slideAt * this.chest; }
   private get moveSpin(): number {
     const turning = this.moveId ? (MOVES[this.moveId].halfTurns ?? 0) * moveTurned(this.moveTimer / this.moveDuration) : 0;
     return Math.PI * (this.movedTurns + turning * this.moveSide);
@@ -517,6 +535,12 @@ export class Skater {
     return true;
   }
 
+  /** L on the ground: off one foot and up. Not on a face, or with a pop charged: that L is an early grab */
+  startStep(id: string): boolean {
+    if (this.airborne || this.stall || this._grindType !== null || this.charge > 0 || Math.abs(this.pitch) > SLIDE_MAX_PITCH) return false;
+    return this.startFlip(id, STEP_POP);
+  }
+
   startGrab(id: string): boolean {
     if (!this.airborne || this.grabId || this.flipId || this.moveId) return false;
     this.grabId = id;
@@ -645,6 +669,7 @@ export class Skater {
 
   /** Drops held grabs, charges, manuals and pending events (zone switches, bails) */
   clearHeld(): void {
+    this.slideSide = this.slideAt = this.slideTime = 0;
     this.stall = null;
     this.stallSpent = true;
     this.airTurn = 0;
@@ -728,7 +753,18 @@ export class Skater {
     const onRail = this._grindType !== null;
     // On a rail the line steers, and A and D balance
     this.heldSide = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    const turnInput = onRail ? 0 : -this.heldSide;
+    const canSlide = !this.airborne && !onRail && !inManual && input.backward && !input.forward && Math.abs(this.pitch) < SLIDE_MAX_PITCH;
+    if (this.slideSide === 0 && canSlide && this.heldSide !== 0 && this._speed > SLIDE_FROM) { this.slideSide = -this.heldSide; this.slideTime = 0; }
+    else if (this.slideSide !== 0 && (!canSlide || this._speed < SLIDE_UNTIL)) this.slideSide = 0;
+    this.slideAt += (this.slideSide - this.slideAt) * Math.min(1, SLIDE_RATE * delta);
+    if (this.slideSide === 0 && Math.abs(this.slideAt) < 0.01) this.slideAt = 0;
+    if (this.slideSide !== 0) {
+      const before = this.slideTime;
+      this.slideTime += delta;
+      if (before < SLIDE_COUNTS && this.slideTime >= SLIDE_COUNTS) this.started.push('powerslide');
+    }
+    // Sideways the wheels do not steer
+    const turnInput = onRail || this.slideSide !== 0 ? 0 : -this.heldSide;
     this._turnInput = turnInput;
     this._braking = input.backward && !input.forward && !inManual && !onRail;
     this._yaw += turnInput * this.turnSpeed * delta;
@@ -751,7 +787,7 @@ export class Skater {
     } else if (thrusting) {
       this._speed = Math.min(this._speed + this.pushThrust * delta, this.maxSpeed);
     } else if (this._braking) {
-      this._speed = Math.max(this._speed - this.brakeForce * delta, 0);
+      this._speed = Math.max(this._speed - (this.slideSide !== 0 ? SLIDE_BRAKE : this.brakeForce) * delta, 0);
     } else {
       // A skateboard rolls: letting go of W is cruising, not braking. On slopes gravity decides how far up a face you get
       if (!this.airborne) this._speed = inManual || onSlope ? this._speed * (1 - SLOPE_DRAG * delta) : Math.max(0, this._speed * (1 - ROLL_DRAG * delta) - ROLL_LOSS * delta);
@@ -1231,6 +1267,7 @@ export class Skater {
   }
 
   private leaveGround(velocity: number): void {
+    this.slideSide = this.slideAt = 0;
     this.fromFakie = this._fakie;
     this.wallSpent = false;
     this.offPipe = false;

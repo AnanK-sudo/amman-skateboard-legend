@@ -48,6 +48,8 @@ export interface AnimInput {
   slope?: number;
   /** An air off a pipe: the share of it done, and which way the rider turns round in it; null for any other air */
   vertAir?: { t: number; turn: number } | null;
+  /** Powersliding: 1 chest first, -1 back first, 0 not */
+  powerslide?: number;
   /** Effective stance: fakie riding passes the mirrored stance */
   stance: Stance;
 }
@@ -203,6 +205,13 @@ export class AnimStateMachine {
       const lean = (inp.manualBalance ?? 0) * 14;
       addInto(target, { spine: [lean, 0, -lean * 0.5], frontArm: [0, 0, -lean * 1.4], backArm: [0, 0, -lean * 1.4] });
     }
+    const slide = inp.grounded && riding ? inp.powerslide ?? 0 : 0;
+    if (slide !== 0) {
+      // Weight back against the way it goes: over the heels chest first, over the toes back first
+      const k = Math.abs(slide);
+      addInto(target, { hips: [-22 * slide, 0, 0], spine: [slide > 0 ? 14 * k : -8 * k, 0, 0], frontArm: [0, -20 * slide, 34 * k], backArm: [0, 20 * slide, -34 * k], head: [0, slide > 0 ? -60 * k : 50 * k, 0] });
+      hipDrop += 0.1 * k;
+    }
     if (state === 'idle') hipDrop += Math.sin(this.time * 1.4) * 0.01;
     if (state === 'walk' || state === 'getup' || state === 'mount' || state === 'bail') standTarget = 0;
     if (state === 'bail' || state === 'getup') {
@@ -272,7 +281,8 @@ export class AnimStateMachine {
     this.pushWeight = approach(this.pushWeight, state === 'push' ? 1 : 0, state === 'push' ? 9 : 7, dt);
     this.stand = state === 'mount' ? inp.mountProgress : approach(this.stand, standTarget, state === 'bail' ? 14 : 8, dt);
 
-    board.roll += this.roll;
+    // On the wheels' trailing edge, the leading one light
+    board.roll += this.roll - 0.1 * slide;
     board.pitch += this.pitch;
 
     // Added after the smoothing, which would make the arms and hips trail the feet

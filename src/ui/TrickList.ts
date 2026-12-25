@@ -19,6 +19,7 @@ const GROUPS: [string, Row[]][] = [
   ]],
   ['Flips', [...fromCatalog('flip', 'J'), ['[J] again', 'Double, then triple flip', 'x2.25, x4']]],
   ['Grabs, in the air', fromCatalog('grab', 'L')],
+  ['On flat ground', [...fromCatalog('step', 'L'), ['[S] + [A] [D]', 'Powerslide, at speed', 150]]],
   ['Grinds, near a rail or ledge', [...fromCatalog('grind', 'F'), ['[F]', 'Wall Ride, in the air beside a wall', 500], ['[K]', 'Bluntslide, in a grind', 800], ['[A] [D]', 'Balance', ''], ['[Space]', 'Pop out', '']]],
   ['On the edge of a ramp, riding straight up it', [...fromCatalog('stall', 'F'), ['[A] [D]', 'Balance', ''], ['Let go of [F]', 'Drop back in', ''], ['[Space] [J]', 'Jump or flip off the edge', '']]],
   ['In the air off a ramp', [['Nothing', 'You turn round and come down forward', 200], ['[A] [D]', 'At the edge: turn that way', ''], ['[S]', 'Stay straight and come down fakie', ''], ['[W]', 'Hold it on the curve to pump for speed', '']]],
