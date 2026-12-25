@@ -5,12 +5,18 @@ const RETURN_TIME = 0.25;
 const STRIDE_SLOW = 0.6;
 const STRIDE_FAST = 0.9;
 const STRIDE_SPEED = 15;
+/** Slow, one stroke follows the next; from here up the rider rides out each one, up to this long */
+const GLIDE_FROM = 11;
+const GLIDE_FULL = 15;
+const GLIDE_TIME = 0.9;
 
 export class PushCycle {
   private _phase: PushPhase = 'none';
   private _phaseT = 0;
   private _contactTravel = 0;
   private _stride = STRIDE_SLOW;
+  /** Seconds left of riding out the last stroke */
+  private glide = 0;
 
   get phase(): PushPhase { return this._phase; }
   /** 0 to 1 through reach or return */
@@ -23,7 +29,9 @@ export class PushCycle {
   update(dt: number, speed: number, wantPush: boolean, atMax: boolean): boolean {
     switch (this._phase) {
       case 'none':
-        if (wantPush && !atMax) { this._phase = 'reach'; this._phaseT = 0; }
+        // Letting go and asking again is asking for a stroke now
+        this.glide = wantPush ? this.glide - dt : 0;
+        if (wantPush && !atMax && this.glide <= 0) { this._phase = 'reach'; this._phaseT = 0; }
         return false;
 
       case 'reach':
@@ -45,7 +53,11 @@ export class PushCycle {
 
       case 'return':
         this._phaseT += dt / RETURN_TIME;
-        if (this._phaseT >= 1) { this._phase = 'none'; this._phaseT = 0; }
+        if (this._phaseT >= 1) {
+          this._phase = 'none';
+          this._phaseT = 0;
+          this.glide = GLIDE_TIME * Math.min(Math.max((speed - GLIDE_FROM) / (GLIDE_FULL - GLIDE_FROM), 0), 1);
+        }
         return false;
     }
   }

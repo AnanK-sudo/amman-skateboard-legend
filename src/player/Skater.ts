@@ -79,6 +79,17 @@ const PIPE_LEVEL = 0.8;
 const PIPE_LEVEL_TIME = 0.45;
 const GRAB_IN = 0.12;
 const MANUAL_MIN_SPEED = 0.5;
+/** Good wheels on smooth ground: share of the speed lost each second, and a little more that stops a slow board in the end */
+const ROLL_DRAG = 0.05;
+const ROLL_LOSS = 0.12;
+/** The same on slopes and in manuals */
+const SLOPE_DRAG = 0.3;
+/** At top speed the rider rolls until this share of it is left, then pushes again */
+const PUSH_AGAIN = 0.82;
+/** Cruising holds the speed it was switched on at, between these; it pushes again once this share is left */
+const CRUISE_MIN = 5;
+const CRUISE_MAX = 11;
+const CRUISE_AGAIN = 0.85;
 /** Steeper than this counts as a slope: light rolling friction, and running out of speed rolls you back */
 const SLOPE_MIN = THREE.MathUtils.degToRad(3);
 /** How fast the tilt eases back to level in the air, per second */
@@ -136,6 +147,11 @@ export class Skater {
   private turnSpeed = 2.5;
   private push = new PushCycle();
   private isPushing = false;
+  /** Rolling out from top speed */
+  private rollingOut = false;
+  /** The speed cruising holds, or null when it is off */
+  private cruiseSpeed: number | null = null;
+  private cruisePush = false;
 
   private groundY = 0;
   private verticalVel = 0;
@@ -258,6 +274,8 @@ export class Skater {
   /** Metres per second up, while airborne */
   get verticalSpeed(): number { return this.verticalVel; }
   get pushing(): boolean { return this.isPushing; }
+  /** Holding a speed by itself: a push now and then, no key held */
+  get cruising(): boolean { return this.cruiseSpeed !== null; }
   get pushState(): { phase: PushPhase; phaseT: number; contactTravel: number; stride: number } {
     return { phase: this.push.phase, phaseT: this.push.phaseT, contactTravel: this.push.contactTravel, stride: this.push.stride };
   }
@@ -328,6 +346,24 @@ export class Skater {
     if (this.flipId) return Math.min(this.flipTimer / this.flipDuration, 1);
     if (this.ollieTimer >= 0) return Math.min(this.ollieTimer / this.ollieDuration, 1);
     return 0;
+  }
+
+  /** Cruising on or off. On, it keeps about the speed the rider has now; W sets a new one and S ends it */
+  toggleCruise(): boolean {
+    this.cruiseSpeed = this.cruiseSpeed === null ? THREE.MathUtils.clamp(this._speed, CRUISE_MIN, CRUISE_MAX) : null;
+    this.cruisePush = false;
+    return this.cruising;
+  }
+
+  /** Whether cruising wants a push now */
+  private cruisePushes(input: SkaterInput): boolean {
+    if (this.cruiseSpeed === null) return false;
+    if (input.backward && !this.airborne && !input.forward && this.manualId === null) { this.cruiseSpeed = null; return false; }
+    if (input.forward) this.cruiseSpeed = THREE.MathUtils.clamp(this._speed, CRUISE_MIN, CRUISE_MAX);
+    if (this._speed >= this.cruiseSpeed) this.cruisePush = false;
+    else if (this._speed < this.cruiseSpeed * CRUISE_AGAIN) this.cruisePush = true;
+    // Not while getting ready to jump
+    return this.cruisePush && !this._crouched;
   }
 
   // ── Trick commands ─────────────────────────────────────────────────────────
@@ -551,6 +587,7 @@ export class Skater {
     this.jPopped = false;
     this.flipPopPending = false;
     this._crouched = false;
+    this.cruiseSpeed = null;
     this.driftX = this.driftZ = 0;
     this._spinAngle = 0;
     this.airTricks = [];
@@ -622,8 +659,10 @@ export class Skater {
     const onSurface = !this.airborne && this._grindType === null;
     const onSlope = onSurface && Math.abs(this.pitch) > SLOPE_MIN;
     // Nobody can push up a transition, or off a rail
-    const wantPush = input.forward && !input.backward && onSurface && !inManual && this.pitch <= PUSH_MAX_PITCH;
-    const thrusting = this.push.update(delta, this._speed, wantPush, this._speed >= this.maxSpeed * 0.98);
+    const asked = input.forward && !input.backward;
+    const wantPush = (this.cruisePushes(input) || asked) && onSurface && !inManual && this.pitch <= PUSH_MAX_PITCH;
+    this.rollingOut = asked && this._speed >= this.maxSpeed * (this.rollingOut ? PUSH_AGAIN : 0.98);
+    const thrusting = this.push.update(delta, this._speed, wantPush, this.rollingOut);
     this.isPushing = this.push.phase !== 'none';
     if (onRail) {
       this._speed = Math.max(GRIND_MIN_SPEED, this._speed * (1 - GRIND_DRAG * delta));
@@ -632,9 +671,8 @@ export class Skater {
     } else if (this._braking) {
       this._speed = Math.max(this._speed - this.brakeForce * delta, 0);
     } else {
-      // Rolling resistance is light between strokes and in manuals, stronger when coasting
-      // On slopes it stays light too, so gravity decides how far up a face you get
-      if (!this.airborne) this._speed *= (1 - (this.isPushing || input.forward || inManual || onSlope ? 0.3 : 2) * delta);
+      // A skateboard rolls: letting go of W is cruising, not braking. On slopes gravity decides how far up a face you get
+      if (!this.airborne) this._speed = inManual || onSlope ? this._speed * (1 - SLOPE_DRAG * delta) : Math.max(0, this._speed * (1 - ROLL_DRAG * delta) - ROLL_LOSS * delta);
       if (this._speed < 0.01 && !onSlope) this._speed = 0;
     }
     // With K pressed for a handplant the climb is easier, so an ordinary run-up makes the lip

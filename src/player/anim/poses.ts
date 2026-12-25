@@ -117,3 +117,9 @@ export const CARVE_TOE: JointPose = {
   hips: [8, 0, 0], spine: [10, 6, 0], spine1: [4, 0, 0], head: [-6, 8, 0],
   frontArm: [0, -14, 10], backArm: [0, 14, -10],
 };
+
+/** Added on top of ride when there is nothing to do but roll: taller, arms hanging loose, chest open to the way ahead */
+export const CRUISE: JointPose = {
+  hips: [-4, 0, 0], spine: [-7, 4, 0], spine1: [-4, 3, 0], head: [6, -4, 0],
+  frontArm: [0, 8, -24], frontForeArm: [0, 6, 0], backArm: [0, -6, 22], backForeArm: [0, -4, 0],
+};

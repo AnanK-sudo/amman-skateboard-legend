@@ -192,12 +192,13 @@ const minimap = new Minimap();
 const hud = new HUD(minimap);
 const touch = isTouch() ? new TouchControls() : null;
 document.body.classList.toggle('has-touch', touch !== null);
-if (touch) for (const [k, v] of [['Space', 'Jump'], ['J', 'Flip'], ['L', 'Grab'], ['F', 'Grind'], ['K', 'Move'], ['Shift', 'Manual'], ['Q', 'Spin L'], ['E', 'Spin R']]) keyNames.set(k, v);
+if (touch) for (const [k, v] of [['Space', 'Jump'], ['J', 'Flip'], ['L', 'Grab'], ['F', 'Grind'], ['K', 'Move'], ['Shift', 'Manual'], ['Q', 'Spin L'], ['E', 'Spin R'], ['C', 'Cruise']]) keyNames.set(k, v);
 
 /** What the player has managed so far, for the first-run hints */
 const did = new Set<string>();
 const hints = new Hints([
   { text: touch ? 'Hold the stick up to push, sideways to steer' : '[W] to push, [A] [D] to steer', done: () => did.has('push') },
+  { text: 'Let go and you keep rolling. [C] holds your speed for you', done: () => did.has('cruise') || did.has('ollie') },
   { text: 'Hold [Space], let go to jump', done: () => did.has('ollie') },
   { text: touch ? '[J] flips the board. Hold the stick another way for other flips' : '[J] flips the board. Add [W] [A] [S] [D] for other flips', done: () => did.has('flip') },
   { text: touch ? 'Hold [F] beside a rail or ledge to grind, balance with the stick' : 'Hold [F] beside a rail or ledge to grind, balance with [A] [D]', done: () => did.has('grind') },
@@ -821,6 +822,7 @@ function updatePlay(rawDelta: number): void {
   }
   if (input.justPressed('Tab')) { void travel(zones[(zones.indexOf(zone) + 1) % zones.length]); return; }
   if (input.justPressed('KeyR')) retry();
+  if (input.justPressed('KeyC') && riderMode.mode === 'riding') { hud.tag(skater.toggleCruise() ? 'Cruising' : 'Cruise off'); did.add('cruise'); }
 
   followCam.freeLook(input.isMouseDown(2) || pad.look.x !== 0 || pad.look.y !== 0, input.mouseDelta.x + pad.look.x * 700 * rawDelta, input.mouseDelta.y + pad.look.y * 400 * rawDelta);
   const riding = riderMode.mode === 'riding';
@@ -853,7 +855,7 @@ function updatePlay(rawDelta: number): void {
   hud.setPrompt(riderMode.canMount ? '[E] back on the board' : riderMode.mode === 'walking' ? 'Walk to your board to get back on, or [R] to start again' : balance === null && !trickSystem.comboActive ? hint : null);
   if (trickSystem.comboActive) hud.updateCombo(trickSystem.comboChain, trickSystem.comboMultiplier, trickSystem.comboScore / trickSystem.comboMultiplier, comboWindow.ratio);
   hud.setSpecial(special.value, special.ready);
-  hud.setSpeed(riding ? skater.speed : 0);
+  hud.setSpeed(riding ? skater.speed : 0, riding && skater.cruising);
   minimap.update(_focus.x, _focus.z, pose.yaw);
 
   // --- Speed and dust ---

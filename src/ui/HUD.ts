@@ -170,8 +170,8 @@ export class HUD {
   }
 
   /** Metres a second */
-  setSpeed(speed: number): void {
+  setSpeed(speed: number, cruising = false): void {
     const kmh = String(Math.round(speed * 3.6));
-    if (this.changed('speed', kmh)) this.speed.replaceChildren(kmh, el('small', null, 'km/h'));
+    if (this.changed('speed', kmh + cruising)) this.speed.replaceChildren(kmh, el('small', null, cruising ? 'km/h, cruising' : 'km/h'));
   }
 }

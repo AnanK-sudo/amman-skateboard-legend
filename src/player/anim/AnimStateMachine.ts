@@ -5,7 +5,7 @@ import type { BailView } from '../bail/BailBody';
 import { sampleFall, sampleGetup } from '../bail/falls';
 import { TRICKS } from '../tricks/catalog';
 import { JOINTS, mirrorPose, type Joint, type JointPose, type Stance, type Vec3 } from './mirror';
-import { POSES, CARVE_TOE } from './poses';
+import { POSES, CARVE_TOE, CRUISE } from './poses';
 import { walkBody } from './walkCycle';
 import { animFor, sampleTrick, type BoardPose, type Kick } from './tricks';
 
@@ -118,6 +118,8 @@ export class AnimStateMachine {
   private pushWeight = 0;
   private stand = 1;
   private walkWeight = 0;
+  /** Seconds of just rolling along */
+  private rolling = 0;
   private dark = 0;
 
   update(dt: number, inp: AnimInput): PoseFrame {
@@ -148,6 +150,15 @@ export class AnimStateMachine {
 
     if (state === 'ride' || state === 'carve' || state === 'idle') hipDrop += speedRatio * 0.08;
     if (state === 'carve') addInto(target, CARVE_TOE, toeSide);
+    // Nothing to do but roll: the rider stands up and loosens, the slower the more. Fast, they stay low
+    this.rolling = state === 'ride' ? this.rolling + dt : 0;
+    if (this.rolling > 0) {
+      const ease = Math.min(this.rolling / 1.2, 1) * (1 - Math.max(0, speedRatio - 0.6) / 0.4);
+      const shift = Math.sin(this.rolling * 0.9) * ease, breath = Math.sin(this.rolling * 1.7) * ease;
+      addInto(target, CRUISE, ease);
+      addInto(target, { hips: [0, 0, shift * 2.5], spine: [breath, shift * 3, -shift * 3], frontArm: [0, 0, breath * 3], backArm: [0, 0, -breath * 3], head: [0, shift * 8, 0] });
+      hipDrop -= 0.05 * ease;
+    }
     if (state === 'land') hipDrop += inp.shock * 0.22;
     if (state === 'charge') hipDrop = 0.12 + 0.22 * inp.crouch;
     if (state === 'push') {

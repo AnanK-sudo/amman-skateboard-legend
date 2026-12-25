@@ -10,7 +10,7 @@ const fromCatalog = (family: Family, key: string): Row[] =>
 
 const GROUPS: [string, Row[]][] = [
   ['Ride', [
-    ['[W]', 'Push', ''], ['[S]', 'Brake', ''], ['[A] [D]', 'Steer', ''],
+    ['[W]', 'Push. Let go and you keep rolling', ''], ['[C]', 'Cruise: holds your speed until you brake', ''], ['[S]', 'Brake', ''], ['[A] [D]', 'Steer', ''],
     ['[Space]', 'Ollie: hold, then let go', 50],
     ['[Q] [E]', 'Spin in the air, 180 to 900', 'x1.5 to x5'],
     ['[Space]', 'Hold it landing to soak up a drop', ''],
