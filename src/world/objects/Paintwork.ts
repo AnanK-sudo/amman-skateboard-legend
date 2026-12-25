@@ -67,10 +67,10 @@ export function wheelArch(z: number, radius: number, from: number, height = radi
   return Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI; return [z - Math.cos(a) * radius, from + Math.sin(a) * height]; });
 }
 
-/** Upright boxes standing on the ground, for a vehicle parked at position: each [from z, to z, top] */
-export function parkedBodies(boxes: [number, number, number][], width: number, position: THREE.Vector3, rotation: number, world: CANNON.World): CANNON.Body[] {
+/** Upright boxes standing on the ground, for a vehicle at position: each [from z, to z, top]. Kinematic, so the grid looks for them afresh as they move */
+export function vehicleBodies(boxes: [number, number, number][], width: number, position: THREE.Vector3, rotation: number, world: CANNON.World): CANNON.Body[] {
   return boxes.map(([z0, z1, top]) => {
-    const body = new CANNON.Body({ type: CANNON.Body.STATIC, mass: 0 });
+    const body = new CANNON.Body({ type: CANNON.Body.KINEMATIC, mass: 0 });
     body.addShape(new CANNON.Box(new CANNON.Vec3(width / 2, top / 2, (z1 - z0) / 2)));
     const at = new THREE.Vector3(0, top / 2, (z0 + z1) / 2).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotation).add(position);
     body.position.set(at.x, at.y, at.z);

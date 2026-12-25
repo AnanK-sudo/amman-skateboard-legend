@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { Paintwork, parkedBodies, wheelArch } from './Paintwork';
+import { Paintwork, vehicleBodies, wheelArch } from './Paintwork';
 
 export interface GasTruckConfig {
   /** On the ground, under the middle of the truck */
@@ -27,13 +27,14 @@ const BOTTLE = { radius: 0.17, height: 0.7 };
 export class GasTruck {
   readonly mesh: THREE.Mesh;
   readonly bodies: CANNON.Body[];
+  readonly axles: [number, number] = [AXLES[1], AXLES[0]];
 
   constructor({ position, rotation = 0 }: GasTruckConfig, world: CANNON.World) {
     this.mesh = paint();
     this.mesh.position.copy(position);
     this.mesh.rotation.y = rotation;
     // The cab is taller than the load: [from z, to z, top]
-    this.bodies = parkedBodies([[CAB, 2.24, 1.86], [-2.26, CAB, BED.floor + BOTTLE.height]], WIDTH, position, rotation, world);
+    this.bodies = vehicleBodies([[CAB, 2.24, 1.86], [-2.26, CAB, BED.floor + BOTTLE.height]], WIDTH, position, rotation, world);
   }
 }
 

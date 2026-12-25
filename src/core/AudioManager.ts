@@ -18,6 +18,8 @@ const GAS_STEP = 0.18;
 const GAS_EVERY = 17;
 /** Metres at which the truck can no longer be heard */
 const GAS_REACH = 32;
+/** Metres at which a horn dies away */
+const HORN_REACH = 45;
 
 export interface RollSound { update: (speed: number) => void; stop: () => void }
 export interface GrindSound { update: (speed: number) => void; stop: () => void }
@@ -284,6 +286,29 @@ export class AudioManager {
   }
 
   /** Body, then board, then the scrape */
+  /** A vehicle's horn, as loud as it is near */
+  playHorn(distance: number, pitch: number): void {
+    const near = Math.max(0, 1 - distance / HORN_REACH);
+    if (this.muted || near === 0) return;
+    const ctx = this.getCtx(), t = ctx.currentTime, gain = ctx.createGain(), tone = ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = 1600;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.22 * near * near, t + 0.02);
+    gain.gain.setValueAtTime(0.22 * near * near, t + 0.32);
+    gain.gain.linearRampToValueAtTime(0, t + 0.4);
+    tone.connect(gain);
+    gain.connect(this.getOutput());
+    for (const p of [pitch, pitch * 1.26]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = p;
+      osc.connect(tone);
+      osc.start(t);
+      osc.stop(t + 0.42);
+    }
+  }
+
   playBail(): void {
     if (this.muted) return;
     this.knock(110, 35, 0.24, 0.9);

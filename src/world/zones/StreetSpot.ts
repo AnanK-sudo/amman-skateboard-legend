@@ -7,9 +7,6 @@ import { Ledge } from '../objects/Ledge';
 import { Platform } from '../objects/Platform';
 import { ART_WALL, ART_WALLS } from '@/world/artWalls';
 import { Bank } from '../objects/Bank';
-import { CityBus } from '../objects/CityBus';
-import { Coaster } from '../objects/Coaster';
-import { GasTruck } from '../objects/GasTruck';
 import { LaunchRamp } from '../objects/LaunchRamp';
 import { QuarterPipe } from '../objects/QuarterPipe';
 import { createTexturedToon } from '@/shaders/GraffitiMaterial';
@@ -18,7 +15,7 @@ import { ZoneContext } from '@/world/assets/ZoneContext';
 import { placeAll, kitsFor } from '@/world/assets/place';
 import { STREET_SPOT_PEOPLE } from './layouts/streetSpot.people';
 import { STREET_SPOT_PICKUPS } from './layouts/streetSpot.pickups';
-import { STREET_SPOT_BUS, STREET_SPOT_COASTERS, STREET_SPOT_LAYOUT, STREET_SPOT_TRUCK, STREET_SPOT_VOLUMES } from './layouts/streetSpot';
+import { STREET_SPOT_LAYOUT, STREET_SPOT_VOLUMES } from './layouts/streetSpot';
 
 const SIDEWALK = createTexturedToon('sidewalk', 2, 0xe8dcc4);
 const DUMPSTER_GREEN = createTexturedToon('metal', 2, 0x4f7a58);
@@ -103,13 +100,6 @@ export class StreetSpot implements Zone {
     // Flat rail
     const flatRail = new Rail({ position: new THREE.Vector3(0, 0, 15), length: 7, height: 0.35 }, world);
     scene.add(flatRail.mesh); this.objects.push(flatRail.mesh); this.bodies.push(flatRail.body);
-
-    const vehicles = [
-      new GasTruck({ position: at(STREET_SPOT_TRUCK.x, 0, STREET_SPOT_TRUCK.z), rotation: STREET_SPOT_TRUCK.rotation }, world),
-      new CityBus({ ...STREET_SPOT_BUS, position: at(STREET_SPOT_BUS.x, 0, STREET_SPOT_BUS.z) }, world),
-      ...STREET_SPOT_COASTERS.map((c) => new Coaster({ ...c, position: at(c.x, 0, c.z) }, world)),
-    ];
-    for (const v of vehicles) { scene.add(v.mesh); this.objects.push(v.mesh); this.bodies.push(...v.bodies); }
 
     // Ground physics body — required for raycast ground detection
     const groundBody = new CANNON.Body({

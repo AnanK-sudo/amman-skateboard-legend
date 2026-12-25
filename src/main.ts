@@ -36,7 +36,7 @@ import { renderPortraits } from '@/player/skinPortraits';
 import { DECKS, deckById } from '@/world/decks';
 import type { Region } from '@/world/OpenWorld';
 import { buildOpenWorld, WORLD_LIMITS } from '@/world/worldLayout';
-import { STREET_SPOT_TRUCK } from '@/world/zones/layouts/streetSpot';
+import { createDowntownTraffic } from '@/world/traffic/downtown';
 import { createHills } from '@/world/Hills';
 import { mapShapes } from '@/world/mapShapes';
 import { library } from '@/world/assets/AssetLibrary';
@@ -212,6 +212,7 @@ let state: 'title' | 'play' | 'stopped' = 'title';
 /** The live picture behind a menu, or null when the game's own picture stands still */
 let stage: Stage | null = 'title';
 let ready = false;
+let city: ReturnType<typeof createDowntownTraffic> | null = null;
 
 function openFrom(parent: Screen, child: Screen, view: Stage | null = stage): void {
   parent.hide();
@@ -402,6 +403,9 @@ Promise.all([
     const lines = mergeGrindPaths(openWorld.grindPaths());
     for (const grindPath of lines) grindDetector.register({ grindPath });
     minimap.setWorld(WORLD_LIMITS, mapShapes(physics.world), lines.map(({ start, end }) => ({ x0: start.x, z0: start.z, x1: end.x, z1: end.z })));
+    // After the map is drawn and the scenery merged: these move
+    city = createDowntownTraffic(physics.world);
+    scene.add(...city.meshes);
     lamps = new Lamps(openWorld.lampHeads());
     scene.add(lamps.group);
     timeOfDay.set(settings.values.time);
@@ -428,10 +432,14 @@ const BIG_AIR = 1.3;
 
 const _focus = new THREE.Vector3();
 /** Where the gas seller's tune comes from */
-const gasTruck = new THREE.Vector3(STREET_SPOT_TRUCK.x, 2, STREET_SPOT_TRUCK.z).add(zones.find((z) => z.id === 'street')!.region.offset);
+const _horn = new THREE.Vector3();
 /** Points for every metre ground and every second of a manual, on top of the trick itself */
 const GRIND_METRE = 30;
 const MANUAL_SECOND = 120;
+
+/** Room kept between a vehicle and the middle of the rider, and the speed at which its nose knocks them down */
+const RIDER_WIDTH = 0.32;
+const KNOCKED_DOWN = 2;
 
 const _local = new THREE.Vector3();
 const _takeoff = new THREE.Vector3();
@@ -745,11 +753,29 @@ function updateWorld(delta: number, pickUp: boolean): void {
     hud.tag(`Found: ${p.pickups.nameOf(picked)}`, 'gold');
     showPickups();
   }
+  drive(delta);
   // Sun shadows and sky follow the rider across the city
   sun.position.copy(_focus).add(timeOfDay.sunOffset);
   lamps?.update(_focus);
   sun.target.position.copy(_focus);
   sky.position.copy(followCam.camera.position);
+}
+
+/** The traffic moves on, looks out for the rider and the loose board, and shoves aside what it still hits */
+function drive(delta: number): void {
+  if (!city) return;
+  const { traffic } = city, riding = riderMode.mode === 'riding';
+  traffic.update(delta, riding ? [riderMode.pose().feet] : [riderMode.pose().feet, board.position]);
+  if (riding) {
+    const knock = traffic.push(skater.body.position, skater.feet.y, RIDER_WIDTH);
+    if (knock?.nose && knock.speed > KNOCKED_DOWN && state === 'play') bail('wall', Math.max(knock.speed, skater.speed));
+  } else {
+    traffic.push(riderMode.riderFeet, riderMode.riderFeet.y, RIDER_WIDTH);
+    traffic.push(walker.position, walker.position.y, RIDER_WIDTH);
+    traffic.push(board.position, board.position.y, RIDER_WIDTH);
+  }
+  const honks = traffic.consumeHonks();
+  if (touched) for (const h of honks) audio.playHorn(Math.hypot(h.x - _focus.x, h.z - _focus.z), h.pitch);
 }
 
 function showPickups(): void {
@@ -875,10 +901,10 @@ const engine = new Engine({
     if (touched) {
       citySound ??= audio.playCity();
       citySound?.update(delta);
-      if (ready) {
+      if (ready && city) {
         truckSound ??= audio.playGasTruck();
         // Two tunes at once is a racket: the band is out of the way by the time the truck is halfway up
-        music.setAside(Math.min(1, 2 * (truckSound?.update(_focus.distanceTo(gasTruck)) ?? 0)));
+        music.setAside(Math.min(1, 2 * (truckSound?.update(_focus.distanceTo(_horn.copy(city.truck.position).setY(2))) ?? 0)));
       }
     }
     if (state === 'play') updatePlay(delta);
@@ -922,5 +948,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, trickSystem, run, goals, quality, settings, placeAt, timeOfDay } });
+  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, trickSystem, run, goals, quality, settings, placeAt, timeOfDay, get city() { return city; } } });
 }

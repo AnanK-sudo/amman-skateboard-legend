@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { Paintwork, parkedBodies, wheelArch } from './Paintwork';
+import { Paintwork, vehicleBodies, wheelArch } from './Paintwork';
 import { paintedSign } from './PaintedSign';
 
 export interface CoasterConfig {
@@ -31,6 +31,7 @@ const WHEEL = 0.38;
 export class Coaster {
   readonly mesh = new THREE.Group();
   readonly bodies: CANNON.Body[];
+  readonly axles: [number, number] = [AXLES[0], AXLES[1]];
 
   constructor({ position, rotation = 0, paint, route }: CoasterConfig, world: CANNON.World) {
     this.mesh.name = 'coaster';
@@ -43,7 +44,7 @@ export class Coaster {
       board.rotation.y = (s * Math.PI) / 2;
       this.mesh.add(board);
     }
-    this.bodies = parkedBodies([[BACK - 0.05, FRONT + 0.08, HEIGHT]], WIDTH, position, rotation, world);
+    this.bodies = vehicleBodies([[BACK - 0.05, FRONT + 0.08, HEIGHT]], WIDTH, position, rotation, world);
   }
 }
 
