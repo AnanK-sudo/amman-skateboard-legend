@@ -11,7 +11,7 @@ Claude: read this whole file at the start of every session, on either laptop. Fo
 
 Overwrite this section at the end of every session. It stands in for Claude's memory, which stays on the laptop where it was written.
 
-- **Updated:** 2026-12-17, laptop B
+- **Updated:** 2026-12-25, laptop B
 - **Branch with the latest work:** `main`
 - **Live:** https://skate.var.it.com, same as `main` (menus, HUD, two-minute run, settings, sky, bowls, gaps, music; deployed 2026-12-17). Run `npm ci` after pulling: the fonts are new packages.
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done. Deploying from it needs the two Windows fixes under "Deploy".
@@ -30,6 +30,18 @@ Overwrite this section at the end of every session. It stands in for Claude's me
 - **Newest tricks:** copings grind all the way round the bowls (`GrindDetector.carryOn`); wall rides are `catchWall` and `rideWall` in `Skater.ts`. Ground murals and the two painted walls are in `Murals.ts` and `artWalls.ts`. After a bail, walking up to the board gets you on it.
 - **Downtown traffic:** the gas truck, the crimson rapid bus and three Coasters drive one-way round the plaza. `src/world/traffic/`: `StreetLoop.ts` is the line, `Traffic.ts` the driving (stops, queues, brakes and horns for the rider, `push` when one still gets hit), `downtown.ts` who drives. The loop, stops and routes are `STREET_SPOT_TRAFFIC` in the downtown layout. Keep the loop clear: `tests/world/traffic/` drives it against every solid prop. Vehicles are KINEMATIC bodies, added after the bake.
 - **Vehicles:** `GasTruck.ts`, `CityBus.ts`, `Coaster.ts` (paint jobs in `COASTER_PAINTS`), built with `Paintwork.ts`, lettered by `PaintedSign.ts`. The truck's tune is `playGasTruck` in `AudioManager.ts`, heard within 32 m; `Music.setAside` lowers the band beside it.
+- **Next level (2026-12-25), branch `feat/next-level` until its pull request is merged, not live yet.** Design and table of pieces: `docs/superpowers/specs/2026-12-25-next-level-design.md` and the plan of the same name.
+  - Riding: C cruises (`Skater.cruising`), W only pushes when speed is needed (`PushCycle.ts`), and rolling keeps speed. Pumping with W on a curve.
+  - Ramps: airs turn round by themselves (hold S early to come back fakie), F straight up a ramp is a lip trick on the coping (`tricks/stalls.ts`, poses in `anim/rampPose.ts`), a slow roll off the deck drops in. Strips: `/pose-lab.html?s=pipe`, `?s=stalls`, `?s=steps`, `?s=powerslide`.
+  - Camera: `cameraViews.ts`, V or Settings. Close is the default.
+  - Scoring: `StyleRank.ts` (D to S+), landing quality in `LandingJudge.ts`, worn tricks in `Staleness`, the signature word. The music follows the rank.
+  - Boards: `progression/boards/`, on this browser only; medals in `medals.ts`, the daily run in `daily.ts`. An online store would replace `LocalLeaderboardStore`.
+  - Ghost: `player/ghost/`. A new field in `SkaterAnimState` must be added at the end of `channels.ts`, or the ghost will not show it.
+  - Riders: stats and traits in `player/riderStats.ts`. New movement code should read `skater.rider`.
+  - Runs: letters, tapes and spots in `progression/runGoals/`, places in `layouts/<zone>.goals.ts` and `world/spots.ts`.
+  - Traffic tricks: `player/city/`, holding on to a bumper with F and near misses.
+  - Not checked by a person: every new sound, and how hard the medal and spot scores are.
+  - `tools/shots/route.ts` reports one block at the Skate Park gate. It does so on `main` before this work as well.
 - **Next:** what is unticked in `docs/superpowers/plans/2026-12-17-overnight.md`, section C.
 - **Where to tune:** `LandingJudge.ts` (bail strictness), `src/player/tricks/catalog.ts` (trick timing), `src/player/anim/poses.ts` and `src/player/anim/tricks.ts` (poses). With `npm run dev` running, `/pose-lab.html` shows poses from four angles, and `/pose-lab.html?s=fall&fall=all` shows every fall frame by frame (`&skin=alien`, `&view=front`, `&side=-1`).
 

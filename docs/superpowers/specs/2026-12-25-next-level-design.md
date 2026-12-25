@@ -27,7 +27,8 @@ Sources and numbers came from four research agents on 2026-12-25. Several classi
 6. **Ghost.** Your best run in each zone rides beside you.
 7. **Riders.** Five stats and one trait each. Every rider has the same total, so boards stay fair.
 8. **Run goals.** Letters A-M-M-A-N, three score tiers and a hidden cassette in each zone; spot battles.
-9. **Street tricks.** Powerslide, boneless, no comply, wall plant.
+9. **Street tricks.** Powerslide, boneless, no comply. (Wall plant was planned and left out: K up a quarter pipe already gives handplants.)
+10. **Camera views.** Close (the new default, the rider about twice as large), Far (the old one), Film and Rider's eyes. V steps through them, and Settings has a row.
 
 ## Left out, on purpose
 
