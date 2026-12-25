@@ -14,10 +14,12 @@ export interface SettingsData {
   /** Slow motion, freezes and the big-move camera */
   slowMotion: boolean;
   hints: boolean;
+  /** Ride against the best run of the zone */
+  ghost: boolean;
 }
 
 const KEY = 'anan_skate_settings';
-const DEFAULTS: SettingsData = { time: 'auto', sound: 0.8, music: 0.5, quality: 'auto', view: 'close', shake: true, slowMotion: true, hints: true };
+const DEFAULTS: SettingsData = { time: 'auto', sound: 0.8, music: 0.5, quality: 'auto', view: 'close', shake: true, slowMotion: true, hints: true, ghost: true };
 
 /** Player preferences, saved as they change */
 export class Settings {

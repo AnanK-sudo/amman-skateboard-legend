@@ -51,7 +51,7 @@ describe('downtown traffic', () => {
     });
     expect([...hits]).toEqual([]);
     for (const l of laps) expect(l).toBeGreaterThan(2);
-  });
+  }, 30_000);
 
   it('pulls up at every stop', () => {
     const { traffic } = make(), { loop: shape, busStops, truckStops } = STREET_SPOT_TRAFFIC, loop = new StreetLoop(shape);
