@@ -7,6 +7,8 @@ import { TRICKS } from '../tricks/catalog';
 import { JOINTS, mirrorPose, type Joint, type JointPose, type Stance, type Vec3 } from './mirror';
 import { POSES, CARVE_TOE, CRUISE } from './poses';
 import { walkBody } from './walkCycle';
+import { inVertAir, onRamp, rampWeight } from './rampPose';
+import { STALLS } from '../tricks/stalls';
 import { animFor, sampleTrick, type BoardPose, type Kick } from './tricks';
 
 export type BaseState =
@@ -42,6 +44,10 @@ export interface AnimInput {
   manualBalance: number | null;
   /** Grind needle -1 (left) to 1 (right), or null */
   grindBalance?: number | null;
+  /** Tilt of the ground along the heading, radians, positive climbing */
+  slope?: number;
+  /** An air off a pipe: the share of it done, and which way the rider turns round in it; null for any other air */
+  vertAir?: { t: number; turn: number } | null;
   /** Effective stance: fakie riding passes the mirrored stance */
   stance: Stance;
 }
@@ -65,6 +71,8 @@ export interface PoseFrame {
   grindSlide: number;
   /** 0 to 1: the board turned over for a darkslide */
   dark: number;
+  /** Metres the hips are off the middle of the board, toward the tail */
+  hipShift: number;
   cameraMoment: boolean;
   /** 0 to 1, how far the body has turned toward the push stance */
   pushWeight: number;
@@ -121,6 +129,9 @@ export class AnimStateMachine {
   /** Seconds of just rolling along */
   private rolling = 0;
   private dark = 0;
+  private hipShift = 0;
+  /** Pitch, roll, lift and slide of a board on the coping, easing in and out */
+  private stallBoard: [number, number, number, number] = [0, 0, 0, 0];
 
   update(dt: number, inp: AnimInput): PoseFrame {
     this.time += dt;
@@ -160,6 +171,19 @@ export class AnimStateMachine {
       hipDrop -= 0.05 * ease;
     }
     if (state === 'land') hipDrop += inp.shock * 0.22;
+    const ramp = inp.grounded && riding ? rampWeight(inp.slope ?? 0) : 0;
+    if (ramp > 0 && (state === 'ride' || state === 'carve' || state === 'land' || state === 'push' || state === 'charge')) {
+      const r = onRamp(inp.slope!);
+      // Crouched for a pop the legs stay folded; a landing stays as low as it hit
+      if (state !== 'charge') hipDrop = hipDrop + ((state === 'land' ? Math.max(r.hipDrop, hipDrop * 0.8) : r.hipDrop) - hipDrop) * ramp;
+      addInto(target, r.joints, ramp * (state === 'charge' ? 0.4 : 1));
+    }
+    const vert = !inp.grounded && riding && (state === 'pop' || state === 'air') ? inp.vertAir ?? null : null;
+    if (vert) {
+      const v = inVertAir(vert.t, vert.turn);
+      hipDrop = v.hipDrop;
+      addInto(target, v.joints);
+    }
     if (state === 'charge') hipDrop = 0.12 + 0.22 * inp.crouch;
     if (state === 'push') {
       // Arms counter-swing against the pushing leg
@@ -202,18 +226,36 @@ export class AnimStateMachine {
       Object.assign(board, trickDef.board(inp.trickProgress));
       if (!inp.grounded) board.lift += TUCK_LIFT * (inp.airTuck ?? 0) * Math.sin(Math.PI * Math.min(inp.trickProgress, 1));
     }
-    let grindYaw = 0, grindSlide = 0, dark = 0;
+    let grindYaw = 0, grindSlide = 0, dark = 0, hipShift = 0;
     if (state === 'grind' && inp.grindType) {
       const g = TRICKS[inp.grindType]?.grind;
       if (g) { board.pitch += g.pitch; board.roll += g.roll; grindYaw = g.yaw; grindSlide = g.slide; dark = g.dark ? 1 : 0; }
     }
+
+    const stall = state === 'grind' && inp.grindType ? STALLS[inp.grindType] : undefined;
+    if (stall) {
+      board.pitch += stall.pitch;
+      board.roll += stall.roll;
+      board.lift += stall.lift;
+      grindYaw = stall.yaw;
+      grindSlide = -stall.slide;
+      hipShift = stall.hips;
+      hipDrop += stall.hipDrop - POSES.grind.hipDrop;
+      addInto(target, stall.joints);
+    }
+    // The board of a stall settles onto the coping with the body, not at once
+    const settle = (c: number, t: number): number => approach(c, t, 16, dt);
+    this.stallBoard = [settle(this.stallBoard[0], stall ? board.pitch : 0), settle(this.stallBoard[1], stall ? board.roll : 0), settle(this.stallBoard[2], stall ? board.lift : 0), settle(this.stallBoard[3], stall ? grindSlide : 0)];
+    if (stall) { [board.pitch, board.roll, board.lift, grindSlide] = this.stallBoard; }
+    else if (riding && state !== 'grind') { board.pitch += this.stallBoard[0]; board.roll += this.stallBoard[1]; board.lift += this.stallBoard[2]; grindSlide = this.stallBoard[3]; }
+    this.hipShift = approach(this.hipShift, hipShift, 14, dt);
 
     this.dark = approach(this.dark, dark, 14, dt);
     if (this.dark < 0.01) this.dark = 0;
 
     // ── Smooth toward target ──
     const fast = trickDef || state === 'pop' || state === 'land' || state === 'bail' || state === 'charge';
-    const rate = fast ? 22 : 10;
+    const rate = fast || vert || ramp > 0.5 ? 22 : 10;
     for (const j of JOINTS) {
       const c = this.joints[j], t = target[j];
       this.joints[j] = [approach(c[0], t[0], rate, dt), approach(c[1], t[1], rate, dt), approach(c[2], t[2], rate, dt)];
@@ -250,6 +292,7 @@ export class AnimStateMachine {
       grindYaw,
       grindSlide,
       dark: this.dark,
+      hipShift: this.hipShift,
       cameraMoment: riding && (inp.grinding || (trickDef?.cameraMoment ?? false)),
       pushWeight: this.pushWeight,
       bodyYaw: this.pushWeight * PUSH_BODY_YAW,

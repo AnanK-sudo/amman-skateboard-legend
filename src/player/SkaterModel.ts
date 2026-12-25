@@ -33,6 +33,8 @@ export interface SkaterAnimState {
   grindType: string | null;
   crouch: number;
   airTuck?: number;
+  /** An air off a pipe, see Skater.vertAir */
+  vertAir?: { t: number; turn: number } | null;
   manualBalance: number | null;
   grindBalance?: number | null;
   /** Signed radians of spin this air */
@@ -221,6 +223,7 @@ export class SkaterModel {
       walkSpeed: state.walkSpeed, stridePhase: state.stridePhase,
       trick: state.trick, trickProgress: state.trickProgress, shock: state.shock, crouch: state.crouch, airTuck: state.airTuck,
       manualBalance: state.manualBalance, grindBalance: state.grindBalance, stance: this.stance,
+      slope: state.slopePitch, vertAir: state.vertAir,
     });
     this.frame = f;
 
@@ -242,6 +245,7 @@ export class SkaterModel {
     const stand = bail ? 0 : f.stand;
     this.stanceRoot.rotation.y = stand * (STANCE_YAW[this.stance] + f.bodyYaw * sign) + this.bodyYaw;
     this.stanceRoot.position.y = BOARD.DECK_TOP * stand;
+    this.stanceRoot.position.z = riding ? -f.hipShift : 0;
     this.bodyTilt.position.set(0, 0, 0);
     this.bodyTilt.quaternion.identity();
 

@@ -12,6 +12,9 @@ export interface AirSummary {
   halfTurns: number;
   grabTicks: number;
   ollied: boolean;
+  offPipe?: boolean;
+  /** The half turn was only the way round to come back down nose first: it names the air and is not a spin */
+  airTurn?: 'Frontside' | 'Backside' | null;
 }
 
 export class TrickSystem {
@@ -53,9 +56,10 @@ export class TrickSystem {
 
   /** Scores everything from one clean air: spins multiply and prefix the flips and grabs */
   landAir(air: AirSummary, fakie: boolean): LandedTrick[] {
-    const spin = spinTrick(air.halfTurns);
-    const mult = SPIN_MULTIPLIER[Math.min(Math.abs(air.halfTurns), SPIN_MULTIPLIER.length - 1)];
-    const prefix = (fakie ? 'Fakie ' : '') + (spin ? `${spin.name} ` : '');
+    const halfTurns = air.airTurn ? 0 : air.halfTurns;
+    const spin = spinTrick(halfTurns);
+    const mult = SPIN_MULTIPLIER[Math.min(Math.abs(halfTurns), SPIN_MULTIPLIER.length - 1)];
+    const prefix = (fakie ? 'Fakie ' : '') + (air.airTurn ? `${air.airTurn} ` : '') + (spin ? `${spin.name} ` : '');
     const lastGrab = [...air.airTricks].reverse().find(id => TRICKS[id]?.family === 'grab');
 
     if (air.airTricks.length > 0) {
@@ -69,6 +73,7 @@ export class TrickSystem {
       });
     }
     if (spin) return [this.landTrick(spin.id, { name: (fakie ? 'Fakie ' : '') + spin.name })];
+    if (air.offPipe) return [this.landTrick('vert_air', { name: `${prefix}Air` })];
     if (air.ollied) return [this.landTrick('ollie', { name: (fakie ? 'Fakie ' : '') + 'Ollie' })];
     return [];
   }

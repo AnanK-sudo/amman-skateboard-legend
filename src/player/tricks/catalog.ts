@@ -1,4 +1,4 @@
-export type Family = 'ollie' | 'flip' | 'grab' | 'grind' | 'manual' | 'revert' | 'spin' | 'move';
+export type Family = 'ollie' | 'flip' | 'grab' | 'grind' | 'stall' | 'air' | 'manual' | 'revert' | 'spin' | 'move';
 
 /** Direction held at the moment the trick button is pressed */
 export type Dir = 'none' | 'W' | 'S' | 'A' | 'D' | 'WA' | 'WD' | 'SA' | 'SD';
@@ -46,6 +46,8 @@ const grab = (id: string, name: string, dir: Dir, score: number, hand: 'front' |
 const grind = (id: string, name: string, dir: Dir, score: number, g: Partial<GrindAngle>): TrickDef =>
   ({ id, name, family: 'grind', dir, score, grind: { yaw: 0, pitch: 0, roll: 0, slide: 0, ...g } });
 
+const stall = (id: string, name: string, dir: Dir, score: number): TrickDef => ({ id, name, family: 'stall', dir, score });
+
 const move = (id: string, name: string, score: number): TrickDef => ({ id, name, family: 'move', score });
 
 const LIST: TrickDef[] = [
@@ -77,10 +79,24 @@ const LIST: TrickDef[] = [
   grind('noseslide',   'Noseslide',  'WD',   600, { yaw: 0.25, pitch: -0.08, slide: 0.32 }),
   grind('tailslide',   'Tailslide',  'SA',   650, { yaw: -0.25, pitch: 0.08, slide: -0.32 }),
 
+  // On the coping: where the board and the body are is in stalls.ts
+  stall('axle_stall',     'Axle Stall',      'none', 300),
+  stall('rock_to_fakie',  'Rock to Fakie',   'W',    350),
+  stall('tail_stall',     'Tail Stall',      'S',    400),
+  stall('smith_stall',    'Smith Stall',     'A',    500),
+  stall('feeble_stall',   'Feeble Stall',    'D',    500),
+  stall('nose_stall',     'Nose Stall',      'WA',   450),
+  stall('disaster',       'Disaster',        'WD',   600),
+  stall('blunt_to_fakie', 'Blunt to Fakie',  'SA',   700),
+  stall('pivot_to_fakie', 'Pivot to Fakie',  'SD',   400),
+
   { id: 'manual',      name: 'Manual',      family: 'manual', dir: 'none', score: 100 },
   { id: 'nose_manual', name: 'Nose Manual', family: 'manual', dir: 'W',    score: 150 },
   { id: 'wallride',    name: 'Wall Ride',   family: 'grind', score: 500 },
   { id: 'revert',      name: 'Revert',      family: 'revert', score: 100 },
+
+  { id: 'vert_air', name: 'Air', family: 'air', score: 200 },
+  { id: 'drop_in', name: 'Drop In', family: 'air', score: 100 },
 
   { id: 'spin_180', name: '180', family: 'spin', score: 250 },
   { id: 'spin_360', name: '360', family: 'spin', score: 400 },

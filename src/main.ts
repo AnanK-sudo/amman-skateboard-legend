@@ -29,6 +29,7 @@ import { ComboWindow } from '@/player/ComboWindow';
 import { GrindDetector } from '@/player/GrindDetector';
 import { mergeGrindPaths } from '@/player/grindMerge';
 import { isSignature } from '@/player/tricks/moves';
+import { isStall } from '@/player/tricks/stalls';
 import { Customization } from '@/player/Customization';
 import { SkaterModel, loadOriginalSkater } from '@/player/SkaterModel';
 import { availableSkins, skinById, SkinLoader, SkinSwitcher } from '@/player/skins';
@@ -119,6 +120,7 @@ const skaterModel = new SkaterModel(scene);
 skaterModel.setStance(save.stance);
 skaterModel.setDeck(save.equippedBoard);
 const grindDetector = new GrindDetector();
+skater.findCoping = (at, reach) => grindDetector.nearest(at, reach);
 
 const customization = new Customization();
 const skins = availableSkins(import.meta.env.VITE_PEOPLE !== 'off');
@@ -204,6 +206,7 @@ const hints = new Hints([
   { text: touch ? 'Hold [F] beside a rail or ledge to grind, balance with the stick' : 'Hold [F] beside a rail or ledge to grind, balance with [A] [D]', done: () => did.has('grind') },
   { text: touch ? '[Shift] lifts into a manual. Balance with the stick' : '[Shift] lifts into a manual. Balance with [W] [S]', done: () => did.has('manual') },
   { text: 'Link different tricks before the bar runs out: each one multiplies', done: () => did.has('combo') },
+  { text: 'Ride straight up a quarter pipe holding [F] to stop on the edge. Let go to drop back in', done: () => did.has('stall') },
   { text: 'Go up a quarter pipe and press [K] in the air', done: () => did.has('move') },
 ]);
 
@@ -437,6 +440,7 @@ const _horn = new THREE.Vector3();
 /** Points for every metre ground and every second of a manual, on top of the trick itself */
 const GRIND_METRE = 30;
 const MANUAL_SECOND = 120;
+const STALL_SECOND = 260;
 
 /** Room kept between a vehicle and the middle of the rider, and the speed at which its nose knocks them down */
 const RIDER_WIDTH = 0.32;
@@ -445,9 +449,9 @@ const KNOCKED_DOWN = 2;
 const _local = new THREE.Vector3();
 const _takeoff = new THREE.Vector3();
 
-function readInput(flipHeld: string | null): SkaterInput {
+function readInput(flipHeld: string | null, stall: string | null): SkaterInput {
   return {
-    flipHeld,
+    flipHeld, stall,
     wallHeld: input.isDown('KeyF'),
     forward: input.isDown('KeyW'), backward: input.isDown('KeyS'), left: input.isDown('KeyA'), right: input.isDown('KeyD'),
     ollieHeld: input.isDown('Space'), spinLeft: input.isDown('KeyQ'), spinRight: input.isDown('KeyE'),
@@ -606,7 +610,8 @@ function ride(delta: number): void {
   if (presses.manual) skater.pressShift(presses.manual);
   const wasGrounded = skater.isGrounded;
   _takeoff.copy(skater.position).sub(zone.region.offset);
-  skater.update(delta, readInput(presses.flipHeld));
+  skater.chest = skaterModel.chestSide > 0 ? 1 : -1;
+  skater.update(delta, readInput(presses.flipHeld, presses.stall));
   if (skater.consumeFlipPop()) { audio.playOlliePop(); audio.playFlipSwoosh(); did.add('flip'); }
   if (wasGrounded && skater.isAirborne && input.justReleased('Space')) { audio.playOlliePop(); did.add('ollie'); }
   if (wasGrounded && skater.isAirborne) gaps.leave(_takeoff.x, _takeoff.z);
@@ -642,7 +647,7 @@ function ride(delta: number): void {
   const wasGrinding = grindDetector.isGrinding;
   // Popped off the rail with Space or J
   if (wasGrinding && skater.grindType === null) grindDetector.release();
-  const grind = grindDetector.update(skater.feet, input.isDown('KeyF'), delta, { yaw: skater.yaw, speed: skater.speed, ready: skater.readyToGrind });
+  const grind = grindDetector.update(skater.feet, input.isDown('KeyF') && !skater.lipBound && !skater.stallTrick, delta, { yaw: skater.yaw, speed: skater.speed, ready: skater.readyToGrind });
   if (grind) {
     if (wasGrinding) skater.rideRail(grind.position, grind.yaw);
     else skater.startGrind(presses.grind ?? 'fifty_fifty', grind);
@@ -680,10 +685,17 @@ function ride(delta: number): void {
     }
     if (skater.wallRiding) trickSystem.extend(skater.speed * delta * GRIND_METRE);
     if (skater.manualTrick !== null && trickSystem.comboActive) trickSystem.extend(delta * MANUAL_SECOND);
-    for (const id of skater.consumeStarted()) trickSystem.landTrick(id);
+    for (const id of skater.consumeStarted()) {
+      trickSystem.landTrick(id);
+      if (!isStall(id)) continue;
+      did.add('stall');
+      audio.playLand(0.6);
+      sparks.emit(skater.feet.x, skater.feet.y, skater.feet.z, 8);
+    }
+    if (skater.stallTrick !== null) trickSystem.extend(delta * STALL_SECOND);
   }
   // Only plain riding runs the combo down, and then it is banked
-  const linking = skater.isAirborne || skater.grindType !== null || skater.manualTrick !== null || skater.onRamp;
+  const linking = skater.isAirborne || skater.grindType !== null || skater.manualTrick !== null || skater.onRamp || skater.stallTrick !== null;
   if (comboWindow.update(delta, trickSystem.comboActive, linking)) cashOut();
   special.update(delta, trickSystem.comboActive);
   safeSpot.update(delta, skater);
@@ -692,7 +704,8 @@ function ride(delta: number): void {
 
 function land(landing: NonNullable<ReturnType<Skater['consumeLanding']>>): void {
   const fakieBefore = skater.fakie;
-  trickSystem.landAir(landing, fakieBefore);
+  const airTurn = landing.airTurn === 0 ? null : landing.airTurn * skater.chest > 0 ? 'Frontside' : 'Backside';
+  trickSystem.landAir({ ...landing, airTurn }, fakieBefore);
   skater.landClean(landing.halfTurns + landing.moveTurns);
   clearGaps();
   const level = landingLevel(landing, trickSystem.comboMultiplier);
@@ -726,8 +739,8 @@ function drawRider(delta: number, pose: ReturnType<RiderMode['pose']>): void {
     speed: skater.speed, maxSpeed: skater.maxSpeed, isGrounded: skater.isGrounded, shock: skater.shock,
     trick: skater.trick, trickProgress: skater.trickProgress, pushState: skater.pushState,
     turn: skater.turnInput, braking: skater.braking,
-    grinding: riding && grindDetector.isGrinding, grindType: skater.grindType,
-    crouch: skater.crouch, airTuck: skater.airTuck, manualBalance: skater.manualBalance, grindBalance: skater.grindBalance, spinAngle: skater.spinAngle, fakie: skater.fakie,
+    grinding: riding && (skater.stallTrick !== null || grindDetector.isGrinding), grindType: skater.stallTrick ?? skater.grindType, vertAir: skater.vertAir,
+    crouch: skater.crouch, airTuck: skater.airTuck, manualBalance: skater.manualBalance, grindBalance: skater.grindBalance ?? skater.stallBalance, spinAngle: skater.spinAngle, fakie: skater.fakie,
     slopePitch: pose.pitch, slopeRoll: pose.roll,
     bail: riderMode.bailView, mountProgress: riderMode.mountProgress,
     walkSpeed: walker.speed, stridePhase: walker.stridePhase,
@@ -848,7 +861,7 @@ function updatePlay(rawDelta: number): void {
   if (settings.values.shake) followCam.camera.position.add(shake);
 
   // --- HUD ---
-  const rail = skater.grindBalance;
+  const rail = skater.grindBalance ?? skater.stallBalance;
   const balance = riding ? rail ?? skater.manualBalance : null;
   hud.setBalance(balance, rail === null ? ['S', 'W'] : ['A', 'D']);
   const hint = settings.values.hints && riding ? hints.update(delta) : null;

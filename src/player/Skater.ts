@@ -7,6 +7,7 @@ import { TRICKS, withMoreTurns } from './tricks/catalog';
 import { MOVES, isSignature, moveFor, moveTurned } from './tricks/moves';
 import { progressWithMoreTurns } from './anim/flipCurve';
 import { ManualBalance } from './tricks/ManualBalance';
+import { STALLS } from './tricks/stalls';
 import { judgeLanding, type LandingSnapshot } from './LandingJudge';
 import type { FramingCue } from './TrickFraming';
 
@@ -23,6 +24,8 @@ export interface SkaterInput {
   flipHeld?: string | null;
   /** F held: near a wall in the air, ride along it */
   wallHeld?: boolean;
+  /** F held: the lip trick for the direction held, if the coping of a ramp comes up */
+  stall?: string | null;
 }
 
 /** A trick id from the catalog, or none */
@@ -42,6 +45,8 @@ export interface LandingEvent {
   offPipe: boolean;
   /** Half turns that were part of a K move; they score with the move, not as a spin */
   moveTurns: number;
+  /** The rider only turned round to come back down nose first: 1 left, -1 right, 0 anything else. Not a spin */
+  airTurn: -1 | 0 | 1;
 }
 
 /** What became of a K press */
@@ -74,9 +79,35 @@ const MOVE_EARLY = 0.3;
 /** On a face steeper than this K waits for the lip: a handplant */
 const PLANT_PITCH = THREE.MathUtils.degToRad(20);
 const PLANT_CLIMB = 0.6;
-/** How far the body levels out in the middle of a pipe air, and how long it takes */
-const PIPE_LEVEL = 0.8;
+/**
+ * How far the body levels out in the middle of a pipe air: a skater stays nearly square to the face, turning about the
+ * deck, and only somersaults need to be upright. How long it takes, and how fast it goes from one to the other.
+ */
+const PIPE_LEVEL = { turn: 0.34, straight: 0.4, spin: 0.45, move: 0.8 };
 const PIPE_LEVEL_TIME = 0.45;
+const PIPE_LEVEL_RATE = 6;
+/** The shares of an air off a pipe between which the rider turns round, and how early S has to be held to stay fakie */
+const AIR_TURN_FROM = 0.06;
+const AIR_TURN_TO = 0.88;
+const STRAIGHT_UNTIL = 0.3;
+/** Pumping: share of the speed gained for every radian a transition bends under a rider holding W */
+const PUMP = 0.075;
+const PUMP_FROM = THREE.MathUtils.degToRad(8);
+/** Lip tricks: a face at least this steep, ridden this square to the coping, caught this close to it */
+const LIP_PITCH = THREE.MathUtils.degToRad(40);
+const LIP_SQUARE = 0.77;
+const LIP_REACH = 0.42;
+/** Out of the air the coping is caught a little above it too */
+const LIP_ABOVE = 0.2;
+/** Shortest stall, the harder each second makes the needle, the speed down the face after it, and the hop out of it */
+const STALL_MIN = 0.3;
+const DROP_SPEED = 2.2;
+const HOP_OUT = 6.2;
+/** From the deck or the coping onto the face: how long the body takes to follow the board, and how slow it has to be */
+const DROP_IN_TIME = 0.3;
+const DROP_IN_MAX = 7;
+/** Just past the coping, where the wheels meet the face */
+const OVER_LIP = 0.03;
 const GRAB_IN = 0.12;
 const MANUAL_MIN_SPEED = 0.5;
 /** Good wheels on smooth ground: share of the speed lost each second, and a little more that stops a slow board in the end */
@@ -211,6 +242,23 @@ export class Skater {
   private moveResult: MoveResult | null = null;
   private plantY: number | null = null;
 
+  // Ramps
+  /** Finds the coping near a point; set by main */
+  findCoping: ((p: { x: number; y: number; z: number }, reach: number) => { x: number; y: number; z: number; yaw: number } | null) | null = null;
+  /** The side of travel the chest is on, 1 right (regular): it decides which turn is the natural one. Set by main */
+  chest: 1 | -1 = 1;
+  /** Which way this pipe air turns round by itself, 0 when it does not */
+  private airTurn: -1 | 0 | 1 = 0;
+  private level = 0;
+  /** Level direction out of the last steep face */
+  private faceX = 0;
+  private faceZ = 0;
+  private stall: { id: string; time: number; x: number; y: number; z: number } | null = null;
+  /** F has to be let go before the coping is caught again */
+  private stallSpent = false;
+  /** Dropping in: seconds left, and the tilt, turn and height it eases from */
+  private drop = { left: 0, pitch: 0, turn: 0, height: 0 };
+
   // Animation-facing trick state
   private flipId: string | null = null;
   private flipTimer = 0;
@@ -286,10 +334,24 @@ export class Skater {
   get crouch(): number { return this._crouched ? Math.max(0.5, Math.min(this.charge / OLLIE_CHARGE, 1)) : 0; }
   get crouched(): boolean { return this._crouched; }
   /** Signed radians of spin this air; left is positive */
-  get spinAngle(): number { return this._spinAngle + this.revertSpin + this.moveSpin; }
+  get spinAngle(): number { return this._spinAngle + this.revertSpin + this.moveSpin + this.drop.turn * this.dropLeft; }
   private get moveSpin(): number {
     const turning = this.moveId ? (MOVES[this.moveId].halfTurns ?? 0) * moveTurned(this.moveTimer / this.moveDuration) : 0;
     return Math.PI * (this.movedTurns + turning * this.moveSide);
+  }
+  /** 1 at the start of dropping in, easing to 0 */
+  private get dropLeft(): number { return THREE.MathUtils.smoothstep(this.drop.left / DROP_IN_TIME, 0, 1); }
+  /** The lip trick being held */
+  get stallTrick(): string | null { return this.stall?.id ?? null; }
+  /** Heading for a coping square on, on the face or above it: F means a lip trick there, not a grind along it */
+  get lipBound(): boolean {
+    const steep = this.airborne ? this.offPipe : this.pitch > LIP_PITCH;
+    return steep && -(Math.sin(this._yaw) * this.faceX + Math.cos(this._yaw) * this.faceZ) > LIP_SQUARE;
+  }
+  /** An air off a pipe: how much of it is done, and the way the rider turns round in it (1 with the chest toward the coping, -1 with the back) */
+  get vertAir(): { t: number; turn: number } | null {
+    if (!this.airborne || !this.offPipe || this.moveId) return null;
+    return { t: this.airTime / Math.max(0.01, this.airTime + this.flightLeft), turn: this.airTurn * this.chest };
   }
   private get gravity(): number { return this.offPipe ? GRAVITY * PIPE_GRAVITY : GRAVITY; }
   /** Seconds until the board is back at the height of the ground below */
@@ -305,6 +367,8 @@ export class Skater {
   get manualTrick(): string | null { return this.manualId; }
   /** Needle while grinding, -1 left to 1 right */
   get grindBalance(): number | null { return this._grindType !== null ? this.balance.value : null; }
+  /** Needle in a lip trick, -1 left to 1 right */
+  get stallBalance(): number | null { return this.stall ? this.balance.value : null; }
   /** On the face of a bank or a quarter pipe */
   get onRamp(): boolean { return !this.airborne && this._grindType === null && Math.max(Math.abs(this.pitch), Math.abs(this.roll)) > PUSH_MAX_PITCH; }
   /** False in the middle of a flip, grab or spin, where catching a rail would be a bail */
@@ -318,6 +382,13 @@ export class Skater {
   get position(): THREE.Vector3 {
     const p = this.body.position;
     return this._positionVec.set(p.x, p.y, p.z);
+  }
+
+  /** The same for drawing: dropping in, the board is a moment behind */
+  get drawnFeet(): THREE.Vector3 {
+    const f = this.feet;
+    f.y += this.drop.height * this.dropLeft;
+    return f;
   }
 
   /** The point under the board: on the ground, a step above it, or on a grind line */
@@ -386,7 +457,7 @@ export class Skater {
    * for the lip. consumeMove says what came of it.
    */
   pressMove(signature: boolean, twist: number): void {
-    if (this.manualId || this.moveId) return;
+    if (this.manualId || this.moveId || this.stall) return;
     if (this._grindType !== null) {
       if (MOVE_GRINDS.includes(this._grindType)) return;
       const id = moveFor('rail', signature);
@@ -461,7 +532,7 @@ export class Skater {
   }
 
   startManual(id: string): boolean {
-    if (this.airborne || this.manualId || this._speed < MANUAL_MIN_SPEED) return false;
+    if (this.airborne || this.manualId || this.stall || this._speed < MANUAL_MIN_SPEED) return false;
     this.manualId = id;
     this.balance.start(this.manualLevel);
     this.leanReady = { plus: false, minus: false };
@@ -473,7 +544,7 @@ export class Skater {
    * after landing back on a quarter pipe it is a revert.
    */
   pressShift(manualId: string): void {
-    if (this.endManual() || this._grindType !== null) return;
+    if (this.endManual() || this._grindType !== null || this.stall) return;
     if (this.airborne) this.queuedShift = { id: manualId, left: SHIFT_EARLY };
     else if (this.revertLeft > 0) this.revert();
     else if (this.startManual(manualId)) this.started.push(manualId);
@@ -571,6 +642,10 @@ export class Skater {
 
   /** Drops held grabs, charges, manuals and pending events (zone switches, bails) */
   clearHeld(): void {
+    this.stall = null;
+    this.stallSpent = true;
+    this.airTurn = 0;
+    this.drop.left = 0;
     this.wall = null;
     this.wallSpent = false;
     this.flipId = null;
@@ -621,7 +696,7 @@ export class Skater {
 
   /** What the trick camera should do this frame (main adds 'off' for bails and walking) */
   get framingCue(): FramingCue {
-    if (this._grindType !== null) return 'grind';
+    if (this._grindType !== null || this.stall) return 'grind';
     if (this.chargeOwner === 'j') return 'charge';
     if (this.airborne && this.airTricks.length > 0) return this.jPopped ? 'popped' : 'air';
     return 'none';
@@ -642,6 +717,10 @@ export class Skater {
   }
 
   private step(delta: number, input: SkaterInput): void {
+    this.drop.left = Math.max(0, this.drop.left - delta);
+    if (!input.stall) this.stallSpent = false;
+    if (this.stall) { this.holdStall(delta, input); return; }
+    if (input.stall && this.catchCoping(input.stall)) return;
     const inManual = this.manualId !== null;
     const onRail = this._grindType !== null;
     // On a rail the line steers, and A and D balance
@@ -676,7 +755,7 @@ export class Skater {
       if (this._speed < 0.01 && !onSlope) this._speed = 0;
     }
     // With K pressed for a handplant the climb is easier, so an ordinary run-up makes the lip
-    if (onSurface) this._speed += slopeAccel(this.pitch) * (this.queuedMove?.plant ? PLANT_CLIMB : 1) * delta;
+    if (onSurface) this._speed += slopeAccel(this.pitch) * (this.queuedMove?.plant || (input.stall && this.lipBound) ? PLANT_CLIMB : 1) * delta;
     if (this._speed < 0) {
       if (onSlope) {
         // Out of speed on a slope: roll back down it, riding backward, which is fakie
@@ -739,6 +818,14 @@ export class Skater {
     const prevPitch = this.pitch;
     this.pitch = hit?.pitch ?? 0;
     this.roll = hit?.roll ?? 0;
+    if (hit && !this.airborne && Math.abs(this.pitch) > PIPE_PITCH) {
+      const n = Math.hypot(hit.nx, hit.nz) || 1;
+      this.faceX = hit.nx / n;
+      this.faceZ = hit.nz / n;
+    }
+    // Standing up through the bend of a transition: it bends the same way going up and coming down
+    const bend = this.pitch - prevPitch;
+    if (onSurface && !this.airborne && (input.forward || this.cruising) && !this._crouched && bend > 0 && bend < LAUNCH_BEND && Math.max(Math.abs(this.pitch), Math.abs(prevPitch)) > PUMP_FROM) this._speed *= 1 + PUMP * bend;
 
     // ── Pop charge: hold Space (ollie) or J (flip) to crouch, release to pop ──
     // Before the takeoff check, so a pop released on the frame the rider reaches a lip still counts
@@ -784,12 +871,14 @@ export class Skater {
       const surfaceAhead = feetY + along * Math.tan(prevPitch);
       const dropped = surfaceAhead - this.groundY > STEP_HEIGHT;
       const bent = prevPitch - this.pitch > LAUNCH_BEND;
-      if (dropped || bent) {
+      if ((dropped || bent) && this.dropsIn(hit, feetY)) {
+        this.touchFace(feetY, hit!.y);
+      } else if (dropped || bent) {
         const v = takeoffVelocity(this._speed, prevPitch);
         this.leaveGround(v.vertical);
         this._speed = v.horizontal;
         if (prevPitch > VERT_PITCH) {
-          this.leftPipe(prevPitch);
+          this.leftPipe(prevPitch, input);
           if (this.charge > 0) this.lateBoost = this.lipBoost(popVelocity);
           // Vert air: stay over the face, so the rider comes back down onto it and not onto the deck
           this.body.position.x -= dx;
@@ -811,7 +900,7 @@ export class Skater {
       if (this.plantY !== null) { this.verticalVel = 0; this.body.position.y = this.plantY; }
       this.body.position.y += this.verticalVel * delta;
       this.peakFeetY = Math.max(this.peakFeetY, this.body.position.y - HALF_HEIGHT);
-      this.spin(delta, (input.spinLeft ? 1 : 0) - (input.spinRight ? 1 : 0));
+      this.spin(delta, (input.spinLeft ? 1 : 0) - (input.spinRight ? 1 : 0), input.backward);
       const showing = this.moveId !== null || (this.airTricks.length > 0 && Math.abs(this._spinAngle) > Math.PI * 1.25);
       if (this.bigMoment === 'waiting' && showing && this.verticalVel < TOP_RISE && this.verticalVel > TOP_FALL) this.bigMoment = 'ready';
       if (this.queuedShift && (this.queuedShift.left -= delta) < 0) this.queuedShift = null;
@@ -833,7 +922,9 @@ export class Skater {
     if (this.airborne && this.offPipe) {
       // Over the top the body levels out, and it is back along the face in time to land on it
       const k = THREE.MathUtils.smoothstep(Math.min(this.airTime, this.plantY !== null ? this.airTime : this.flightLeft) / PIPE_LEVEL_TIME, 0, 1);
-      const aim = this.facePitch * (1 - PIPE_LEVEL * k);
+      const level = this.moveId ? PIPE_LEVEL.move : this.airTurn !== 0 ? PIPE_LEVEL.turn : Math.abs(this._spinAngle) > 0.5 ? PIPE_LEVEL.spin : PIPE_LEVEL.straight;
+      this.level += (level - this.level) * Math.min(1, PIPE_LEVEL_RATE * delta);
+      const aim = this.facePitch * (1 - this.level * k);
       this._slopePitch += (aim - this._slopePitch) * Math.min(1, 16 * delta);
       this._slopeRoll -= this._slopeRoll * Math.min(1, AIR_LEVEL_RATE * delta);
     } else if (this.airborne) {
@@ -843,7 +934,7 @@ export class Skater {
     } else if (this._grindType !== null) {
       this._slopePitch = this._slopeRoll = 0;
     } else {
-      this._slopePitch = this.pitch;
+      this._slopePitch = this.pitch + (this.drop.pitch - this.pitch) * this.dropLeft;
       this._slopeRoll = this.roll;
     }
 
@@ -887,6 +978,131 @@ export class Skater {
       this.verticalVel = 0;
       this.airborne = false;
     }
+  }
+
+  /** Rolling slowly off the deck of a ramp: down the face with it, not out over it */
+  private dropsIn(hit: Contact | null, feetY: number): boolean {
+    if (!hit || this._speed > DROP_IN_MAX || this.charge > 0 || hit.ny > Math.cos(LIP_PITCH)) return false;
+    const f = this.feet, line = this.findCoping?.({ x: f.x, y: feetY, z: f.z }, LIP_REACH);
+    // Outward, down the face, and not sideways off its end
+    return !!line && Math.sin(this._yaw) * hit.nx + Math.cos(this._yaw) * hit.nz > 0.3;
+  }
+
+  private touchFace(fromY: number, y: number): void {
+    this.drop = { left: DROP_IN_TIME, pitch: this._slopePitch, turn: 0, height: fromY - y };
+    this.body.position.y = y + HALF_HEIGHT;
+    this.started.push('drop_in');
+  }
+
+  /** Near a coping with F held: the board stops on it. From below on the way up, or out of the air on the way down */
+  private catchCoping(id: string): boolean {
+    if (this.stallSpent || this.manualId || this.moveId || this.flipId || this.grabHeldNow || !STALLS[id] || !this.lipBound) return false;
+    if (this.airborne && this.verticalVel > 0) return false;
+    const f = this.feet, line = this.findCoping?.(f, LIP_REACH * 2);
+    if (!line) return false;
+    const above = f.y - line.y;
+    if (Math.hypot(line.x - f.x, line.z - f.z) > LIP_REACH || above < -LIP_REACH || above > LIP_ABOVE) return false;
+    // Square to the coping, into the deck. Turning about the deck in the air, the rider is part of the way round already
+    const spun = this._spinAngle - Math.round(this._spinAngle / (Math.PI * 2)) * Math.PI * 2;
+    const into = [line.yaw + Math.PI / 2, line.yaw - Math.PI / 2].sort((a, b) => Math.cos(b - this._yaw) - Math.cos(a - this._yaw))[0];
+    const turn = spun - this.stallTurn(id);
+    this.drop = { left: DROP_IN_TIME, pitch: this._slopePitch, turn: Math.atan2(Math.sin(turn), Math.cos(turn)), height: 0 };
+    this._yaw = into;
+    this.stall = { id, time: 0, x: line.x, y: line.y, z: line.z };
+    this.stallSpent = true;
+    this.airborne = this.offPipe = false;
+    this.airTurn = 0;
+    this._spinAngle = this.movedTurns = 0;
+    this.airTricks = [];
+    this.ollieTimer = -1;
+    this.verticalVel = this._speed = 0;
+    this.pitch = this.roll = 0;
+    this.charge = 0;
+    this.chargeOwner = null;
+    this.isPushing = false;
+    this.push = new PushCycle();
+    this.queuedMove = null;
+    this.lateBoost = 0;
+    this.balance.start(this.manualLevel);
+    this.leanReady = { plus: false, minus: false };
+    this.landingShock = 0.5;
+    this.started.push(id);
+    return true;
+  }
+
+  /** Radians the model turns board and rider in this stall */
+  private stallTurn(id: string): number { return STALLS[id].yaw * Math.PI * 2 * this.chest; }
+
+  /** On the coping: balance, until F is let go (back in), or a jump off it */
+  private holdStall(delta: number, input: SkaterInput): void {
+    const st = this.stall!, p = this.body.position;
+    st.time += delta;
+    this.heldSide = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    this._turnInput = 0;
+    this._braking = false;
+    const k = Math.min(1, 20 * delta);
+    p.x += (st.x - p.x) * k;
+    p.z += (st.z - p.z) * k;
+    p.y += (st.y + HALF_HEIGHT - p.y) * k;
+    this.groundY = st.y;
+    this._slopePitch -= this._slopePitch * Math.min(1, 14 * delta);
+    this._slopeRoll = 0;
+    this.landingShock = Math.max(0, this.landingShock - delta * 4);
+
+    const jHeld = input.flipHeld != null;
+    if (jHeld) this.heldFlip = input.flipHeld!;
+    this._crouched = input.ollieHeld || jHeld;
+    if (this._crouched) this.charge += delta;
+    const hop = (this.wasOllieHeld && !input.ollieHeld) || (this.wasFlipHeld && !jHeld);
+    const flip = this.wasFlipHeld && !jHeld ? this.heldFlip : null;
+    this.wasOllieHeld = input.ollieHeld;
+    this.wasFlipHeld = jHeld;
+    if (hop && this.charge > 0) { this.hopOut(flip); return; }
+    if (!input.stall && st.time >= STALL_MIN) { this.dropBackIn(); return; }
+    if (this.balance.update(delta, this.lean(input.right, input.left))) this.manualFailed = true;
+  }
+
+  /** Off the coping and down the face: turned round to ride forward, or backward from the tricks that end that way */
+  private dropBackIn(): void {
+    const { id } = this.stall!, out = this.leaveCoping();
+    this._yaw += Math.PI;
+    if (STALLS[id].fakie) this._fakie = !this._fakie;
+    const turn = STALLS[id].fakie ? 0 : this.stallTurn(id) - Math.PI;
+    const hit = sampleContact(this.world, out.x, out.z, this._yaw, out.y + 1);
+    const y = Math.min(out.y, hit?.y ?? out.y);
+    this.body.position.set(out.x, y + HALF_HEIGHT, out.z);
+    this.groundY = y;
+    this.pitch = hit?.pitch ?? 0;
+    this.roll = 0;
+    this._speed = DROP_SPEED;
+    this.drop = { left: DROP_IN_TIME, pitch: 0, turn: Math.atan2(Math.sin(turn), Math.cos(turn)), height: out.y - y };
+  }
+
+  /** Space or J: up off the coping, and round to come back down the face */
+  private hopOut(flip: string | null): void {
+    const { id } = this.stall!, from = this.stallTurn(id), out = this.leaveCoping();
+    this.body.position.x = out.x;
+    this.body.position.z = out.z;
+    this.leaveGround(HOP_OUT);
+    this.leftPipe(VERT_PITCH, null);
+    this._slopePitch = 0;
+    this.popGrace = POP_GRACE;
+    // Turned past half already: the short way on from here
+    if (Math.abs(from) > 0.1) this.airTurn = from > 0 ? 1 : -1;
+    this.drop = { left: DROP_IN_TIME, pitch: 0, turn: Math.atan2(Math.sin(from), Math.cos(from)), height: 0 };
+    this.ollied = true;
+    this.ollieTimer = 0;
+    this.ollieDuration = this.stretchedDuration();
+    if (flip && this.startFlip(flip)) { this.jPopped = true; this.flipPopPending = true; }
+  }
+
+  /** Ends the stall; returns the spot just past the coping, over the face */
+  private leaveCoping(): { x: number; y: number; z: number } {
+    const { x, y, z } = this.stall!;
+    this.stall = null;
+    this.charge = 0;
+    this._crouched = false;
+    return { x: x - Math.sin(this._yaw) * OVER_LIP, y, z: z - Math.cos(this._yaw) * OVER_LIP };
   }
 
   /** Balance input; a key still held from before the trick counts only once it has been let go */
@@ -954,7 +1170,7 @@ export class Skater {
     this.leaveGround(this._speed * Math.sin(p) + (p > PIPE_PITCH ? Math.max(up, this.lipBoost(velocity)) : up));
     // On vert the push off the wall would throw the rider out over the flat: keep them over the face
     this._speed = p > VERT_PITCH ? 0 : Math.max(0, horizontal);
-    if (p > VERT_PITCH) this.leftPipe(p);
+    if (p > VERT_PITCH) this.leftPipe(p, null);
     if (this._grindType !== null) this.leaveRail();
     this.popGrace = POP_GRACE;
     this.ollied = ollie;
@@ -963,8 +1179,12 @@ export class Skater {
   }
 
   /** Vert air, with room for a big moment */
-  private leftPipe(pitch: number): void {
+  private leftPipe(pitch: number, input: SkaterInput | null): void {
     this.offPipe = true;
+    this.level = PIPE_LEVEL.turn;
+    // The way the rider steers at the lip; with nothing held, with the back to the coping
+    const steer = input ? (input.left ? 1 : 0) - (input.right ? 1 : 0) : this._turnInput;
+    this.airTurn = steer !== 0 ? (steer > 0 ? 1 : -1) : this.chest === 1 ? -1 : 1;
     this.bigMoment = 'waiting';
     this.facePitch = pitch;
     this.setTuck();
@@ -983,7 +1203,17 @@ export class Skater {
   }
 
   /** Q and E turn the rider; let go near a half turn and it settles onto it. A K move does its own turning */
-  private spin(delta: number, dir: number): void {
+  private spin(delta: number, dir: number, straight = false): void {
+    if (this.airTurn !== 0) {
+      const t = this.airTime / Math.max(0.01, this.airTime + this.flightLeft);
+      if (dir !== 0 || this.moveId || this.queuedMove || (straight && t < STRAIGHT_UNTIL)) this.airTurn = 0;
+      else {
+        // Round about the deck like the hand of a clock, so the nose that went up comes down first
+        const to = this.airTurn * Math.PI * THREE.MathUtils.smootherstep(t, AIR_TURN_FROM, AIR_TURN_TO);
+        if (Math.abs(to) > Math.abs(this._spinAngle)) this._spinAngle = to;
+        return;
+      }
+    }
     if (dir !== 0 && !this.moveId) {
       this._spinAngle += dir * (this.offPipe ? PIPE_SPIN_RATE : SPIN_RATE) * delta;
       return;
@@ -1000,6 +1230,7 @@ export class Skater {
   private leaveGround(velocity: number): void {
     this.wallSpent = false;
     this.offPipe = false;
+    this.airTurn = 0;
     this.bigMoment = 'gone';
     this.caught = null;
     this.verticalVel = velocity;
@@ -1045,6 +1276,7 @@ export class Skater {
       ollied: this.ollied,
       offPipe: this.offPipe,
       moveTurns: this.movedTurns,
+      airTurn: this.offPipe && Math.abs(Math.round(this._spinAngle / Math.PI)) === 1 ? this.airTurn : 0,
     };
     this.verticalVel = 0;
     this.airborne = false;

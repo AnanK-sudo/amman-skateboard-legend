@@ -1,6 +1,7 @@
 // Dev-only pose viewer (not in the production build): /pose-lab.html?s=kickflip&t=0.5&stance=goofy&skin=teta
 // Fall strips, side view, ten frames a row: /pose-lab.html?s=fall&fall=all (or one fall: &fall=hipSlide&v=10&side=-1&view=front)
 // K move strips, as they fly off a pipe: /pose-lab.html?s=moves
+// A quarter pipe ridden for real, frame by frame: /pose-lab.html?s=pipe&do=air (see pipeStrip.ts)
 // Flip strips, side view, one row a flip: /pose-lab.html?s=flips&board=0&tuck=1
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
@@ -14,6 +15,7 @@ import { SKINS, SkinLoader, skinById } from '@/player/skins';
 import { library } from '@/world/assets/AssetLibrary';
 import { TRICKS } from '@/player/tricks/catalog';
 import { MOVES, moveTurned } from '@/player/tricks/moves';
+import { pipeStrip, stallSheet } from './pipeStrip';
 
 const q = new URLSearchParams(location.search);
 const s = q.get('s') ?? 'idle';
@@ -193,11 +195,15 @@ const cams = views.map(([, p]) => {
   c.lookAt(0, close ? 0.08 : 0.8, 0);
   return c;
 });
-if (s !== 'fall' && s !== 'flips' && s !== 'moves') (document.getElementById('label') as HTMLElement).textContent = `${s} t=${t} ${stance} | ${views.map(v => v[0]).join(' / ')}`;
+if (!['fall', 'flips', 'moves', 'pipe', 'stalls'].includes(s)) (document.getElementById('label') as HTMLElement).textContent = `${s} t=${t} ${stance} | ${views.map(v => v[0]).join(' / ')}`;
 
 if (s === 'fall') {
   const id = q.get('fall') ?? 'all';
   fallStrips(id === 'all' ? (Object.keys(FALLS) as FallId[]) : [id as FallId]);
+} else if (s === 'stalls') {
+  stallSheet(scene, renderer, model, stateFor());
+} else if (s === 'pipe') {
+  pipeStrip(scene, renderer, model, stateFor(), q);
 } else if (s === 'moves') {
   moveStrips();
 } else if (s === 'flips') {

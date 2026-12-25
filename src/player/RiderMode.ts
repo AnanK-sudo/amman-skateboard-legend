@@ -141,7 +141,7 @@ export class RiderMode {
         return { feet: this.mountFrom.clone().lerp(this.board.position, t), yaw: this.walker.yaw + angleDiff(this.walker.yaw, this.mountYaw) * t, pitch: 0, roll: 0 };
       }
       default: {
-        return { feet: this.skater.feet, yaw: this.skater.yaw, pitch: this.skater.slopePitch, roll: this.skater.slopeRoll };
+        return { feet: this.skater.drawnFeet, yaw: this.skater.yaw, pitch: this.skater.slopePitch, roll: this.skater.slopeRoll };
       }
     }
   }

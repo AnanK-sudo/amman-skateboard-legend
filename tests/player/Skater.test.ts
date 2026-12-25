@@ -724,16 +724,16 @@ describe('Skater ramp air', () => {
     expect(judgeLanding(r.landing!.snapshot).clean).toBe(true);
   });
 
-  it('comes back down a quarter pipe fakie with no spin, and forward with a 180', () => {
-    for (const [spinFrames, fakie] of [[0, true], [20, false]] as const) {
+  it('turns round to come back down a quarter pipe forward, and comes down fakie with S held', () => {
+    for (const straight of [false, true]) {
       const { world } = qpWorld();
       const s = new Skater(world, { x: TRACK_X, y: 0.9, z: -5.5 });
       setSpeed(s, 15);
-      let airFrames = 0;
-      const r = untilLanding(world, s, 300, () => ({ spinLeft: s.isAirborne && airFrames++ < spinFrames }));
-      expect(r.landing!.halfTurns).toBe(spinFrames ? 1 : 0);
+      const r = untilLanding(world, s, 300, () => ({ backward: straight && s.isAirborne }));
+      expect(Math.abs(r.landing!.halfTurns)).toBe(straight ? 0 : 1);
+      expect(Math.abs(r.landing!.airTurn)).toBe(straight ? 0 : 1);
       s.landClean(r.landing!.halfTurns);
-      expect(s.fakie).toBe(fakie);
+      expect(s.fakie).toBe(straight);
       expect(Math.cos(s.yaw)).toBeGreaterThan(0.9); // travelling down the face, toward +Z
     }
   });
