@@ -1,4 +1,5 @@
 import type { Placement, Rect } from '@/world/assets/place';
+import type { Plant } from '@/world/foliage/plants';
 import type { ZoneLayout } from './types';
 import { EAST_CIRCLE } from '@/world/traffic/circuit';
 
@@ -33,11 +34,34 @@ export const PAVED: Rect[] = [
   ...[-1, 1].map((s) => ({ x: PITCH.x + s * (PITCH.w / 2 + 1.4), z: PITCH.z, w: 2.8, d: PITCH.d })),
   { x: 230, z: 45.3, w: 5, d: 3.4 }, { x: 230, z: 53.6, w: 45, d: 13.2 }, { x: 230, z: 88.05, w: 45, d: 8.5 },
   ...[-1, 1].map((s) => ({ x: 230 + s * 19.65, z: 72, w: 5.7, d: 23.6 })),
+  // Round the basin
+  { x: 230, z: 95.9, w: 48, d: 7.2 }, { x: 230, z: 136.4, w: 48, d: 4 }, ...[-1, 1].map((s) => ({ x: 230 + s * 22.2, z: 116.95, w: 3.6, d: 34.9 })),
 ];
 /** Planters, each round a tree: how high their walls are and the earth in them, and how thick the walls */
 export const PLANTER = { wall: 0.36, earth: 0.27, thick: 0.36 };
 export const BEDS: Rect[] = [
   { x: 216, z: 56, w: 13, d: 6 }, { x: 245, z: 56, w: 13, d: 6 }, { x: 210.5, z: 72, w: 5, d: 11 }, { x: 214, z: 89, w: 11, d: 5 }, { x: 230, z: 89, w: 11, d: 5 }, { x: 246, z: 89, w: 11, d: 5 },
+];
+
+/** The basin south of the pitch: shallow enough to ride through, with a walk across it that is broken in the middle */
+export const BASIN = {
+  x: 230, z: 117, w: 40, d: 34, water: 0.09,
+  /** The walk, and how much of it is missing */
+  walk: { wide: 3.4, gap: 3.8 },
+  /** Fountains: how high each throws, and how far from it the water lands */
+  jets: [-1, 1].flatMap((s) => [[-9, 3.2], [0, 4.6], [9, 3.2]].map(([dz, high]) => ({ x: 230 + s * 10.5, z: 117 + dz, high, falls: 0.9 + high * 0.12 }))),
+};
+
+/** Grown, not modelled: palms down the long sides of the basin, olives and jacarandas in the garden south of it, cypresses along the wall */
+export const GARDEN: Plant[] = [
+  ...[-1, 1].flatMap((s) => [102, 110, 118, 126, 134].map((z): Plant => ({ kind: 'palm', x: BASIN.x + s * 25.6, z: z + s }))),
+  ...[208, 219, 241, 252].map((x, i): Plant => ({ kind: i % 2 ? 'olive' : 'jacaranda', x, z: 143.5 + (i % 3) })),
+  { kind: 'olive', x: 213.5, z: 148 }, { kind: 'olive', x: 224.6, z: 146 }, { kind: 'jacaranda', x: 246, z: 149 }, { kind: 'olive', x: 235.5, z: 149.5 },
+  ...Array.from({ length: 13 }, (_, i): Plant => ({ kind: 'cypress', x: 204 + i * 4.4, z: 154 + (i % 2) * 0.7 })),
+];
+export const LAWNS: (Rect & { y: number })[] = [
+  ...[-1, 1].map((s) => ({ x: BASIN.x + s * 25.7, z: 118, w: 3.2, d: 38, y: 0 })), { x: 230, z: 146.5, w: 52, d: 16, y: 0 },
+  ...BEDS.map(({ x, z, w, d }) => ({ x, z, w: w - 0.6, d: d - 0.6, y: PLANTER.earth })),
 ];
 
 const placements: Placement[] = [];

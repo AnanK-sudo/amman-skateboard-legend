@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import type { CloudDome } from '@/shaders/clouds';
+import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { TimeOfDay, timeInAmman } from '@/core/TimeOfDay';
 import { createLightRig, createSky } from '@/core/environment';
@@ -10,8 +11,8 @@ describe('time of day', () => {
   });
 
   it('lights the lamps after dark and puts them out again', () => {
-    const scene = new THREE.Scene(), levels: number[] = [], sky = createSky(scene);
-    const t = new TimeOfDay(scene, sky, createLightRig(scene), (l) => levels.push(l));
+    const scene = new THREE.Scene(), levels: number[] = [], clouds = { uniforms: {}, set: vi.fn() } as unknown as CloudDome, sky = createSky(scene, clouds);
+    const t = new TimeOfDay(scene, sky, createLightRig(scene), clouds, (l) => levels.push(l));
     t.set('night');
     expect(t.time).toBe('night');
     expect(nightLevel.value).toBe(1);

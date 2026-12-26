@@ -1,13 +1,17 @@
 import type * as THREE from 'three';
 import type { EffectComposer, Pass } from 'postprocessing';
 import type { Quality } from './Settings';
+import { mirrors } from '@/shaders/wet';
 
-interface Level { name: string; maxRatio: number; shadow: number; /** Metres a surface is lifted before it is tested for shade: a texel or so. Less stripes curved ramps, more stripes the shadow of the board */ bias: number; /** Soft dark where things touch */ contact: boolean }
+interface Level { name: string; maxRatio: number; shadow: number; /** Metres a surface is lifted before it is tested for shade: a texel or so. Less stripes curved ramps, more stripes the shadow of the board */ bias: number; /** What this level pays for besides: soft dark where things touch, reflections, fog that the sun shines through, lens streaks, and how much is loose in the air */ with: Extra[]; air: 0 | 1 | 2 }
+export type Extra = 'contact' | 'reflections' | 'vapour' | 'lens' | 'blur' | 'penumbra';
 
 const LEVELS: Level[] = [
-  { name: 'high', maxRatio: 2, shadow: 4096, bias: 0.012, contact: true },
-  { name: 'medium', maxRatio: 1, shadow: 2048, bias: 0.03, contact: false },
-  { name: 'low', maxRatio: 0.7, shadow: 0, bias: 0, contact: false },
+  { name: 'high', maxRatio: 2, shadow: 4096, bias: 0.012, with: ['contact', 'reflections', 'vapour', 'lens', 'blur', 'penumbra'], air: 2 },
+  // Only auto stops here, on its way down: what is seen least and costs most goes first
+  { name: 'less', maxRatio: 1.5, shadow: 4096, bias: 0.012, with: ['reflections', 'lens', 'blur', 'penumbra'], air: 2 },
+  { name: 'medium', maxRatio: 1, shadow: 2048, bias: 0.03, with: ['lens', 'blur'], air: 1 },
+  { name: 'low', maxRatio: 0.7, shadow: 0, bias: 0, with: [], air: 0 },
 ];
 
 /** Auto steps down after this many slow seconds in a row, and never back up, so the picture does not flicker between two looks */
@@ -20,9 +24,13 @@ export class QualityControl {
   private auto = true;
   private slowFor = 0;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly composer: EffectComposer, private readonly sun: THREE.DirectionalLight, private readonly contact: Pass) {}
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly composer: EffectComposer, private readonly sun: THREE.DirectionalLight, private readonly passes: Partial<Record<Extra, Pass>>) {}
 
   get current(): string { return LEVELS[this.level].name; }
+
+  has(extra: Extra): boolean { return LEVELS[this.level].with.includes(extra); }
+  /** 0 nothing, 1 water and leaves, 2 dust in the light too */
+  get air(): 0 | 1 | 2 { return LEVELS[this.level].air; }
 
   choose(q: Quality): void {
     if (q === 'auto' && this.auto && this.level > 0) return;
@@ -49,7 +57,9 @@ export class QualityControl {
     // Auto holds dense screens to 1.5: the last bit of sharpness costs the most
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio * (l.maxRatio < 1 ? l.maxRatio : 1), this.auto ? Math.min(1.5, l.maxRatio) : l.maxRatio));
     this.composer.setSize(window.innerWidth, window.innerHeight);
-    this.contact.enabled = l.contact;
+    for (const [extra, pass] of Object.entries(this.passes)) pass.enabled = l.with.includes(extra as Extra);
+    mirrors.value = this.has('reflections') ? 1 : 0;
+    this.sun.shadow.radius = this.has('penumbra') ? 1 : 0;
     // The sun goes on casting, or every material in town would be compiled again, seconds of it on a slow computer. Its shadow is only no longer drawn
     this.sun.shadow.intensity = l.shadow > 0 ? 1 : 0;
     this.renderer.shadowMap.autoUpdate = l.shadow > 0;

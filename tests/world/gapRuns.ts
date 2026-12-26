@@ -8,6 +8,7 @@ import { StreetSpot } from '@/world/zones/StreetSpot';
 import { OldAmman } from '@/world/zones/OldAmman';
 import { TheWadi } from '@/world/zones/TheWadi';
 import { Connectors } from '@/world/zones/Connectors';
+import { PLANTER } from '@/world/zones/layouts/connectors';
 import { builtZone } from './rideZone';
 import { Skater, type SkaterInput } from '@/player/Skater';
 import { judgeLanding } from '@/player/LandingJudge';
@@ -16,10 +17,11 @@ import { NEUTRAL, RIDERS, STAT_KEYS, tuningOf, type RiderTuning } from '@/player
 const input: SkaterInput = { flipHeld: null, forward: true, backward: false, left: false, right: false, ollieHeld: false, spinLeft: false, spinRight: false };
 const build = { street: () => new StreetSpot(), skate_park: () => new SkatePark(), old_amman: () => new OldAmman(), wadi: () => new TheWadi(), connectors: () => new Connectors() } as Record<string, () => Zone>;
 export const ZONES = Object.keys(build);
+const BASIN_WALK = PLANTER.wall;
 const worlds = new Map<string, CANNON.World>();
 function worldOf(zone: string): CANNON.World {
   let w = worlds.get(zone);
-  // The one gap over a prop, a parked car
+  // One gap goes over a prop, a parked car
   if (!w && zone === 'connectors') worlds.set(zone, w = builtZone(zone).world);
   if (!w) {
     const physics = new PhysicsWorld();
@@ -32,9 +34,9 @@ function worldOf(zone: string): CANNON.World {
 }
 
 /** Rides in a straight line and pops at that spot; true when the gap counted */
-function clears(zone: string, id: string, run: { x: number; z: number; yaw: number }, popAfter: number, rider: RiderTuning = NEUTRAL): boolean {
-  const tracker = new GapTracker(GAPS, new Set()), skater = new Skater(worldOf(zone), { x: run.x, y: 0.9, z: run.z });
-  skater.reset({ x: run.x, y: 0, z: run.z }, run.yaw);
+function clears(zone: string, id: string, run: { x: number; y?: number; z: number; yaw: number }, popAfter: number, rider: RiderTuning = NEUTRAL): boolean {
+  const tracker = new GapTracker(GAPS, new Set()), skater = new Skater(worldOf(zone), { x: run.x, y: (run.y ?? 0) + 0.9, z: run.z });
+  skater.reset({ x: run.x, y: run.y ?? 0, z: run.z }, run.yaw);
   skater.rider = rider;
   let popped = false;
   for (let i = 0; i < 300; i++) {
@@ -59,9 +61,11 @@ export function reachable(g: (typeof GAPS)[number], rider?: RiderTuning): boolea
   const from = { x: mid(g.from[0], g.from[1]), z: mid(g.from[2], g.from[3]) }, to = { x: mid(g.to[0], g.to[1]), z: mid(g.to[2], g.to[3]) };
   // Along whichever axis the gap runs
   const alongX = Math.abs(to.x - from.x) > Math.abs(to.z - from.z), sign = Math.sign(alongX ? to.x - from.x : to.z - from.z);
+  // The run-up to the one in the basin is on the walk itself
+  const y = g.id === 'town-water' ? BASIN_WALK : 0;
   const yaw = alongX ? sign * Math.PI / 2 : sign > 0 ? 0 : Math.PI;
   for (const back of [9, 12, 7]) for (const side of [0, 0.9]) {
-    const run = alongX ? { x: from.x - sign * back, z: from.z + side, yaw } : { x: from.x + side, z: from.z - sign * back, yaw };
+    const run = alongX ? { x: from.x - sign * back, y, z: from.z + side, yaw } : { x: from.x + side, y, z: from.z - sign * back, yaw };
     for (let pop = back - 2; pop <= back + 3; pop += 0.75) if (clears(g.zone, g.id, run, pop, rider)) return true;
   }
   return false;

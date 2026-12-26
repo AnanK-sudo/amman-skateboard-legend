@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type * as CANNON from 'cannon-es';
 import { CATALOG } from '../assets/catalog.gen';
 import { patch } from '@/shaders/patch';
+import { rounded } from '../geometry/rounded';
 import type { Vehicle } from '../traffic/Traffic';
 import { vehicleBodies } from './Paintwork';
 import { cabinUniforms, CABIN_GLSL, CABIN_SEEN, shine, type Seat } from './cabin';
@@ -112,6 +113,9 @@ export class KitCar implements Vehicle {
 
 interface FittedWheel { tyre: THREE.Object3D; x: number; z: number; radius: number; half: number }
 
+/** The pack's bodies are a thousand triangles or so, corners and all. Each is made this many times finer along every edge, and curved */
+const FINER = 3;
+const SMOOTH = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 /** By the kit's own tyre */
 const ROUND = new WeakMap<THREE.BufferGeometry, THREE.Mesh>();
 
@@ -124,6 +128,10 @@ export function fitOut(model: THREE.Object3D, id: KitCarId, paint: number | unde
   car.add(model);
   car.updateMatrixWorld(true);
   model.traverse((o) => { if ((o as THREE.Mesh).isMesh) (/^tire/i.test(o.name) || /^tire/i.test(o.parent?.name ?? '') ? tyres : body).push(o as THREE.Mesh); });
+  for (const part of body) {
+    if (!SMOOTH.has(part.geometry)) SMOOTH.set(part.geometry, rounded(part.geometry, FINER));
+    part.geometry = SMOOTH.get(part.geometry)!;
+  }
   for (const part of body) part.material = painted(part, id, paint, shape, high, long, driver);
   const found = tyres.map((tyre) => { const box = new THREE.Box3().setFromObject(tyre, true); return { tyre, at: box.getCenter(new THREE.Vector3()), radius: (box.max.y - box.min.y) / 2, half: (box.max.x - box.min.x) / 2 }; });
   // Outside to its left, whichever side of the car it is for
@@ -184,6 +192,10 @@ function painted(part: THREE.Mesh, id: KitCarId, color: number | undefined, { be
     const { position } = geo.attributes, at = new Float32Array(position.count * 3), p = new THREE.Vector3();
     for (let i = 0; i < position.count; i++) p.fromBufferAttribute(position, i).applyMatrix4(part.matrixWorld).toArray(at, i * 3);
     geo.setAttribute('car', new THREE.BufferAttribute(at, 3));
+    // And which way each face of it leans
+    const { flat } = geo.attributes, leans = new Float32Array(position.count * 3), turn = new THREE.Matrix3().getNormalMatrix(part.matrixWorld);
+    for (let i = 0; i < position.count; i++) p.fromBufferAttribute(flat, i).applyMatrix3(turn).normalize().toArray(leans, i * 3);
+    geo.setAttribute('lean', new THREE.BufferAttribute(leans, 3));
   }
   const key = [id, of.uuid, color, driver].join(), known = PAINTS.get(key);
   if (known) return known;
@@ -192,6 +204,8 @@ function painted(part: THREE.Mesh, id: KitCarId, color: number | undefined, { be
   mat.userData.car = true;
   mat.onBeforeCompile = of.onBeforeCompile;
   mat.customProgramCacheKey = of.customProgramCacheKey;
+  // Lacquer over paint
+  mat.roughness = 0.3;
   if (color !== undefined) mat.color.set(color).multiplyScalar(lift);
   // Each as its middle and half its size. Front ones first, then back ones; an empty one covers nothing
   const EMPTY: Patch = [9, 9.01, 9, 9.01], six = [bare.front, bare.back].flatMap((end) => [0, 1, 2].map((i) => end[i] ?? EMPTY)), sides = [wrap.front ?? EMPTY, wrap.back ?? EMPTY];
@@ -213,10 +227,10 @@ function painted(part: THREE.Mesh, id: KitCarId, color: number | undefined, { be
       glassFrom: { value: new THREE.Vector2(belt, top) }, crispness: { value: SHAPES[id].jagged ? 0.3 : 1.1 }, trimAt: { value: new THREE.Vector2(...trim) }, bareFrom: { value: long / 2 - 0.6 },
       bareAt: { value: [...six, ...sides].map(box) }, bareRound: { value: [...six, ...sides].map((p) => p[4] ?? 0.012) }, paneEdges: { value: edges },
     });
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 car; varying vec3 vCarP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCarP = car;');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 car, lean; varying vec3 vCarP, vLean;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCarP = car; vLean = lean;');
     shader.fragmentShader = shine(shader.fragmentShader.replace('#include <common>', `#include <common>
-uniform vec2 glassFrom, trimAt; uniform float crispness; uniform vec4 bareAt[8]; uniform float bareRound[8]; uniform float bareFrom; uniform vec3 paneEdges[12]; varying vec3 vCarP;
+uniform vec2 glassFrom, trimAt; uniform float crispness; uniform vec4 bareAt[8]; uniform float bareRound[8]; uniform float bareFrom; uniform vec3 paneEdges[12]; varying vec3 vCarP, vLean;
       float inPatch(int i, vec2 p) { vec4 b = bareAt[i]; vec2 d = abs(p - b.xy) - b.zw + bareRound[i]; return 1.0 - smoothstep(-0.006, 0.006, length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - bareRound[i]); }
       float inPane(int i, vec2 p) { float d = 9.0; for (int k = 0; k < 4; k++) d = min(d, dot(paneEdges[i * 4 + k], vec3(p, 1.0))); return smoothstep(-0.006, 0.006, d); }`)
       .replace('void main() {', `${CABIN_GLSL}\nvoid main() {`)
@@ -230,7 +244,7 @@ uniform vec2 glassFrom, trimAt; uniform float crispness; uniform vec4 bareAt[8];
       #else
         vec3 bare = vec3(1.0);
       #endif
-      vec3 carN = normalize(cross(dFdx(vCarP), dFdy(vCarP)));
+      vec3 carN = normalize(vLean);
       float vHigh = vCarP.y;
       float ends = smoothstep(0.3, 0.4, abs(carN.z)) * (1.0 - smoothstep(0.93, 0.96, abs(carN.y))) * smoothstep(glassFrom.x - 0.02, glassFrom.x + 0.02, vHigh) * step(vHigh, glassFrom.y - 0.05);
       if (abs(carN.x) > 0.5) for (int i = 0; i < 3; i++) ends = max(ends, inPane(i, vCarP.zy));

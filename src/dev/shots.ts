@@ -1,7 +1,8 @@
 // Dev-only: /shots.html?zone=street&cam=0 renders a zone from a layout camera; /shots.html?kit=cars&page=0 renders a contact sheet
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { createSky, createLights, createComposer, SkyLight } from '@/core/environment';
+import { CloudDome } from '@/shaders/clouds';
+import { SUN_OFFSET, createSky, createLights, createComposer, SkyLight } from '@/core/environment';
 import { ZoneManager } from '@/world/ZoneManager';
 import { SkatePark } from '@/world/zones/SkatePark';
 import { StreetSpot } from '@/world/zones/StreetSpot';
@@ -27,6 +28,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
+const daySky = (): CloudDome => { const c = new CloudDome(renderer); c.set(SUN_OFFSET, 0.5); return c; };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const done = (stats: object) => Object.assign(window, { __stats: stats, __ready: true });
 
@@ -44,7 +46,7 @@ async function zoneShot(zoneId: string, camIndex: number): Promise<void> {
   const W = 1600, H = 900;
   renderer.setSize(W, H);
   const scene = new THREE.Scene();
-  new SkyLight(renderer, scene, createSky(scene)).refresh();
+  new SkyLight(renderer, scene, createSky(scene, daySky())).refresh();
   createLights(scene);
   const zm = new ZoneManager(scene, new CANNON.World());
   for (const z of [new SkatePark(), new StreetSpot(), new OldAmman(), new TheWadi()]) zm.register(z);
@@ -125,7 +127,7 @@ async function worldShot(camIndex: number): Promise<void> {
   const W = 1600, H = 900;
   renderer.setSize(W, H);
   const scene = new THREE.Scene();
-  const sky = createSky(scene);
+  const sky = createSky(scene, daySky());
   new SkyLight(renderer, scene, sky).refresh();
   sky.scale.setScalar(2);
   const sun = createLights(scene);

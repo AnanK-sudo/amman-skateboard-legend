@@ -42,5 +42,5 @@ export const CHALLENGES: Challenge[] = [
   { id: 'town_shift_6',      zone: TOWN,         name: 'Double Shift',      type: 'trick_count',    target: 1,     description: 'Deliver 6 trays in one shift',              trickName: 'shift_6' },
   { id: 'town_tow',          zone: TOWN,         name: 'Company Car',       type: 'trick_count',    target: 1,     description: 'Get a tow with coffee on your back',        trickName: 'coffee_tow' },
   { id: 'town_full_10',      zone: TOWN,         name: 'Steady Hands',      type: 'trick_count',    target: 10,    description: 'Deliver 10 trays without a spill',          trickName: 'delivery_full' },
-  { id: 'town_gaps',         zone: TOWN,         name: 'Valet Parking',     type: 'gap',            target: 2,     description: 'Clear both gaps in the car park' },
+  { id: 'town_gaps',         zone: TOWN,         name: 'Valet Parking',     type: 'gap',            target: 3,     description: 'Clear all 3 gaps in the East End' },
 ];

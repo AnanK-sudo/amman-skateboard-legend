@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { patch, worldVaryings } from './patch';
+import { wettable } from './wet';
 
 /**
  * Built surfaces drawn from world position instead of texture coordinates, so nothing stretches on a ramp,
@@ -146,6 +147,9 @@ export const DULL = 'float roughnessFactor = clamp(dull, 0.2, 1.0);';
 
 const cache = new Map<string, THREE.MeshStandardMaterial>();
 
+/** Ground that puddles after dark, and how much of a mirror it is where it is dry: feet and wheels polish stone */
+const GLOSS: Partial<Record<SurfaceKind, number>> = { asphalt: 0, slab: 0.1, paving: 0.1, stone: 0.12, concrete: 0.06 };
+
 /** Metres at which the relief starts to fade and is gone, before it can shimmer */
 const RELIEF = [16, 34];
 
@@ -164,6 +168,8 @@ export function createSurface(kind: SurfaceKind, color: number, light = 1): THRE
       .replace('#include <roughnessmap_fragment>', DULL)
       .replace('#include <normal_fragment_maps>', `normal = surfBump(normal, -vViewPosition, relief * (1.0 - smoothstep(${RELIEF[0]}.0, ${RELIEF[1]}.0, vViewPosition.z)));`);
   });
+  const gloss = GLOSS[kind];
+  if (gloss !== undefined) wettable(mat, gloss);
   cache.set(key, mat);
   return mat;
 }

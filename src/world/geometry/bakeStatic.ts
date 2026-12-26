@@ -23,7 +23,7 @@ function baked(mesh: THREE.Mesh, toRoot: THREE.Matrix4, colors: boolean, walls: 
   // Where the painted windows go
   if (walls) copy('wall', 4);
   // Where on a repainted car
-  if (cars) copy('car', 3);
+  if (cars) { copy('car', 3); copy('lean', 3); }
   const index = new Uint32Array(src.index ? src.index.count : count);
   for (let i = 0; i < index.length; i++) index[i] = src.index ? src.index.getX(i) : i;
   geo.setIndex(new THREE.BufferAttribute(index, 1));

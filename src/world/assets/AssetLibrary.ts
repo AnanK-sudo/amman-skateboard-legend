@@ -9,6 +9,8 @@ import { litMaterial, type Finish } from '@/shaders/GraffitiMaterial';
 import { limestone } from '@/shaders/limestone';
 import { rimLit } from '@/shaders/rim';
 import { paintWindows, planWalls } from '@/shaders/windows';
+import { windy } from '@/shaders/wind';
+import { wettable } from '@/shaders/wet';
 import { gritty } from '@/shaders/surface';
 import { withArabicSign } from './shopSigns';
 
@@ -75,9 +77,12 @@ function dress(src: THREE.Material, kit: string): THREE.Material {
   const mat = litMaterial(src, FINISH[kit]);
   if (kit.startsWith('people/')) return rimLit(mat);
   // The kit's tarmac is as pale as the paving next to it
-  if (kit === 'urban-roads' && mat.name === 'Road') { mat.color.set(TARMAC); return gritty(mat); }
+  if (kit === 'urban-roads' && mat.name === 'Road') { mat.color.set(TARMAC); return wettable(gritty(mat)); }
+  if (kit === 'urban-roads') return wettable(mat);
   // Clipped box and laurel, not plastic: the pack's green is far too bright for a dusty street
   if (kit === 'hedges') { mat.color.set(HEDGE); return leafy(mat); }
+  // Every tree in town gives in the wind: the higher, the more
+  if (kit === 'trees') return windy(mat, 0.09, 'smoothstep(0.1, 3.5, position.y)');
   if (!(kit in STONE)) return mat;
   const flats = kit === 'facades' && !SHOP.test(mat.name), from = flats || BLANK.test(mat.name) ? 0 : FRONT.test(mat.name) ? 99 : STONE[kit];
   if (kit === 'elbo-buildings' && BLANK.test(mat.name)) return paintWindows(lightAtNight(limestone(mat, 0), 'wall'));

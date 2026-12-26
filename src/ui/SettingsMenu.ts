@@ -28,7 +28,7 @@ export class SettingsMenu extends Screen {
       });
       return el('div.set', null, label, el('div.row', null, ...chips));
     };
-    const onOff = (label: string, key: 'shake' | 'slowMotion' | 'hints' | 'ghost') => choice(label, key, [[true, 'On'], [false, 'Off']]);
+    const onOff = (label: string, key: 'shake' | 'blur' | 'slowMotion' | 'hints' | 'ghost') => choice(label, key, [[true, 'On'], [false, 'Off']]);
 
     this.root.append(el('div.panel', null,
       el('h2', null, 'Settings'),
@@ -38,6 +38,7 @@ export class SettingsMenu extends Screen {
       choice('Camera', 'view', VIEW_NAMES),
       choice('Picture', 'quality', QUALITIES),
       onOff('Camera shake', 'shake'),
+      onOff('Motion blur', 'blur'),
       onOff('Slow motion', 'slowMotion'),
       onOff('Hints', 'hints'),
       onOff('Ghost of your best run', 'ghost'),

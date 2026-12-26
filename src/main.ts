@@ -42,9 +42,19 @@ import { renderPortraits } from '@/player/skinPortraits';
 import { tuningOf } from '@/player/riderStats';
 import { DECKS, deckById } from '@/world/decks';
 import type { Region } from '@/world/OpenWorld';
+import { BASIN } from '@/world/zones/layouts/connectors';
 import { buildOpenWorld, WORLD_LIMITS } from '@/world/worldLayout';
 import { createDowntownTraffic } from '@/world/traffic/downtown';
 import { VehicleLights } from '@/world/traffic/VehicleLights';
+import { ReflectionPass } from '@/effects/ReflectionPass';
+import { Particles } from '@/effects/Particles';
+import { breeze } from '@/shaders/wind';
+import { Water } from '@/world/water/Water';
+import { LensPass } from '@/effects/LensPass';
+import { MOST_MOVERS, MotionBlurPass, type Mover } from '@/effects/MotionBlurPass';
+import { softenShadows } from '@/shaders/softShadow';
+import { VapourPass } from '@/effects/VapourPass';
+import { CloudDome } from '@/shaders/clouds';
 import { createHills } from '@/world/Hills';
 import { mapShapes } from '@/world/mapShapes';
 import { library } from '@/world/assets/AssetLibrary';
@@ -98,6 +108,7 @@ import { TouchControls, isTouch } from '@/ui/TouchControls';
 import { keyNames } from '@/ui/dom';
 
 // --- Renderer and scene ---
+softenShadows();
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -108,13 +119,17 @@ renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-const sky = createSky(scene);
+const clouds = new CloudDome(renderer);
+const water = new Water(renderer);
+const particles = new Particles(renderer, scene);
+const AWAY = new THREE.Vector3(0, -99, 0), STILL = { x: 0, z: 0 };
+const sky = createSky(scene, clouds);
 const lightRig = createLightRig(scene);
 const skyLight = new SkyLight(renderer, scene, sky);
 const sun = lightRig.sun;
 let lamps: Lamps | null = null;
 let vehicleLights: VehicleLights | null = null;
-const timeOfDay = new TimeOfDay(scene, sky, lightRig, (level) => { lamps?.set(level); vehicleLights?.set(level); skyLight.refresh(); });
+const timeOfDay = new TimeOfDay(scene, sky, lightRig, clouds, (level) => { lamps?.set(level); vehicleLights?.set(level); skyLight.refresh(); });
 scene.add(createHills());
 
 const settings = new Settings();
@@ -169,7 +184,14 @@ const titleDemo = new TitleDemo(skater);
 // Rolling back down a quarter pipe swings the camera behind the rider, which is into the ramp: stop in front of it
 followCam.occluder = stageCam.occluder = (from, to) => sightHit(physics.world, from, to);
 const { composer, aberration, focusPass, contact } = createComposer(renderer, scene, followCam.camera, skaterModel.group.position);
-const quality = new QualityControl(renderer, composer, sun, contact);
+const reflections = new ReflectionPass(followCam.camera);
+composer.addPass(reflections, 1);
+const vapour = new VapourPass(followCam.camera, sun, clouds.cube);
+composer.addPass(vapour, 3);
+const motionBlur = new MotionBlurPass(followCam.camera), lens = new LensPass();
+composer.addPass(motionBlur, 4);
+composer.addPass(lens, 5);
+const quality = new QualityControl(renderer, composer, sun, { contact, reflections, vapour, lens });
 
 // --- Sound ---
 const audio = new AudioManager();
@@ -601,6 +623,7 @@ Promise.all([
     vehicleLights = new VehicleLights(city.traffic.vehicles);
     lamps = new Lamps(openWorld.lampHeads(), openWorld.floods());
     scene.add(lamps.group);
+    vapour.lamps = lamps.lights;
     timeOfDay.set(settings.values.time);
     for (const r of openWorld.regions) void createMurals(r.zone.config.id).then((m) => r.root.add(m));
     for (const p of population) {
@@ -1221,6 +1244,26 @@ const input = new InputManager();
 input.attach(document);
 const pad = new GamepadInput();
 
+/** The board rolling through the basin, or null */
+function paddling(): { x: number; z: number; speed: number } | null {
+  const { x, y, z } = riderMode.pose().feet;
+  if (state !== 'play' || riderMode.mode !== 'riding' || y > BASIN.water + 0.12 || Math.abs(x - BASIN.x) > BASIN.w / 2 || Math.abs(z - BASIN.z) > BASIN.d / 2) return null;
+  return { x, z, speed: skater.speed };
+}
+
+const _lastFeet = new THREE.Vector3();
+/** The rider and the cars near by, for the smear of each */
+function whatMoves(dt: number): Mover[] {
+  // In the air whatever hangs below the board is the rider's too; on the ground only what stands on it
+  const { x, y, z } = _focus, per = 1 / Math.max(dt, 1e-3), pose = riderMode.pose(), up = riderMode.mode === 'riding' && skater.isAirborne;
+  const me: Mover = { x, y: y - (up ? 1.2 : 0.9), z, yaw: 0, half: 0.95, back: -0.95, front: 0.95, top: 2.5, vx: (x - _lastFeet.x) * per, vy: (y - _lastFeet.y) * per, vz: (z - _lastFeet.z) * per };
+  _lastFeet.copy(_focus);
+  const climb = up ? 0 : Math.tan(THREE.MathUtils.clamp(pose.pitch, -1.2, 1.2)), bank = up ? 0 : Math.tan(THREE.MathUtils.clamp(pose.roll, -1.2, 1.2)), fx = Math.sin(pose.yaw), fz = Math.cos(pose.yaw);
+  motionBlur.slope.set(climb * fx + bank * fz, climb * fz - bank * fx);
+  const cars = (city?.traffic.vehicles ?? []).map((v) => ({ v, d: (v.x - x) ** 2 + (v.z - z) ** 2 })).filter(({ d }) => d < 70 ** 2).sort((a, b) => a.d - b.d).slice(0, MOST_MOVERS - 1);
+  return [me, ...cars.map(({ v }): Mover => ({ x: v.x, y: 0, z: v.z, yaw: v.yaw, half: v.half + 0.15, back: -Math.abs(v.back) - 0.1, front: Math.abs(v.front) + 0.1, top: v.top + 0.4, vx: Math.sin(v.yaw) * v.speed * timeWarp.timeScale, vy: 0, vz: Math.cos(v.yaw) * v.speed * timeWarp.timeScale }))];
+}
+
 const engine = new Engine({
   update: (delta) => {
     if (touched) {
@@ -1241,7 +1284,20 @@ const engine = new Engine({
     else if (stage) updateStage(delta, stage);
     input.update();
   },
-  render: () => { composer.render(); },
+  render: () => {
+    clouds.update(engine.delta);
+    const splash = paddling();
+    skater.wading = splash !== null;
+    breeze.time.value += engine.delta;
+    water.flowing = quality.air > 0;
+    water.update(engine.delta, followCam.camera.position, splash);
+    particles.update(engine.delta, quality.air, followCam.camera.position, timeOfDay.sunOffset, sun.color, state === 'play' && riderMode.mode === 'riding' ? riderMode.pose().feet : AWAY, state === 'play' ? boardGoing() : STILL, splash ? Math.min(1, splash.speed / 9) : 0);
+    vapour.look = timeOfDay.vapour;
+    lens.look = timeOfDay.lens;
+    motionBlur.enabled = quality.has('blur') && settings.values.blur && state === 'play';
+    if (motionBlur.enabled) motionBlur.movers = whatMoves(engine.delta);
+    composer.render(engine.delta);
+  },
 });
 
 // The pad is read on its own, because the engine stands still under a menu
@@ -1280,5 +1336,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, vapour, reflections, water, particles, motionBlur, lens, clouds, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
 }

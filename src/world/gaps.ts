@@ -41,6 +41,7 @@ export const GAPS: Gap[] = [
 
   { id: 'town-beetle', zone: 'connectors', name: 'Valet Parking', points: 700, from: [243.9, 246.8, 2.4, 6.9], to: [242, 249, -14, -1.4] },
   { id: 'town-kerb', zone: 'connectors', name: 'No Overnight Parking', points: 250, from: [234, 242, -13.95, -9.5], to: [232, 244, -26, -15.05], both: true },
+  { id: 'town-water', zone: 'connectors', name: 'Walk on Water', points: 400, from: [228.2, 231.8, 118.8, 126], to: [228.2, 231.8, 100, 115.2], both: true },
 ];
 
 const inside = ([x0, x1, z0, z1]: Area, x: number, z: number) => x >= x0 && x <= x1 && z >= z0 && z <= z1;

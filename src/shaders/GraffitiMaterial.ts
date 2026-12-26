@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { TILING } from '@/world/assets/catalog.gen';
+import { patch } from './patch';
+import { wettable } from './wet';
 import { createSurface, gritty, type SurfaceKind } from './surface';
 
 const cache = new WeakMap<THREE.Material, THREE.MeshStandardMaterial>();
@@ -48,6 +50,10 @@ export function litMaterial(src: THREE.Material, { roughness = 0.88, relief = 0 
     side: src.side,
     vertexColors: src.vertexColors,
   });
+  // How rough each spot is, read from the picture: dark glass and wet-looking paint shine, pale stone and plaster do not
+  if (m.map && !out.transparent) patch(out, 'rough-by-picture', (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n#ifdef USE_MAP\nroughnessFactor *= mix(0.52, 1.1, smoothstep(0.01, 0.38, dot(sampledDiffuseColor.rgb, vec3(0.3, 0.59, 0.11))));\n#endif');
+  });
   cache.set(src, out);
   return out;
 }
@@ -74,7 +80,7 @@ export function createTextured(name: keyof typeof TILING, tileMeters: number, ti
   map.repeat.set(1 / tileMeters, 1 / tileMeters);
   map.anisotropy = 8;
   const mat = new THREE.MeshStandardMaterial({ color: tint, map, bumpMap: map, bumpScale: 1, roughness: name === 'metal' ? 0.5 : 0.85, metalness: 0 });
-  if (name === 'road2') gritty(mat);
+  if (name === 'road2') wettable(gritty(mat));
   tilingCache.set(key, mat);
   return mat;
 }

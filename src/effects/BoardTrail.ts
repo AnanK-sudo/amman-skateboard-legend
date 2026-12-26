@@ -77,7 +77,8 @@ export class BoardTrail {
       const p = this.at[i], a = this.at[Math.max(0, i - 1)], b = this.at[Math.min(this.count - 1, i + 1)];
       let sx = a.z - b.z, sz = b.x - a.x;
       const len = Math.hypot(sx, sz) || 1;
-      const taper = 1 - i / (this.count - 1 || 1), w = HALF_WIDTH * (0.3 + 0.7 * taper) / len, g = this.glow[i] * taper;
+      // After a drop, what is left up on the ledge would hang across the rider's back
+      const taper = 1 - i / (this.count - 1 || 1), w = HALF_WIDTH * (0.3 + 0.7 * taper) / len, g = this.glow[i] * taper * (1 - THREE.MathUtils.smoothstep(p.y - board.y, 0.45, 1.1));
       sx *= w; sz *= w;
       this.pos[i * 6] = p.x + sx; this.pos[i * 6 + 1] = p.y + 0.05; this.pos[i * 6 + 2] = p.z + sz;
       this.pos[i * 6 + 3] = p.x - sx; this.pos[i * 6 + 4] = p.y + 0.05; this.pos[i * 6 + 5] = p.z - sz;

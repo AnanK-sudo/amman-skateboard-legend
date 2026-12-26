@@ -15,12 +15,12 @@ const FLOOD = { color: 0xffdcae, power: 78, reach: 42, pool: 15, counts: 9 };
 const NEAREST = 3.4;
 THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )', `pow( max( lightDistance, ${NEAREST} ), decayExponent )`);
 
-interface Head { at: THREE.Vector3; flood: boolean }
+interface Head { at: THREE.Vector3; /** Where the lamp is seen, when its light was moved off it */ glow: THREE.Vector3; flood: boolean }
 
 /** Street lamps after dark: a glowing head and a pool of light on every one, and real light from the nearest */
 export class Lamps {
   readonly group = new THREE.Group();
-  private readonly lights: THREE.PointLight[] = [];
+  readonly lights: THREE.PointLight[] = [];
   private level = 0;
 
   private readonly heads: Head[];
@@ -28,8 +28,8 @@ export class Lamps {
   private readonly white = new THREE.Color(FLOOD.color);
 
   /** Positions of the lamp heads, in the world, and of the floodlights with the ground they light */
-  constructor(heads: THREE.Vector3[], floods: { head: THREE.Vector3; ground: THREE.Vector3 }[] = []) {
-    this.heads = [...heads.map((at) => ({ at, flood: false })), ...floods.map(({ head }) => ({ at: head, flood: true }))];
+  constructor(heads: THREE.Vector3[], floods: { head: THREE.Vector3; glow: THREE.Vector3; ground: THREE.Vector3 }[] = []) {
+    this.heads = [...heads.map((at) => ({ at, glow: at, flood: false })), ...floods.map(({ head, glow }) => ({ at: head, glow, flood: true }))];
     this.group.name = 'lamps';
     const halo = new THREE.Points(
       new THREE.BufferGeometry().setFromPoints(heads),
@@ -70,6 +70,7 @@ export class Lamps {
       const n = near[i];
       if (!n) return;
       light.position.copy(n.h.at);
+      light.userData.glow = n.h.glow;
       light.color.copy(n.h.flood ? this.white : this.warm);
       light.distance = n.h.flood ? FLOOD.reach : REACH;
       // The last one fades out before the next lamp takes its place, so nothing pops

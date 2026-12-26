@@ -73,10 +73,11 @@ export class OpenWorld {
   }
 
   /** The floodlit places of the parks, in the world: where the lamps hang, and the middle of the ground they light */
-  floods(): { head: THREE.Vector3; ground: THREE.Vector3 }[] {
+  floods(): { head: THREE.Vector3; glow: THREE.Vector3; ground: THREE.Vector3 }[] {
     return this.regions.flatMap((r) => (r.zone.floods ?? []).map(({ x, z, aim }) => ({
       // The light stands off its mast, so the mast does not burn out
-      head: new THREE.Vector3(x + (aim[0] - x) * 0.35, MAST, z + (aim[1] - z) * 0.35).add(r.offset), ground: new THREE.Vector3(aim[0], 0, aim[1]).add(r.offset),
+      head: new THREE.Vector3(x + (aim[0] - x) * 0.35, MAST, z + (aim[1] - z) * 0.35).add(r.offset),
+      glow: new THREE.Vector3(x, MAST, z).add(r.offset), ground: new THREE.Vector3(aim[0], 0, aim[1]).add(r.offset),
     })));
   }
 

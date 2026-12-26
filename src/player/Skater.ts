@@ -142,6 +142,8 @@ const SLOPE_MIN = THREE.MathUtils.degToRad(3);
 const AIR_LEVEL_RATE = 3;
 /** After a pop the ground can't take the rider back for this long, so a rising slope can't swallow the ollie */
 const POP_GRACE = 0.1;
+/** Share of the speed ankle-deep water takes each second */
+const WATER_DRAG = 0.55;
 /** Longest move per physics step, so a slow frame can't carry the rider through a ramp */
 const MAX_STEP_TRAVEL = 0.25;
 const MAX_SUBSTEPS = 8;
@@ -350,6 +352,8 @@ export class Skater {
   }
 
   get yaw(): number { return this._yaw; }
+  /** Through standing water, which holds the wheels back */
+  wading = false;
   get speed(): number { return this._speed; }
   get isGrounded(): boolean { return !this.airborne; }
   get isAirborne(): boolean { return this.airborne; }
@@ -858,6 +862,7 @@ export class Skater {
     } else {
       // A skateboard rolls: letting go of W is cruising, not braking. On slopes gravity decides how far up a face you get
       if (!this.airborne) this._speed = inManual || onSlope ? this._speed * (1 - SLOPE_DRAG * delta) : this.rolled(delta * this.rider.rolling);
+      if (this.wading && !this.airborne) this._speed *= 1 - WATER_DRAG * delta;
       if (this._speed < 0.01 && !onSlope) this._speed = 0;
     }
     // With K pressed for a handplant the climb is easier, so an ordinary run-up makes the lip

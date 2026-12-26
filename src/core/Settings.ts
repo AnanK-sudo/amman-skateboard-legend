@@ -11,6 +11,8 @@ export interface SettingsData {
   quality: Quality;
   view: CameraView;
   shake: boolean;
+  /** The street smears past at speed */
+  blur: boolean;
   /** Slow motion, freezes and the big-move camera */
   slowMotion: boolean;
   hints: boolean;
@@ -19,7 +21,7 @@ export interface SettingsData {
 }
 
 const KEY = 'anan_skate_settings';
-const DEFAULTS: SettingsData = { time: 'auto', sound: 0.8, music: 0.5, quality: 'auto', view: 'close', shake: true, slowMotion: true, hints: true, ghost: true };
+const DEFAULTS: SettingsData = { time: 'auto', sound: 0.8, music: 0.5, quality: 'auto', view: 'close', shake: true, blur: true, slowMotion: true, hints: true, ghost: true };
 
 /** Player preferences, saved as they change */
 export class Settings {
@@ -30,7 +32,7 @@ export class Settings {
     let saved: Partial<SettingsData> = {};
     try { saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<SettingsData>; } catch { /* a broken save means defaults */ }
     const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.data = { ...DEFAULTS, ...(calm ? { shake: false, slowMotion: false } : {}), ...saved };
+    this.data = { ...DEFAULTS, ...(calm ? { shake: false, blur: false, slowMotion: false } : {}), ...saved };
   }
 
   get values(): Readonly<SettingsData> { return this.data; }

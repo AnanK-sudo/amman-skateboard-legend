@@ -13,7 +13,7 @@ Overwrite this section at the end of every session. It stands in for Claude's me
 
 - **Updated:** 2026-12-26, laptop B
 - **Branch with the latest work:** `main`
-- **Live:** https://skate.var.it.com, same as `main` (the visual upgrade, The Wadi, the grind fix, then traffic through the whole town and the east end, then the wheels, plates and the square round the pitch, then coffee shifts and The East End, then the shop and the fast lifts; deployed 2026-12-26). Run `npm ci` after pulling: `n8ao` is a new package.
+- **Live:** https://skate.var.it.com, same as `main` (the visual upgrade, The Wadi, the grind fix, then traffic through the whole town and the east end, then the wheels, plates and the square round the pitch, then coffee shifts and The East End, then the shop and the fast lifts, then the sky, hills, water and lens round; deployed 2026-12-26). Run `npm ci` after pulling: `n8ao` is a new package.
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done. Deploying from it needs the two Windows fixes under "Deploy".
 - **Feel-check fixes, five pieces.** Designs and plans are in `docs/superpowers/`:
   1. Ramps: merged (PR #2), live.
@@ -46,7 +46,17 @@ Overwrite this section at the end of every session. It stands in for Claude's me
 - **Night and the east end:** floodlights are data (`floods` on a zone, `FloodMast.ts`); walls take `lightAtNight(..., 'wall')`, murals `'paint'`. North of the circle is a car park, south of it a football pitch (`zones/eastEnd.ts`), both with ledges to grind.
 - **Vehicles:** `GasTruck.ts`, `CityBus.ts`, `Coaster.ts` (paint jobs in `COASTER_PAINTS`), built with `Paintwork.ts`, lettered by `PaintedSign.ts`. The truck's tune is `playGasTruck` in `AudioManager.ts`, heard within 32 m; `Music.setAside` lowers the band beside it.
 - **Coffee shifts (2026-12-26):** a second thing to play for beside the two-minute run. Rules, clock, tips and `WAGES` (its medals, estimates) are in `progression/coffee/CoffeeShift.ts`, the world part (marker, beam, route) in `CoffeeLayer.ts`, customers and carts in `world/coffeeStops.ts`, the roads for the arrow in `world/streets.ts`. `tests/world/coffeeStops.test.ts` holds every stop and every road clear, 0.9 m each side: run it after moving anything solid. A steady rider lasts 4 to 6 minutes. Its goals have the zone `connectors` (`TOWN`) and count anywhere.
-- **The East End (2026-12-26):** the car park and the pitch are a place of their own (`here` on a region in `worldLayout.ts`), with goals, spots and two gaps but no two-minute run.
+- **Sky, land, water and lens (2026-12-26, second visual round):**
+  - Cost on laptop B, High, 1600x900: 7 to 8.6 ms a frame. The first visit loads slower than before (15.7 s against 13.2 s, more shaders to compile); later visits do not.
+  - Levels: `Quality.ts` lists what each level pays for (`with`). High has all of it, Medium the lens and motion blur, Low none.
+  - Sky and air: clouds are marched into a map of the sky, a strip a frame (`shaders/clouds.ts`); fog and god rays are marched at a third of the size (`effects/VapourPass.ts`). Amounts per hour of the day are in `TimeOfDay.ts`.
+  - Hills: ridged noise (`world/terrain.ts`) with a city laid out by rule on them (`world/hillCity.ts`).
+  - The basin south of the pitch (`BASIN` in `layouts/connectors.ts`): waves from a JONSWAP spectrum (`world/water/`), ripples from the board and the fountains, a walk with a gap in it.
+  - Mirrors: a material that calls `mirrored()` or `wettable()` (`shaders/wet.ts`) writes how much it mirrors into the picture's alpha, and `effects/ReflectionPass.ts` reads that straight after the scene. Nothing may write alpha in between.
+  - Plants are grown in code (`world/foliage/`), wind is `shaders/wind.ts`. Drops, dust and leaves are simulated on the GPU (`effects/Particles.ts`).
+  - Motion blur (`effects/MotionBlurPass.ts`) has to be told what moves by itself: `whatMoves()` in `main.ts`. It can be turned off in Settings.
+  - `skater.position` is the body, 0.9 m up. For the wheels use `riderMode.pose().feet`.
+- **The East End (2026-12-26):** the car park and the pitch are a place of their own (`here` on a region in `worldLayout.ts`), with goals, spots and three gaps but no two-minute run.
 - **People in vehicles (2026-12-26):** `objects/cabin.ts` draws the inside of a car in its window, by ray, so parked cars merged into the scenery have it too. Seats are data. Buses are lit at night.
 - **Small things** are merged apart and left out past 95 and 160 m (`SPECKS` in `bakeStatic.ts`, `OpenWorld.cull`), about a third fewer draws in Old Amman. The camera looks past poles (`sightHit`). Quality Low keeps the sun casting with its shadow at zero: switching `castShadow` recompiled every material.
 - **Phones:** upright shows "Turn your phone sideways"; Anan does not want a portrait layout. The game is slow and hard to follow on a real phone (his words, 2026-12-26); desktop comes first.

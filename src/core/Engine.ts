@@ -14,11 +14,14 @@ export class Engine {
   }
 
   get elapsed(): number { return this._elapsed; }
+  /** Seconds the frame being drawn stands for */
+  delta = 0;
 
   tick(deltaMs: number): void {
     if (this.paused) return;
     const delta = Math.min(deltaMs / 1000, this.maxDelta);
     this._elapsed += delta;
+    this.delta = delta;
     this.callbacks.update(delta);
     this.callbacks.render();
   }
