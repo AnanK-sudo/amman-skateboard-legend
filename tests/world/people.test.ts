@@ -136,6 +136,24 @@ describe('Pedestrians', () => {
     });
   });
 
+  it('crosses the road only when the lights say so, and waits on the other side', () => {
+    const peds = new Pedestrians({ instance: () => fakeCharacter(), peopleIds: () => ['people/A'] }), light = { walk: false }, off = { x: 0, y: 0, z: 0 };
+    peds.lights = [light];
+    peds.spawn(new THREE.Scene(), { walkers: [{ character: 'A', route: { points: [[0, 0, 0], [0, 0, 17]], speed: 1.7 }, offset: 0, crossing: 0 }], idlers: [] });
+    const z = () => peds.spots(off)[0].z, run = (s: number) => { for (let i = 0; i < s * 60; i++) peds.update(1 / 60, new THREE.Vector3(50, 0, 0)); };
+    run(5);
+    expect(z()).toBeCloseTo(0, 1);
+    expect(peds.onRoad(off)).toEqual([]);
+    light.walk = true; run(0.5); light.walk = false; run(4);
+    expect(z()).toBeGreaterThan(5);
+    expect(peds.onRoad(off)).toHaveLength(1);
+    run(20);
+    expect(z()).toBeCloseTo(17, 1);
+    expect(peds.onRoad(off)).toEqual([]);
+    light.walk = true; run(0.5); light.walk = false; run(20);
+    expect(z()).toBeCloseTo(0, 1);
+  });
+
   it('never dresses a pedestrian as a rider skin, even as a spare', () => {
     const asked: string[] = [];
     const peds = new Pedestrians({

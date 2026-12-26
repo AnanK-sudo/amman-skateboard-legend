@@ -84,7 +84,7 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
 
 @media (max-height: 620px), (max-width: 820px) {
   .hud-score { font-size: 34px; }
-  .hud-map { width: 104px; height: 104px; }
+  .hud-map { width: 88px; height: 88px; }
   /* One goal, under the score: the right side is for the buttons */
   .hud-goals { position: fixed; left: var(--edge); top: 118px; width: 190px; padding: 6px 9px; }
   .hud-goal { font-size: 15px; }
@@ -403,3 +403,7 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
 /* A long hint stays between the stick and the buttons */
 .has-touch .hud-prompt { font-size: 17px; line-height: 1.35; max-width: 31vw; padding: 5px 12px 6px; }
 @media (max-width: 560px) { .has-touch .hud-prompt { max-width: 90vw; } }
+
+/* Goals that nothing happens to stop covering the street */
+.hud-goals { animation: goals-rest 1.2s ease-out 9s both; }
+@keyframes goals-rest { from { opacity: 1; } to { opacity: 0.38; } }

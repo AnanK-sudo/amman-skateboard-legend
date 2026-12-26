@@ -13,7 +13,8 @@ import { Stairs } from '../objects/Stairs';
 import { Transition } from '../objects/Transition';
 import { roofGear, roofsOf } from '../objects/RoofGear';
 import { ART_WALL, ART_WALLS } from '@/world/artWalls';
-import { createTextured } from '@/shaders/GraffitiMaterial';
+import { createTextured, ROAD_TINT } from '@/shaders/GraffitiMaterial';
+import { FloodMast, type Flood } from '../objects/FloodMast';
 import { createSurface } from '@/shaders/surface';
 import { planeWithWorldUVs } from '@/world/geometry/worldUV';
 import { ZoneContext } from '@/world/assets/ZoneContext';
@@ -39,6 +40,7 @@ export class TheWadi implements Zone {
   readonly layout = THE_WADI_LAYOUT;
   readonly people = THE_WADI_PEOPLE;
   readonly pickups = THE_WADI_PICKUPS;
+  readonly floods: Flood[] = [{ x: -42, z: -20, aim: [-26, -13] }, { x: 42, z: -21, aim: [27, -13] }, { x: -42, z: 16, aim: [-24, 9] }, { x: 42, z: 12, aim: [28, 7] }, { x: -8.8, z: -30.4, aim: [-2, -15] }, { x: 13, z: 29, aim: [5, 11] }];
   private ctx: ZoneContext | null = null;
   private bodies: CANNON.Body[] = [];
   private world: CANNON.World | null = null;
@@ -48,6 +50,8 @@ export class TheWadi implements Zone {
     this.world = world;
     // The pieces add their own body to the world
     const put = ({ mesh, body }: { mesh: THREE.Object3D; body: CANNON.Body }) => { ctx.add(mesh); this.bodies.push(body); };
+
+    for (const f of this.floods) put(new FloodMast(f, world));
 
     const ground = new CANNON.Body({ type: CANNON.Body.STATIC, shape: new CANNON.Plane() });
     ground.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
@@ -61,7 +65,7 @@ export class TheWadi implements Zone {
     };
     lay(86, 62, 0, 0, 0, createSurface('slab', 0xc0bbb0, 0.44));
     lay(110, 4, 0, 0.01, -33.2, createTextured('sidewalk', 2, 0xf2e8d5));
-    lay(110, 9, 0, 0.01, -39.8, createTextured('road2', 6));
+    lay(110, 9, 0, 0.01, -39.8, createTextured('road2', 6, ROAD_TINT));
 
     // === THE BOWL: open to the west, with a volcano in the middle ===
     put(new Transition({

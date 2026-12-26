@@ -4,11 +4,8 @@ import * as CANNON from 'cannon-es';
 import { Skitch, type TowKeys, type TowStep } from '@/player/city/Skitch';
 import type { Traffic, VehicleState } from '@/world/traffic/Traffic';
 import { toLocal } from '@/world/traffic/Traffic';
-import { StreetSpot } from '@/world/zones/StreetSpot';
-import { STREET_SPOT_LAYOUT } from '@/world/zones/layouts/streetSpot';
-import { footprint } from '@/world/assets/place';
-import { kindOf } from '@/world/assets/kinds';
-import { DT, at, makeTraffic, roomTo, untilFast } from './street';
+import { createDowntownTraffic } from '@/world/traffic/downtown';
+import { DT, at, makeTraffic, roomTo, solidByTheRoad, untilFast } from './street';
 
 const none: TowKeys = { hold: false, pop: false, left: false, right: false }, hold = { ...none, hold: true };
 /** Somebody who keeps the needle in the middle */
@@ -58,21 +55,30 @@ describe('grabbing a bumper', () => {
 });
 
 describe('being towed', () => {
-  it('goes round the whole block behind every vehicle, corners, stops and queues, touching nothing', () => {
-    const world = new CANNON.World();
-    new StreetSpot().load(new THREE.Scene(), world);
-    const solid = world.bodies.filter((b) => !(b.shapes[0] instanceof CANNON.Plane)).map((b) => { b.updateAABB(); const { lowerBound: l, upperBound: u } = b.aabb; return [l.x, u.x, l.z, u.z]; });
-    for (const p of STREET_SPOT_LAYOUT.placements) {
-      if (kindOf(p.id).collider === 'none' || p.id.startsWith('urban-roads/')) continue;
-      const f = footprint(p);
-      solid.push([f.x - f.w / 2, f.x + f.w / 2, f.z - f.d / 2, f.z + f.d / 2]);
+  it('can be held right across town by somebody who only reacts after a fifth of a second', () => {
+    let seed = 7;
+    const traffic = makeTraffic(), v = untilFast(traffic, 1, 5), r = new Rider(traffic).put(v, 0, v.back - 1), late: number[] = [];
+    const skitch = new Skitch(() => ((seed = (seed * 16807) % 2147483647) / 2147483647));
+    let distance = 0;
+    for (let n = 0; n < 90 / DT; n++) {
+      late.push(skitch.needle ?? 0);
+      const seen = late[Math.max(0, late.length - 12)], s = skitch.update(DT, r, { ...hold, left: seen > 0.12, right: seen < -0.12 }, traffic);
+      if (s.state !== 'towed') throw new Error(`${s.state} after ${n * DT} s`);
+      Object.assign(r, s.at);
+      traffic.update(DT, [{ x: r.x, y: 0, z: r.z }]);
+      distance += v.speed * DT;
     }
-    for (let i = 0; i < 5; i++) {
-      const traffic = makeTraffic(), v = untilFast(traffic, i, 5), r = new Rider(traffic).put(v, 0, v.back - 1);
+    expect(distance).toBeGreaterThan(200);
+  });
+
+  it('goes round the whole town behind the truck, the buses and the Coasters, corners, stops and queues, touching nothing', () => {
+    const solid = solidByTheRoad();
+    for (let i = 0; i < 6; i++) {
+      const { traffic, path } = createDowntownTraffic(new CANNON.World()), v = untilFast(traffic, i, 5), r = new Rider(traffic).put(v, 0, v.back - 1);
       let nearest = Infinity, jump = 0, honks = 0, others = Infinity, first = 0, again = 0, corners = 0, far = 0;
       const hits = new Set<string>();
       let distance = 0;
-      for (let n = 0; n < 120 / DT; n++) {
+      for (let n = 0; distance < path.length && n < 400 / DT; n++) {
         const was = { x: r.x, z: r.z }, s = r.step(steady(r.skitch));
         if (s.state !== 'towed') throw new Error(`${s.state} after ${n * DT} s`);
         first += +(s.started === 'first'); again += +(s.started === 'again'); corners += +s.corner;
@@ -84,9 +90,9 @@ describe('being towed', () => {
           jump = Math.max(jump, Math.hypot(r.x - was.x, r.z - was.z));
         }
         for (const o of traffic.vehicles) if (o !== v) others = Math.min(others, roomTo(o, r));
-        for (const [x0, x1, z0, z1] of solid) if (r.x > x0 - 0.2 && r.x < x1 + 0.2 && r.z > z0 - 0.2 && r.z < z1 + 0.2) hits.add(`${x0} ${z0}`);
+        for (const o of solid) if (r.x > o.x0 - 0.2 && r.x < o.x1 + 0.2 && r.z > o.z0 - 0.2 && r.z < o.z1 + 0.2) hits.add(o.name);
       }
-      expect(distance).toBeGreaterThan(280);
+      expect(distance).toBeGreaterThanOrEqual(path.length);
       expect(nearest).toBeGreaterThan(0.4);
       expect(far).toBeLessThan(1.2);
       // No faster than the tail of a long bus swings

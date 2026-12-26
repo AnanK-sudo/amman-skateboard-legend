@@ -25,9 +25,12 @@ if (abs(vWorldN.y) < 0.5 && vWorldP.y > ${from.toFixed(1)}) {
 }
 `;
 
+/** paintWindows adds to this, to keep it off the walls it paints itself */
+export const PHOTOGRAPHED = 'if (nightLevel > 0.0 && abs(vWorldN.y) < 0.5) {';
+
 /** Dark panes of a photographed facade become lit rooms, some of them; the shop fronts below glow with their own colours */
 const facade = (from: number, blinds: boolean) => /* glsl */ `
-if (nightLevel > 0.0 && abs(vWorldN.y) < 0.5) {
+${PHOTOGRAPHED}
   float along = abs(vWorldN.x) > abs(vWorldN.z) ? vWorldP.z : vWorldP.x;
   float dark = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
   if (vWorldP.y > ${from.toFixed(1)}) {
@@ -38,8 +41,6 @@ if (nightLevel > 0.0 && abs(vWorldN.y) < 0.5) {
     // The lamp is what shows, not the moon on the glass
     diffuseColor.rgb *= 1.0 - 0.8 * pane;
     totalEmissiveRadiance += lamp * pane * 0.6;
-    // The street lamps do not reach up there, and the moon only so much
-    diffuseColor.rgb *= mix(1.0, 0.58, nightLevel * smoothstep(3.0, 9.0, vWorldP.y));
   } else {
     float open = step(0.35, nightHash(vec2(floor(along / 5.0), 2.0)));
     totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.86, 0.66) * (0.35 + 1.1 * open * smoothstep(0.12, 0.5, dark)) * nightLevel;
@@ -47,19 +48,30 @@ if (nightLevel > 0.0 && abs(vWorldN.y) < 0.5) {
 }
 `;
 
+/** A house front at night: warm from the street at its foot, and dark further up, where the lamps do not reach */
+const WALL = /* glsl */ `
+if (abs(vWorldN.y) < 0.5 && nightLevel > 0.0) {
+  diffuseColor.rgb *= mix(1.0, 0.36, nightLevel * smoothstep(2.0, 12.0, vWorldP.y));
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.6, 0.3) * 0.3 * nightLevel * exp(-max(vWorldP.y - 1.5, 0.0) * 0.24);
+}
+`;
+
+/** Paint under the park's floodlights keeps its colours */
+const PAINT = 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.9, 0.74) * 0.34 * nightLevel;';
+
 /** A pane that is always lit. Its warmth goes by the metre it is in, too little a difference to see a seam */
 const LAMP = /* glsl */ `
 if (nightLevel > 0.0) totalEmissiveRadiance += mix(vec3(1.0, 0.5, 0.16), vec3(1.0, 0.6, 0.25), nightHash(floor(vWorldP.yy / 2.8))) * 0.5 * nightLevel;
 `;
 
-/** facade: a photographed wall, windows and all, with shops up to `from`. lamp: a window of its own, lit. blinds: its pale panes light up too */
-export function lightAtNight<T extends THREE.MeshStandardMaterial>(mat: T, kind: 'facade' | 'lamp', from = 0, blinds = false): T {
+/** facade: a photographed wall, windows and all, with shops up to `from`. lamp: a window of its own, lit. wall: a front whose windows are seen to elsewhere. paint: a mural. blinds: its pale panes light up too */
+export function lightAtNight<T extends THREE.MeshStandardMaterial>(mat: T, kind: 'facade' | 'lamp' | 'wall' | 'paint', from = 0, blinds = false): T {
   return patch(mat, `night-${kind}-${from}-${blinds}`, (shader) => {
     shader.uniforms.nightLevel = nightLevel;
     worldVaryings(shader);
     if (kind === 'facade' && blinds) shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${GLASS(from)}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${PARS}`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${kind === 'facade' ? facade(from, blinds) : LAMP}`);
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${kind === 'facade' ? WALL + facade(from, blinds) : { lamp: LAMP, wall: WALL, paint: PAINT }[kind]}`);
   });
 }

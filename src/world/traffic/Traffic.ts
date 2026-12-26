@@ -1,7 +1,8 @@
 import type * as THREE from 'three';
 import type * as CANNON from 'cannon-es';
 import { Box } from 'cannon-es';
-import type { StreetLoop } from './StreetLoop';
+import type { Signal } from './Signals';
+import type { StreetPath } from './StreetPath';
 
 export interface Vehicle {
   mesh: THREE.Object3D;
@@ -28,6 +29,7 @@ export interface Manner {
   /** Seconds kept to the one in front, and seconds before noticing that it has moved off */
   headway: number;
   react: number;
+  /** m/s round the corner of a block */
   corner: number;
   /** Goes round whoever has pulled up at the kerb */
   passes: boolean;
@@ -45,12 +47,12 @@ export interface Driver {
   /** Pitch of its horn, Hz */
   horn: number;
   manner: Manner;
-  /** A taxi: its next stop is wherever somebody waves, on the other side of the block */
+  /** A taxi: its next stop is wherever somebody waves */
   hails?: boolean;
 }
 
 export interface Point { x: number; y: number; z: number }
-/** why: somebody in the road, or somebody at the kerb with a queue behind them */
+/** why: somebody in the road, or somebody at the kerb or asleep at a green light with a queue behind them */
 export interface Honk { x: number; z: number; pitch: number; why: 'road' | 'kerb' }
 /** A vehicle ran into someone: how fast it was going, and whether its nose did it */
 export interface Knock { speed: number; nose: boolean }
@@ -84,6 +86,8 @@ const HONK_EVERY = 3.5;
 const HONKS = 3;
 /** Metres of road a direction is read over */
 const SPOT_STEP = 0.2;
+/** The corner of a block, metres round: what a driver's corner speed is for. Wider ones are taken faster */
+const BLOCK = 7;
 
 /** From the usual line to the paving, less a hand's breadth: whoever stops pulls in as far as their width lets them */
 const TO_KERB = 1.25;
@@ -155,8 +159,8 @@ export class Traffic {
   /** The vehicle the rider is holding on to */
   private held: VehicleState | null = null;
 
-  /** wide: the part of the loop with a second lane, from and to. Nobody goes round anybody elsewhere */
-  constructor(private readonly loop: StreetLoop, drivers: Driver[], private readonly wide: [number, number] = [0, 0]) {
+  /** wide: the parts of the loop with a second lane, from and to. Nobody goes round anybody elsewhere. fares: where people wave down a taxi */
+  constructor(private readonly loop: StreetPath, drivers: Driver[], private readonly wide: readonly [number, number][] = [], private readonly fares: readonly number[] = [], private readonly signals: readonly Signal[] = []) {
     this.cars = drivers.map((d, i) => {
       const boxes = d.vehicle.bodies.map((b) => ({ at: b.position, e: (b.shapes[0] as Box).halfExtents }));
       return {
@@ -178,12 +182,13 @@ export class Traffic {
     // Whoever is on the bumper goes along with the traffic: nobody brakes or honks for them
     const h = this.held;
     if (h) inTheWay = inTheWay.filter((p) => { const at = toLocal(h, p); return Math.hypot(at.across, at.along - h.back) > h.half + TOWED_REACH; });
+    for (const signal of this.signals) if (signal.update(step)) for (const { s } of signal.lines) this.wake(s);
     for (const c of this.cars) {
       c.time += step;
-      const held = this.roomBefore(c, inTheWay), stop = this.stopLimit(c, step), lead = this.leader(c);
+      const held = this.roomBefore(c, inTheWay), stop = this.stopLimit(c, step), red = this.redLight(c), lead = this.leader(c);
       this.steer(c, lead);
-      const soft = Math.min(this.cruise(c), this.corner(c, c.manner.brake), stop.soft, this.follow(c, lead));
-      const hard = Math.min(this.corner(c, BRAKE_FIRM), stop.hard, this.narrows(c), lead ? within(lead.room - GAP_LEAST, BRAKE_FIRM) : Infinity, within(held - CLEAR, BRAKE_HARD));
+      const soft = Math.min(this.cruise(c), this.corner(c, c.manner.brake), stop.soft, red.soft, this.follow(c, lead));
+      const hard = Math.min(this.corner(c, BRAKE_FIRM), stop.hard, red.hard, this.narrows(c), lead ? within(lead.room - GAP_LEAST, BRAKE_FIRM) : Infinity, within(held - CLEAR, BRAKE_HARD));
       const was = c.speed, yaw = c.yaw;
       c.speed = Math.max(0, was - BRAKE_MOST * step, Math.min(this.pedals(c, soft, hard, step), hard));
       if (c.speed < was - 1e-6) c.push = Math.min(c.push, Math.max(-BRAKE_MOST, (c.speed - was) / step));
@@ -236,9 +241,10 @@ export class Traffic {
   private cruise(c: Car): number { return c.cruise * (1 + 0.1 * Math.sin(c.time * 0.21 + c.seed * 3) + 0.05 * Math.sin(c.time * 0.57 + c.seed)); }
 
   private corner(c: Car, brake: number): number {
-    const slow = c.manner.corner, into = Math.sqrt(slow ** 2 + 2 * brake * this.loop.toCorner(c.s + c.vehicle.axles[1]));
     // Still in the corner until the back wheels are out of it
-    return this.loop.toCorner(c.s + c.vehicle.axles[0]) === 0 ? Math.min(into, slow) : into;
+    let most = Infinity;
+    for (const at of c.vehicle.axles) for (const { left, r } of this.loop.corners(c.s + at, 30)) most = Math.min(most, Math.sqrt(c.manner.corner ** 2 * (r / BLOCK) + 2 * brake * left));
+    return most;
   }
 
   /** What the feet make of it: the pedals go down and come up, they do not switch */
@@ -287,14 +293,14 @@ export class Traffic {
       shift.from = shift.to;
     }
     const go = (to: number, over: number) => { c.shift = { from: shift.to, to, at: this.loop.wrap(nose), over }; };
-    if (shift.to === PASSING) { if (this.free(c, 0, 2, PULL_IN + 2)) go(0, PULL_IN); return; }
+    if (shift.to === PASSING) { if (this.free(c, 0, this.asking(c) ? GAP_LEAST / 2 : 2, PULL_IN + 2)) go(0, PULL_IN); return; }
     if (shift.to < 0) { if (c.waiting <= 0 && c.served >= 0 && c.speed > 0) go(0, PULL_IN); return; }
     const next = Math.min(Infinity, ...c.stops.map((at, i) => (i === c.served ? Infinity : this.loop.wrap(at - c.s))));
     if (next < PULL_IN + 3 && next > PULL_IN - 4) { go(Math.min(-0.05, c.half - TO_KERB), PULL_IN); return; }
     if (!c.manner.passes || !lead || !this.pullingUp(lead.car) || lead.room < PASS_FROM || lead.room > PASS_TO + 3 || next < 45) return;
     // Past it and back in again before the road narrows
     const over = this.loop.wrap(c.s + c.front) + lead.room + lead.car.front - lead.car.back + 2 * PULL_IN + 6;
-    if (this.loop.wrap(c.s + c.back) < this.wide[0] || over > this.wide[1]) return;
+    if (over > this.narrow(c.s + c.back)) return;
     // No use if the road in front of them is full too
     const landing = this.since(lead.car.s, c.s) + lead.car.front, needs = c.front - c.back + PULL_IN + 4;
     if (this.cars.some((o) => { const d = this.since(o.s, c.s); return o !== c && o !== lead.car && d + o.front > landing && d + o.back < landing + needs; })) return;
@@ -302,10 +308,13 @@ export class Traffic {
   }
 
   /** Standing at the end of the second lane: whoever comes along lets one in */
-  private asking(o: Car): boolean { return o.shift.to === PASSING && o.speed < 1 && this.wide[1] - this.loop.wrap(o.s + o.front) < PULL_IN + 3; }
+  private asking(o: Car): boolean { return o.shift.to === PASSING && o.speed < 1 && this.narrow(o.s) - this.loop.wrap(o.s + o.front) < PULL_IN + 3; }
 
   /** Still in the second lane where it ends: waits there to be let in */
-  private narrows(c: Car): number { return c.shift.to === PASSING ? within(this.wide[1] - this.loop.wrap(c.s + c.front) - PULL_IN, BRAKE_FIRM) : Infinity; }
+  private narrows(c: Car): number { return c.shift.to === PASSING ? within(this.narrow(c.s) - this.loop.wrap(c.s + c.front) - PULL_IN, BRAKE_FIRM) : Infinity; }
+
+  /** Where the second lane at this place ends; nowhere if there is none */
+  private narrow(s: number): number { const at = this.loop.wrap(s); return this.wide.find(([from, to]) => at >= from && at < to)?.[1] ?? -Infinity; }
 
   /** Nobody on that line, from so far behind to so far in front */
   private free(c: Car, line: number, behind: number, ahead: number): boolean {
@@ -322,7 +331,7 @@ export class Traffic {
   /** How far to the left of the loop a vehicle drives at a place on it */
   private line(c: Car, s: number): number {
     const { from, to, at, over } = c.shift, t = Math.max(0, Math.min(1, this.since(s, at) / over));
-    const turns = 5 + Math.floor(c.seed) % 4;
+    const turns = Math.round(this.loop.length / 60) + Math.floor(c.seed) % 4;
     return from + (to - from) * t * t * (3 - 2 * t) + Math.min(WEAVE, (1.35 - c.half) / 2) * Math.sin((s / this.loop.length) * Math.PI * 2 * turns + c.seed);
   }
 
@@ -335,18 +344,38 @@ export class Traffic {
     }
     let soft = Infinity, hard = Infinity;
     c.stops.forEach((stop, i) => {
-      const left = this.loop.wrap(stop - c.s);
-      if (i === c.served) { if (left < this.loop.length - 10 && left > 10) c.served = -1; return; }
+      const left = this.since(stop, c.s);
+      if (i === c.served) { if (Math.abs(left) > 10) c.served = -1; return; }
+      if (left < -1) return;
       if (left < 0.12) { c.waiting = c.dwell * (0.8 + 0.4 * Math.abs(Math.sin(c.time + c.seed))); c.served = i; soft = hard = 0; }
       else { soft = Math.min(soft, within(left, c.manner.brake)); hard = Math.min(hard, within(left, BRAKE_FIRM)); }
     });
     return { soft, hard };
   }
 
-  /** Somewhere along the other long side */
+  /** Stops at the line, unless it is too close to */
+  private redLight(c: Car): { soft: number; hard: number } {
+    for (const { lines } of this.signals) for (const { s, red } of lines) {
+      // Below zero: a long frame rolled its nose on to the paint. It still waits
+      const left = this.since(s, c.s + c.front);
+      const stops = left > c.speed ** 2 / (2 * BRAKE_FIRM) - 0.3 || (left > -1.5 && c.speed < 1);
+      if (red && left < 60 && stops) return { soft: within(left - 0.3, c.manner.brake), hard: within(left, BRAKE_FIRM) };
+    }
+    return { soft: Infinity, hard: Infinity };
+  }
+
+  /** The light is green, and whoever is second at the line lets the first one know */
+  private wake(line: number): void {
+    const queue = this.cars.filter((c) => c.speed < 0.3 && c.waiting <= 0 && this.loop.wrap(line - c.s) < 28).sort((a, b) => this.loop.wrap(line - a.s) - this.loop.wrap(line - b.s));
+    const second = queue[1];
+    if (second && !this.pullingUp(queue[0])) this.honks.push({ x: second.x, z: second.z, pitch: second.horn, why: 'kerb' });
+  }
+
+  /** One of the places further on */
   private nextFare(c: Car): void {
-    const north = this.loop.at(c.s).z > 0, x = -30 + 48 * Math.abs(Math.sin(c.time * 1.7 + c.seed));
-    c.stops[c.served] = this.loop.along(north ? 'north' : 'south', x);
+    const on = this.fares.filter((s) => this.loop.wrap(s - c.s) > 60);
+    if (!on.length) return;
+    c.stops[c.served] = on[Math.floor(on.length * Math.abs(Math.sin(c.time * 1.7 + c.seed))) % on.length];
     c.served = -1;
   }
 

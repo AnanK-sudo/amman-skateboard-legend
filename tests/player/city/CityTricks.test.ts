@@ -34,6 +34,17 @@ function street() {
 }
 
 describe('the street in the combo', () => {
+  it('a lift into another part of town is a trick, and riding in is not', () => {
+    const { tricks, city, step, put } = street();
+    put(0, -7);
+    city.arrived('Skate Park');
+    expect(tricks.consumeLanded()).toEqual([]);
+    step({ hold: true });
+    tricks.consumeLanded();
+    city.arrived('Skate Park');
+    expect(tricks.consumeLanded().map((t) => [t.name, t.points])).toEqual([['Lift to Skate Park', 1000]]);
+  });
+
   it('a tow is a trick that keeps earning, at the speed of the vehicle', () => {
     const { skater, tricks, step, put } = street(), bus = put(0, -7);
     expect(step({ hold: true }).grabbed).toBe(true);

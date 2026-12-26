@@ -88,8 +88,8 @@ const entrance: Placement[] = [
 ];
 
 const cars: Placement[] = [
-  P('cars/Car_01', -15, 34, Math.PI / 2, 1, 0.02), P('cars/Car_03', 10, 33.5, -Math.PI / 2, 1, 0.02),
-  P('cars/Car_04', 24, 34, Math.PI / 2, 1, 0.02),
+  // Across the road, off the lanes: buses go by
+  P('cars/Car_01', -14, 42.4, Math.PI / 2), P('cars/Car_03', 10, 42.4, Math.PI / 2), P('cars/Car_04', 24, 42.5, Math.PI / 2),
 ];
 
 const nature: Placement[] = [

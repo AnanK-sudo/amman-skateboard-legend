@@ -79,6 +79,8 @@ export function createTextured(name: keyof typeof TILING, tileMeters: number, ti
   return mat;
 }
 
+/** The road pictures are paler than the tarmac downtown */
+export const ROAD_TINT = 0xa39f9a;
 /** Concrete that is there to be skated: plain grey, so it stands out from the warm paving without looking blue */
 export const RIDDEN = 0xc1beb7;
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createTextured } from '@/shaders/GraffitiMaterial';
+import { lightAtNight } from '@/shaders/night';
 import { paintWindows, planWalls } from '@/shaders/windows';
 import { boxWithWorldUVs } from '@/world/geometry/worldUV';
 
@@ -17,7 +18,7 @@ export function rowFloors({ x, y, z, w, floors, rotY, tex, tint, balcony, draw }
   const group = new THREE.Group(), h = floors * FLOOR_HEIGHT;
   group.position.set(x, y, z);
   group.rotation.y = rotY;
-  const wall = new THREE.Mesh(boxWithWorldUVs(w, h, DEEP), paintWindows(createTextured(tex, 3, tint), FLOOR_HEIGHT));
+  const wall = new THREE.Mesh(boxWithWorldUVs(w, h, DEEP), paintWindows(lightAtNight(createTextured(tex, 3, tint), 'wall'), FLOOR_HEIGHT));
   wall.position.set(0, h / 2, -DEEP / 2);
   planWalls(wall, new THREE.Matrix4().makeTranslation(0, h / 2, 0), FLOOR_HEIGHT, 0, (_, nz) => nz > 0.5, BAY, draw);
   const trim = createTextured('stucco', 3, 0xf0e8d8);

@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { CATALOG, KITS } from './catalog.gen';
 import { lightAtNight } from '@/shaders/night';
+import { leafy } from '@/shaders/leaves';
 import { litMaterial, type Finish } from '@/shaders/GraffitiMaterial';
 import { limestone } from '@/shaders/limestone';
 import { rimLit } from '@/shaders/rim';
@@ -47,7 +48,7 @@ const SMALL = 0.5;
 
 /** Kits that are not plain matte. The pictures on the buildings and roads carry enough to read their depth from */
 const FINISH: Record<string, Finish> = {
-  cars: { roughness: 0.3 },
+  cars: { roughness: 0.42 },
   facades: { relief: 1.4 }, 'elbo-buildings': { relief: 1.4 }, 'urban-buildings': { relief: 1.4 },
   'urban-walls': { relief: 1.2 }, 'urban-roads': { relief: 0.8, roughness: 0.8 }, industrial: { relief: 0.8, roughness: 0.7 },
   cityprops: { roughness: 0.6 }, 'urban-street': { roughness: 0.65 }, pickups: { roughness: 0.55 },
@@ -76,10 +77,10 @@ function dress(src: THREE.Material, kit: string): THREE.Material {
   // The kit's tarmac is as pale as the paving next to it
   if (kit === 'urban-roads' && mat.name === 'Road') { mat.color.set(TARMAC); return gritty(mat); }
   // Clipped box and laurel, not plastic: the pack's green is far too bright for a dusty street
-  if (kit === 'hedges') mat.color.set(HEDGE);
+  if (kit === 'hedges') { mat.color.set(HEDGE); return leafy(mat); }
   if (!(kit in STONE)) return mat;
   const flats = kit === 'facades' && !SHOP.test(mat.name), from = flats || BLANK.test(mat.name) ? 0 : FRONT.test(mat.name) ? 99 : STONE[kit];
-  if (kit === 'elbo-buildings' && BLANK.test(mat.name)) return paintWindows(limestone(mat, 0));
+  if (kit === 'elbo-buildings' && BLANK.test(mat.name)) return paintWindows(lightAtNight(limestone(mat, 0), 'wall'));
   const wall = lightAtNight(limestone(mat, from), 'facade', from, flats && !PATCHY.test(mat.name));
   return kit === 'urban-buildings' ? paintWindows(wall, FLAT_STOREY) : wall;
 }

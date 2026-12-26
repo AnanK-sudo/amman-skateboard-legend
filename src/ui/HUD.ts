@@ -114,6 +114,8 @@ export class HUD {
       if (was !== undefined && was !== row.dataset.progress) row.classList.add('moved');
       return row;
     }));
+    // Back to full strength; the stylesheet lets it fade again
+    for (const a of this.goals.getAnimations?.() ?? []) { a.currentTime = 0; a.play(); }
   }
 
   /** Seconds left in a timed run; null hides the clock */

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { lightAtNight } from '@/shaders/night';
 import { ART_WALL, ART_WALLS } from './artWalls';
+import { PITCH } from './zones/layouts/connectors';
 
 type Ink = CanvasRenderingContext2D;
 interface Mural { x: number; z: number; w: number; d: number; /** Above the ground it lies on */ y?: number; rot?: number; /** Up on the two long faces of an art wall, d being its height */ wall?: boolean; paint: (c: Ink, w: number, d: number) => void }
@@ -76,6 +78,28 @@ const onWall = (at: { x: number; z: number }) => ({ ...at, w: ART_WALL.width, d:
 
 /** In metres; every zone's own coordinates */
 export const MURALS: Record<string, Mural[]> = {
+  connectors: [
+    {
+      // The neighbourhood's pitch, green paint on the tarmac
+      x: PITCH.x, z: PITCH.z, w: PITCH.w, d: PITCH.d,
+      paint: (c, w, d) => {
+        c.fillStyle = '#4a7a55';
+        c.fillRect(0, 0, w, d);
+        c.fillStyle = '#548762';
+        for (let i = 0; i < 7; i += 2) c.fillRect((i * w) / 7, 0, w / 7, d);
+        c.strokeStyle = CREAM;
+        c.lineWidth = 0.13;
+        c.strokeRect(0.4, 0.4, w - 0.8, d - 0.8);
+        c.beginPath();
+        c.moveTo(w / 2, 0.4);
+        c.lineTo(w / 2, d - 0.4);
+        c.stroke();
+        for (const [x, y, r, from, to] of [[w / 2, d / 2, 2.6, 0, 7], [0.4, d / 2, 4.6, -Math.PI / 2, Math.PI / 2], [w - 0.4, d / 2, 4.6, Math.PI / 2, Math.PI * 1.5]]) { c.beginPath(); c.arc(x, y, r, from, to); c.stroke(); }
+        text(c, 'فريق الحارة', w / 2, d * 0.84, 1.9, CREAM);
+      },
+    },
+    { x: 230, z: -6, w: 9, d: 3, paint: (c, w, d) => text(c, 'موقف مجاني', w / 2, d / 2, 2.2, CREAM) },
+  ],
   street: [
     { ...onWall(ART_WALLS.street), paint: hillside('#e58a4e', '#f6cf6a', [CREAM, '#d9b98a', RED, '#c98f5c'], 'وسط البلد', CREAM, RED) },
     {
@@ -160,7 +184,7 @@ export async function createMurals(zone: string): Promise<THREE.Group> {
   const group = new THREE.Group();
   group.name = 'murals';
   // The Arabic letters sit in their own font file, fetched only when asked for
-  await document.fonts?.load('40px Lalezar', 'عمّان تزلّج وسط البلد اركب الحيط الوادي سبع جبال').catch(() => undefined);
+  await document.fonts?.load('40px Lalezar', 'عمّان تزلّج وسط البلد اركب الحيط الوادي سبع جبال فريق الحارة موقف مجاني').catch(() => undefined);
   for (const m of MURALS[zone] ?? []) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(m.w * PIXELS);
@@ -173,7 +197,7 @@ export async function createMurals(zone: string): Promise<THREE.Group> {
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
-    const material = new THREE.MeshStandardMaterial({ map, color: 0x9a938a, roughness: 0.62, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const material = lightAtNight(new THREE.MeshStandardMaterial({ map, color: 0x9a938a, roughness: 0.62, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'paint');
     const geometry = new THREE.PlaneGeometry(m.w, m.d);
     if (!m.wall) geometry.rotateX(-Math.PI / 2);
     for (const face of m.wall ? [1, -1] : [0]) {

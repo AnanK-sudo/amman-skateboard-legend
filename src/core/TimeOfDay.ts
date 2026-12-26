@@ -27,12 +27,12 @@ const LOOKS: Record<Time, Look> = {
   day: {
     sun: [60, 58, 34], sunColor: 0xffe2b8, sunLevel: 3.9,
     zenith: 0x2f74b8, middle: 0x8dbcd6, horizon: 0xf3cf9d, haze: 0xe2bd8e, fog: 0.0026, cloud: 0xfff4e2,
-    skyLight: 0x9cc4ea, groundLight: 0xc9a878, hemisphere: 0.42, ambient: 0.18, fill: 0.15, dome: 0.88, rim: 0.4, lamps: 0, stars: 0,
+    skyLight: 0xb9c6d2, groundLight: 0xc9a878, hemisphere: 0.46, ambient: 0.18, fill: 0.15, dome: 0.88, rim: 0.4, lamps: 0, stars: 0,
   },
   sunset: {
-    sun: [78, 25, 34], sunColor: 0xff9a52, sunLevel: 4.6,
+    sun: [78, 25, 34], sunColor: 0xffb57c, sunLevel: 4.2,
     zenith: 0x35598f, middle: 0xb3a09b, horizon: 0xffa564, haze: 0xd98a62, fog: 0.0032, cloud: 0xffa27a,
-    skyLight: 0xa3a0b8, groundLight: 0xc0906c, hemisphere: 0.4, ambient: 0.12, fill: 0.2, dome: 0.85, rim: 0.7, lamps: 0.55, stars: 0.12,
+    skyLight: 0x8fa4d0, groundLight: 0xa89484, hemisphere: 0.62, ambient: 0.12, fill: 0.2, dome: 0.8, rim: 0.7, lamps: 0.55, stars: 0.12,
   },
   night: {
     sun: [-46, 66, 40], sunColor: 0xb4c6f4, sunLevel: 2,

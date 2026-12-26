@@ -487,11 +487,12 @@ Promise.all([
     cityTricks.traffic = city.traffic;
     scene.add(...city.meshes);
     vehicleLights = new VehicleLights(city.traffic.vehicles);
-    lamps = new Lamps(openWorld.lampHeads());
+    lamps = new Lamps(openWorld.lampHeads(), openWorld.floods());
     scene.add(lamps.group);
     timeOfDay.set(settings.values.time);
     for (const r of openWorld.regions) void createMurals(r.zone.config.id).then((m) => r.root.add(m));
     for (const p of population) {
+      p.people.lights = city.signals;
       if (p.region.zone.people) p.people.spawn(p.region.root, p.region.zone.people);
       if (p.region.zone.pickups) p.pickups.spawn(p.region.root, p.region.zone.pickups);
     }
@@ -511,6 +512,8 @@ let hardCatch = false;
 let grindDistance = 0;
 /** Metres per second on the readout */
 let shownSpeed = 0;
+/** The wall round the town stops riders by itself. This only catches who jumps it, just inside its face */
+const EDGE_OVER = 0.5;
 let airTime = 0;
 /** Seconds in the air since the last trick was finished */
 let settled = 0;
@@ -922,7 +925,8 @@ function updateWorld(delta: number, pickUp: boolean): void {
 function drive(delta: number): void {
   if (!city) return;
   const { traffic } = city, riding = riderMode.mode === 'riding';
-  traffic.update(delta, riding ? [riderMode.pose().feet] : [riderMode.pose().feet, board.position]);
+  const crossing = population.flatMap((p) => p.people.onRoad(p.region.offset));
+  traffic.update(delta, riding ? [riderMode.pose().feet, ...crossing] : [riderMode.pose().feet, board.position, ...crossing]);
   if (riding) {
     const knock = traffic.push(skater.body.position, skater.feet.y, RIDER_WIDTH);
     if (knock) cityTricks.touched();
@@ -950,6 +954,7 @@ function trackZone(): void {
   zone = zones.find((z) => z.region === region) ?? zone;
   goals.zone = zone.id;
   hud.updateZone(region.zone.config.name);
+  cityTricks.arrived(region.zone.config.name);
   showPickups();
   showGoals();
 }
@@ -1028,6 +1033,8 @@ function updatePlay(rawDelta: number): void {
   hud.setSpecial(special.value, special.ready);
   // In the air only the level part of the speed is left, and over a vert ramp that is nothing: the last speed on wheels stays up
   if (!riding || !skater.isAirborne) shownSpeed = riding ? skater.speed : 0;
+  // Slung off a bus that stood still
+  else shownSpeed = Math.max(shownSpeed, skater.speed);
   hud.setSpeed(shownSpeed, riding && skater.cruising);
   minimap.update(_focus.x, _focus.z, pose.yaw);
   runGoals.update(delta, _focus, zone.id, riding);
@@ -1054,8 +1061,8 @@ function updatePlay(rawDelta: number): void {
 
   // The edge of the ground under the city
   for (const pos of [skater.body.position, walker.position]) {
-    pos.x = Math.max(WORLD_LIMITS.x0, Math.min(WORLD_LIMITS.x1, pos.x));
-    pos.z = Math.max(WORLD_LIMITS.z0, Math.min(WORLD_LIMITS.z1, pos.z));
+    pos.x = Math.max(WORLD_LIMITS.x0 - EDGE_OVER, Math.min(WORLD_LIMITS.x1 + EDGE_OVER, pos.x));
+    pos.z = Math.max(WORLD_LIMITS.z0 - EDGE_OVER, Math.min(WORLD_LIMITS.z1 + EDGE_OVER, pos.z));
   }
 
   if (run.active) {

@@ -63,7 +63,7 @@ export function frontOpenings({ w, h }: Pick<HouseSize, 'w' | 'h'>, shops: numbe
 export function stoneHouse(size: HouseSize, shops: number[] = []): THREE.Group {
   const { w, h, d, color } = size;
   const group = new THREE.Group();
-  const stone = createTextured('stonewall', 3, color);
+  const stone = lightAtNight(createTextured('stonewall', 3, color), 'wall');
   const pale = createTextured('stonewall', 3, new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.35).getHex());
   const band = createTextured('stonewall', 3, 0xe8dcc0);
   const wood = new THREE.MeshStandardMaterial({ color: SHUTTERS[Math.round(w * 7 + h * 3 + d) % SHUTTERS.length], roughness: 0.85 });

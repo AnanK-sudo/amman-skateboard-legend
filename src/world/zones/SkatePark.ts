@@ -7,10 +7,11 @@ import { Bank } from '@/world/objects/Bank';
 import { Pyramid } from '../objects/Pyramid';
 import { Bowl } from '@/world/objects/Bowl';
 import { LaunchRamp } from '../objects/LaunchRamp';
+import { FloodMast, type Flood } from '../objects/FloodMast';
 import { Ledge } from '../objects/Ledge';
 import { Platform } from '../objects/Platform';
 import { ART_WALL, ART_WALLS } from '@/world/artWalls';
-import { createTextured, RIDDEN } from '@/shaders/GraffitiMaterial';
+import { createTextured, RIDDEN, ROAD_TINT } from '@/shaders/GraffitiMaterial';
 import { boxWithWorldUVs, planeWithWorldUVs } from '@/world/geometry/worldUV';
 import { ZoneContext } from '@/world/assets/ZoneContext';
 import { placeAll, kitsFor } from '@/world/assets/place';
@@ -71,7 +72,11 @@ export class SkatePark implements Zone {
     this.bodies.push(bank.body);
   }
 
+  /** In the slot between hedge and fence, where nobody rides */
+  readonly floods: Flood[] = [{ x: -13, z: -26.45, aim: [-9, -11] }, { x: 13, z: -26.45, aim: [10, -11] }, { x: -16, z: 26.45, aim: [-9, 9] }, { x: 16, z: 26.45, aim: [10, 9] }];
+
   load(scene: THREE.Scene, world: CANNON.World): void {
+    for (const f of this.floods) { const m = new FloodMast(f, world); this.addMesh(scene, m.mesh); this.bodies.push(m.body); }
     // === GROUND ===
     const ground = new THREE.Mesh(
       planeWithWorldUVs(80, 80),
@@ -236,7 +241,7 @@ export class SkatePark implements Zone {
     sidewalk.receiveShadow = true;
     this.addMesh(scene, sidewalk);
 
-    const road = new THREE.Mesh(planeWithWorldUVs(80, 9), createTextured('road2', 6));
+    const road = new THREE.Mesh(planeWithWorldUVs(80, 9), createTextured('road2', 6, ROAD_TINT));
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, 0.02, 35.5);
     road.receiveShadow = true;

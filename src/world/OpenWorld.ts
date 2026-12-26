@@ -4,6 +4,7 @@ import type { Zone } from './ZoneBase';
 import { zoneKits } from './ZoneManager';
 import { library, type AssetLibrary } from './assets/AssetLibrary';
 import type { GrindPath } from '@/player/grindMerge';
+import { MAST } from './objects/FloodMast';
 import { bakeStatic } from './geometry/bakeStatic';
 
 export interface Bounds { x0: number; x1: number; z0: number; z1: number }
@@ -68,6 +69,14 @@ export class OpenWorld {
       ...(r.zone.layout?.placements ?? []).filter((p) => p.id === 'cityprops/StreetLight').map((p) => new THREE.Vector3(p.x, (p.y ?? 0) + LAMP_HEAD, p.z)),
       ...(r.zone.lamps ?? []).map((l) => l.clone()),
     ].map((at) => at.add(r.offset)));
+  }
+
+  /** The floodlit places of the parks, in the world: where the lamps hang, and the middle of the ground they light */
+  floods(): { head: THREE.Vector3; ground: THREE.Vector3 }[] {
+    return this.regions.flatMap((r) => (r.zone.floods ?? []).map(({ x, z, aim }) => ({
+      // The light stands off its mast, so the mast does not burn out
+      head: new THREE.Vector3(x + (aim[0] - x) * 0.35, MAST, z + (aim[1] - z) * 0.35).add(r.offset), ground: new THREE.Vector3(aim[0], 0, aim[1]).add(r.offset),
+    })));
   }
 
   private paths: GrindPath[] | null = null;

@@ -87,6 +87,8 @@ const GREEN = ['plants/sanseveria', 'plants/Bird_of_paradise_single', 'plants/ca
 const SHOP_FRONTS = ['facades/wall_shutter2', 'facades/building_garage', 'facades/shutters_1', 'facades/wall_shutter3', 'facades/wall_shutter2', 'facades/building_garage', 'facades/wall_shutter1'];
 /** What closes the kth shop of the ith house */
 export const shopKind = (i: number, k: number): string => SHOP_FRONTS[(i + k) % SHOP_FRONTS.length];
+/** Local z of the way in from downtown */
+const GATE = [-10, 6];
 const TREES = ['trees/Tree_03_V', 'trees/Tree_04_V', 'trees/Tree_05_V', 'trees/Tree_07_V', 'trees/Tree_06_V'];
 
 const place = (b: BuildingSpec, lx: number, lz: number): [number, number] => {
@@ -94,6 +96,9 @@ const place = (b: BuildingSpec, lx: number, lz: number): [number, number] => {
   const s = Math.sin(b.rotY);
   return [b.x + lx * c + lz * s, b.z - lx * s + lz * c];
 };
+
+/** A plant in its pot */
+const potted = (x: number, z: number): void => { put(pick(POTS), x, z, rnd() * 6, 1.2); put(pick(GREEN), x, z, rnd() * 6, 1.1); };
 
 OLD_AMMAN_BUILDINGS.forEach((b, i) => {
   const roof = b.y0 + b.h + 0.11;
@@ -114,10 +119,7 @@ OLD_AMMAN_BUILDINGS.forEach((b, i) => {
   shopFronts(b).forEach((lx, k) => {
     const [fx, fz] = place(b, lx, b.d / 2 + 0.19);
     put(shopKind(i, k), fx, fz, b.rotY);
-    const [p1x, p1z] = place(b, lx + 2.3, b.d / 2 + 0.7);
-    put(pick(POTS), p1x, p1z, rnd() * 6);
-    const [g1x, g1z] = place(b, lx + 2.9, b.d / 2 + 0.7);
-    put(pick(GREEN), g1x, g1z, rnd() * 6, 0.9);
+    potted(...place(b, lx + 2.5, b.d / 2 + 0.7));
     const [p2x, p2z] = place(b, lx - 2.2, b.d / 2 + 0.7);
     put(pick(POTS), p2x, p2z, rnd() * 6);
   });
@@ -156,16 +158,15 @@ line('hedges/bush_long_half_summer', -16, -22.4, 16, -22.4, 1, (i) => i % 3 !== 
 
 for (let x = -19; x <= 19; x += 3.8) {
   if (Math.abs(x) < 4.5) continue;
-  put(pick(POTS), x, -21.4, rnd() * 6);
-  put(pick(GREEN), x + 1.2, -21.6, rnd() * 6, 1, 0.0);
+  potted(x, -21.4);
 }
 for (let x = -19; x <= 19; x += 4.2) {
   if (Math.abs(x) < 4.5 || Math.abs(x) > 17) continue;
-  put(pick(POTS), x, 21.4, rnd() * 6);
+  potted(x, 21.4);
 }
 for (let z = -20; z <= 20; z += 4.5) {
-  put(pick(POTS), 26.6, z + 1.5, rnd() * 6);
-  put(pick(GREEN), 26.6, z + 2.2, rnd() * 6);
+  // Not across the way in from downtown
+  if (z + 1.5 < GATE[0] - 0.5 || z + 1.5 > GATE[1] + 0.5) potted(26.6, z + 1.5);
 }
 
 const TABLES: Array<[number, number]> = [[-16, -18.4], [-8, -18.4], [8, -18.4], [16, -18.4]];
@@ -180,7 +181,7 @@ put('cityprops/Outdoor_Chair', -26.2, 16.2, 2.6);
 put('cityprops/Outdoor_Chair', -26.2, 13.8, 3.6);
 
 for (const [x, z, r] of [
-  [29, -14, 0], [29, 0, 0], [29, 14, 0], [-12, 22, Math.PI / 2], [10, 22, Math.PI / 2], [0, -22.2, Math.PI / 2], [-26.4, 4, 0],
+  [29, -14, 0], [29, 14, 0], [-12, 22, Math.PI / 2], [10, 22, Math.PI / 2], [0, -22.2, Math.PI / 2], [-26.4, 4, 0],
 ] as const) put('cityprops/StreetBench', x, z, r);
 
 for (const [x, z] of [[-18, 23.2], [-6, 23.2], [6, 23.2], [18, 23.2], [29.5, -10], [29.5, 10], [-27.5, -4], [-27.5, 18]] as const) {
@@ -188,7 +189,7 @@ for (const [x, z] of [[-18, 23.2], [-6, 23.2], [6, 23.2], [18, 23.2], [29.5, -10
 }
 
 for (const [x, z, id] of [
-  [28.8, -18, 'trees/Tree_04_V'], [31.5, -9, 'trees/Tree_03_V'], [28.8, -3, 'trees/Tree_06_V'], [31.5, 4, 'trees/Tree_05_V'],
+  [28.8, -18, 'trees/Tree_04_V'], [31.3, -11.4, 'trees/Tree_03_V'], [31.3, 7.4, 'trees/Tree_05_V'],
   [28.8, 10, 'trees/Tree_03_V'], [31.5, 17, 'trees/Tree_04_V'], [-24, 24, 'trees/Tree_03_V'], [-12, 24.3, 'trees/Tree_07_V'],
   [-1, 24.3, 'trees/Tree_04_V'], [11, 24.3, 'trees/Tree_03_V'], [23, 24.3, 'trees/Tree_06_V'], [-27.8, -24.5, 'trees/Tree_03_V'],
   [-20, -22.6, 'trees/Tree_V'], [20, -22.6, 'trees/Tree_03_V'], [-8, -22.6, 'trees/Tree_04_V'], [8, -22.6, 'trees/Tree_06_V'],

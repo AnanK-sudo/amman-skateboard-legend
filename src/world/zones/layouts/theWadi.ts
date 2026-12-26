@@ -70,7 +70,7 @@ const street: Placement[] = [
   ...[-38, -22, 22, 38].map((x) => P('cityprops/StreetBench', x, -32.2, HALF_PI)),
   P('cars/Car_03', -26, -37, HALF_PI), P('cars/Car_01', -14, -37, HALF_PI), P('cars/Car_05', 18, -37, -HALF_PI), P('cars/Car_04', 34, -42.6, HALF_PI),
   P('urban-street/busstop_clean_bench', -36, -33.4, Math.PI / 2), P('urban-street/dumpster_lid_closed_blue', 44, -33.6, HALF_PI, 0.7),
-  P('cityprops/CityMailBox', 10, -34.4), P('urban-street/trash_can_alt2', -9, -34.4), P('cityprops/Payphone', 12, -34.4),
+  P('urban-street/trash_can_alt2', -9, -34.4), P('cityprops/Payphone', 12, -34.4),
 ];
 
 const city: Placement[] = [

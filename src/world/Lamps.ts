@@ -6,8 +6,16 @@ const WARM = 0xffb765;
 const LIGHTS = 4;
 const REACH = 21;
 /** More than this and the wall behind the lamp burns out */
-const LAMP_POWER = 42;
+const LAMP_POWER = 34;
 const POOL = 5.2;
+/** The floodlights of the parks: whiter, higher and further. How much nearer than it is one counts, when the lights are handed out */
+const FLOOD = { color: 0xffdcae, power: 78, reach: 42, pool: 15, counts: 9 };
+
+/** Right beside a lamp a wall gets no more than it would from this many metres: without it the wall burns out white */
+const NEAREST = 3.4;
+THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )', `pow( max( lightDistance, ${NEAREST} ), decayExponent )`);
+
+interface Head { at: THREE.Vector3; flood: boolean }
 
 /** Street lamps after dark: a glowing head and a pool of light on every one, and real light from the nearest */
 export class Lamps {
@@ -15,22 +23,32 @@ export class Lamps {
   private readonly lights: THREE.PointLight[] = [];
   private level = 0;
 
-  /** Positions of the lamp heads, in the world */
-  constructor(private readonly heads: THREE.Vector3[]) {
+  private readonly heads: Head[];
+  private readonly warm = new THREE.Color(WARM);
+  private readonly white = new THREE.Color(FLOOD.color);
+
+  /** Positions of the lamp heads, in the world, and of the floodlights with the ground they light */
+  constructor(heads: THREE.Vector3[], floods: { head: THREE.Vector3; ground: THREE.Vector3 }[] = []) {
+    this.heads = [...heads.map((at) => ({ at, flood: false })), ...floods.map(({ head }) => ({ at: head, flood: true }))];
     this.group.name = 'lamps';
     const halo = new THREE.Points(
       new THREE.BufferGeometry().setFromPoints(heads),
       new THREE.PointsMaterial({ color: WARM, size: 4, map: glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
     );
-    const pools = new THREE.InstancedMesh(
-      new THREE.PlaneGeometry(POOL * 2, POOL * 2).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: WARM, map: glow(), transparent: true, opacity: 0.38, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2 }),
-      heads.length,
-    );
-    const m = new THREE.Matrix4();
-    heads.forEach((h, i) => pools.setMatrixAt(i, m.makeTranslation(h.x, h.y - 4.2 + 0.06, h.z)));
-    halo.frustumCulled = pools.frustumCulled = false;
-    this.group.add(halo, pools);
+    const poolsOf = (at: THREE.Vector3[], size: number, color: number, opacity: number) => {
+      const pools = new THREE.InstancedMesh(
+        new THREE.PlaneGeometry(size * 2, size * 2).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color, map: glow(), transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+        at.length,
+      );
+      const m = new THREE.Matrix4();
+      at.forEach((p, i) => pools.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)));
+      pools.frustumCulled = false;
+      return pools;
+    };
+    halo.frustumCulled = false;
+    this.group.add(halo, poolsOf(heads.map((h) => new THREE.Vector3(h.x, h.y - 4.2 + 0.06, h.z)), POOL, WARM, 0.38));
+    if (floods.length) this.group.add(poolsOf(floods.map(({ ground }) => ground.clone().setY(0.07)), FLOOD.pool, FLOOD.color, 0.2));
     for (let i = 0; i < LIGHTS; i++) {
       const light = new THREE.PointLight(WARM, 0, REACH, 1.4);
       this.lights.push(light);
@@ -47,14 +65,16 @@ export class Lamps {
 
   update(at: THREE.Vector3): void {
     if (this.level <= 0) return;
-    const near = this.heads.map((h) => ({ h, d: Math.hypot(h.x - at.x, h.z - at.z) })).sort((a, b) => a.d - b.d);
+    const near = this.heads.map((h) => ({ h, d: Math.hypot(h.at.x - at.x, h.at.z - at.z) - (h.flood ? FLOOD.counts : 0) })).sort((a, b) => a.d - b.d);
     this.lights.forEach((light, i) => {
       const n = near[i];
       if (!n) return;
-      light.position.copy(n.h);
+      light.position.copy(n.h.at);
+      light.color.copy(n.h.flood ? this.white : this.warm);
+      light.distance = n.h.flood ? FLOOD.reach : REACH;
       // The last one fades out before the next lamp takes its place, so nothing pops
       const limit = near[LIGHTS]?.d ?? Infinity;
-      light.intensity = LAMP_POWER * this.level * THREE.MathUtils.clamp((limit - n.d) / 6, 0, 1);
+      light.intensity = (n.h.flood ? FLOOD.power : LAMP_POWER) * this.level * THREE.MathUtils.clamp((limit - n.d) / 6, 0, 1);
     });
   }
 }

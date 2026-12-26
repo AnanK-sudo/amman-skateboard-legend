@@ -14,7 +14,8 @@ export class ManualBalance {
   private aged = 0;
   private calm = 0;
 
-  constructor(private readonly random: () => number = Math.random) {}
+  /** tiresFor: seconds after which it gets no harder */
+  constructor(private readonly random: () => number = Math.random, private readonly tiresFor = Infinity) {}
 
   get value(): number { return this._value; }
 
@@ -27,7 +28,7 @@ export class ManualBalance {
   update(dt: number, lean: number, rider: Pick<RiderTuning, 'balance' | 'tiring'> = NEUTRAL): boolean {
     this.held += dt;
     const loose = Math.min(1, Math.max(0, this.held - this.calm) / SETTLE);
-    const drift = loose * (TIPPING * (1 + (this.held + this.aged) * AGEING * rider.tiring) * this._value + (this.random() - 0.5) * NOISE);
+    const drift = loose * (TIPPING * (1 + Math.min(this.tiresFor, this.held + this.aged) * AGEING * rider.tiring) * this._value + (this.random() - 0.5) * NOISE);
     this._value += (drift / rider.balance + lean * LEAN_RATE) * dt;
     return Math.abs(this._value) > 1;
   }

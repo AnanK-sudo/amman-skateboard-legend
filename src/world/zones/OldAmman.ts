@@ -321,8 +321,14 @@ export class OldAmman implements Zone {
     this.addBox(scene, world, -42, 0, 0, 16, 14, 70, hillMatAlt);
     this.addBox(scene, world, -54, 0, 0, 12, 20, 80, hillMatLight);
     // Split for the boulevard from downtown (local z -10 to 6)
-    this.addBox(scene, world, 42, 0, -22.5, 14, 6, 25, hillMat);
-    this.addBox(scene, world, 42, 0, 20.5, 14, 6, 29, hillMat);
+    // Houses either side of it, with their fronts to whoever comes from there
+    for (const [z, w, h, color] of [[-16.25, 12.5, 6.2, 0xe6d6b2], [-28.75, 12.5, 8.8, 0xdcc9a0], [12.75, 13.5, 8.8, 0xe2d0a8], [27.25, 15.5, 6.2, 0xead9b8]]) {
+      const house = stoneHouse({ w, h, d: 14, color });
+      house.position.set(42, 0, z);
+      house.rotation.y = Math.PI / 2;
+      this.addMesh(scene, house);
+      this.addBody(world, new CANNON.Body({ type: CANNON.Body.STATIC, mass: 0, shape: new CANNON.Box(new CANNON.Vec3(7, h / 2, w / 2)), position: new CANNON.Vec3(42, h / 2, z) }));
+    }
 
     // =========================================================
     // LIMESTONE BUILDINGS — proper 3D architecture

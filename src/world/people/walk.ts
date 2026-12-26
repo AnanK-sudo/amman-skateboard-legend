@@ -3,7 +3,8 @@ import type * as THREE from 'three';
 export interface Route { points: THREE.Vector3Tuple[]; speed: number }
 
 export interface PeopleLayout {
-  walkers: Array<{ character: string; route: Route; offset: number }>;
+  /** crossing: over the road and back, from kerb to kerb, only when those lights are red */
+  walkers: Array<{ character: string; route: Route; offset: number; crossing?: number }>;
   idlers: Array<{ character: string; x: number; z: number; y?: number; rotY: number }>;
 }
 

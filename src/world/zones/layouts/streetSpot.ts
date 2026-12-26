@@ -1,12 +1,9 @@
 import { CATALOG } from '@/world/assets/catalog.gen';
 import type { Placement, Rect } from '@/world/assets/place';
-import type { CoasterPaint } from '@/world/objects/Coaster';
-import type { LoopShape } from '@/world/traffic/StreetLoop';
 import type { Roof } from '@/world/objects/RoofGear';
 import { FLOOR_HEIGHT, type RowFloor } from '@/world/objects/RowFloors';
 import type { ZoneLayout } from './types';
 
-interface Stop { side: 'north' | 'south'; x: number }
 
 export interface StreetVolume {
   x: number;
@@ -175,8 +172,6 @@ function sidewalkProps(): void {
   add({ id: 'cityprops/Bus_Stop', x: 26, y: SW, z: 38.0, rotY: Math.PI });
   add({ id: 'cityprops/ATM', x: -24.5, y: SW, z: -40.6, rotY: 0 });
   add({ id: 'cityprops/Payphone', x: 17, y: SW, z: -40.4, rotY: 0 });
-  add({ id: 'cityprops/CityMailBox', x: 22, y: SW, z: -37.5, rotY: 0 });
-  add({ id: 'cityprops/CityMailBox', x: -10, y: SW, z: 37.5, rotY: Math.PI });
   add({ id: 'cityprops/Parking_Meter', x: -45, y: SW, z: 36.7, rotY: Math.PI });
   add({ id: 'cityprops/Parking_Meter', x: -41, y: SW, z: 36.7, rotY: Math.PI });
   add({ id: 'cityprops/Parking_Meter', x: 44, y: SW, z: -36.7, rotY: 0 });
@@ -230,8 +225,8 @@ function plazaFurniture(): void {
 
   add({ id: 'cityprops/ATM', x: -60.8, z: 8, rotY: HALF_PI });
   add({ id: 'cityprops/Payphone', x: -60.9, z: 4, rotY: HALF_PI });
-  add({ id: 'cityprops/CityMailBox', x: -60.9, z: 1.5, rotY: HALF_PI });
-  add({ id: 'cityprops/Mailbox', x: -60.5, z: -6, rotY: HALF_PI });
+  // Shade along the west street
+  for (const [x, z, n] of [[-57.6, -9, 4], [-57.6, 0.5, 6], [-57.6, 10, 5]] as const) add({ id: `trees/Tree_0${n}_V`, x, z, scale: 0.34 });
   add({ id: 'urban-street/busstop_three_seats', x: -60.4, z: -12, rotY: HALF_PI });
   add({ id: 'cityprops/Parking_Meter', x: 60.5, z: 10, rotY: -HALF_PI });
 }
@@ -302,18 +297,6 @@ const keepClear: Rect[] = [
   ...[-15, 0, 15].map((x) => ({ x, z: -35, w: 16, d: 2 })),
   { x: 0, z: 35, w: 16, d: 2 },
 ];
-
-/** One-way round the plaza, hugging the outer kerbs: x and z of the line the vehicles follow */
-export const STREET_SPOT_TRAFFIC: {
-  loop: LoopShape; busStops: Stop[]; truckStops: Stop[]; route: string; coasters: { paint: CoasterPaint; route?: string }[];
-} = {
-  loop: { x0: -52, x1: 37.9, z0: -32.5, z1: 32.5, r: 9 },
-  busStops: [{ side: 'north', x: -39.5 }, { side: 'south', x: 25 }],
-  /** Where the gas seller pulls up; the first is in sight of the start */
-  truckStops: [{ side: 'north', x: 7 }, { side: 'south', x: -20 }],
-  route: '99  صويلح - رأس العين',
-  coasters: [{ paint: 'white', route: 'عمّان - وادي السير' }, { paint: 'turquoise' }, { paint: 'yellow' }],
-};
 
 export const STREET_SPOT_VOLUMES: StreetVolume[] = volumes;
 /** Of the row houses */

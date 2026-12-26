@@ -42,9 +42,11 @@ const SPREAD = 0.14;
 /** Balance runs slower than in a grind, and only as fast as the vehicle: FULL_SPEED is the full pace */
 const BALANCE_PACE = 0.7;
 const FULL_SPEED = 6;
+/** Seconds after which holding on gets no harder: a lift goes right across town */
+const TIRES_FOR = 8;
 /** Corners pull the rider outward, by this much per radian */
 const CORNER_PULL = 0.3;
-const EARN_METRE = 18;
+const EARN_METRE = 12;
 /** The trick begins when the vehicle rolls, and again after every stop */
 const ROLLING = 2;
 const STOPPED = 0.3;
@@ -78,7 +80,7 @@ export class Skitch {
   /** A bumper is near enough to say so */
   inReach = false;
 
-  constructor(random?: () => number) { this.balance = new ManualBalance(random); }
+  constructor(random?: () => number) { this.balance = new ManualBalance(random, TIRES_FOR); }
 
   get active(): boolean { return this.car !== null; }
   /** What is being held on to */

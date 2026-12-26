@@ -15,6 +15,8 @@ const BRUSH = { id: 'brush_past', name: 'Afwan' };
 const TOW = { id: 'skitch', name: 'Fare Dodge', points: 250 };
 /** The same ride, on from a stop */
 const NEXT_STOP = { id: 'skitch_on', name: 'Next Stop', points: 150 };
+/** Held on all the way into another part of town */
+const LIFT = { id: 'skitch_lift', points: 1000 };
 const CORNER = { id: 'skitch_corner', name: 'Round the Block', points: 400 };
 
 /** What happened this step, for sounds, words and falls */
@@ -51,6 +53,11 @@ export class CityTricks {
     const f = skater.feet, brushed = this.brushes.update(dt, skater.towing ? null : { x: f.x, y: f.y, z: f.z, speed: skater.speed }, people);
     if (brushed > 0) { this.tricks.landTrick(BRUSH.id, { name: BRUSH.name, points: brushed }); step.passed = true; }
     return step;
+  }
+
+  /** The rider came into another part of town: a trick, if behind a vehicle */
+  arrived(name: string): void {
+    if (this.skitch.active) this.tricks.landTrick(LIFT.id, { name: `Lift to ${name}`, points: LIFT.points });
   }
 
   /** A vehicle shoved the rider */

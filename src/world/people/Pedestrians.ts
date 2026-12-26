@@ -5,7 +5,7 @@ import { solveTwoBone } from '@/player/anim/FootIK';
 import type { JointPose } from '@/player/anim/mirror';
 import { library, type AssetLibrary } from '@/world/assets/AssetLibrary';
 import { SKIN_CHARACTERS } from '@/player/skins';
-import { MAX_PEOPLE, avoidState, pickCharacters, stepAlongRoute, type PeopleLayout, type Route } from './walk';
+import { MAX_PEOPLE, avoidState, pickCharacters, routeLength, stepAlongRoute, type PeopleLayout, type Route } from './walk';
 
 const ANKLE_H = 0.085;
 const STEP_LIFT = 0.09;
@@ -28,6 +28,9 @@ interface Person {
   rig: Rig;
   route: Route | null;
   distance: number;
+  /** The lights they cross at, and whether they stand at the kerb for them */
+  crossing: number | null;
+  waiting: boolean;
   phase: number;
   state: 'walk' | 'yield';
   yaw: number;
@@ -53,6 +56,8 @@ export class Pedestrians {
   private readonly lib: Pick<AssetLibrary, 'instance' | 'peopleIds'>;
   private people: Person[] = [];
   private scene: THREE.Scene | null = null;
+  /** Traffic lights, for whoever crosses at them */
+  lights: readonly { walk: boolean }[] = [];
 
   constructor(lib: Pick<AssetLibrary, 'instance' | 'peopleIds'> = library) {
     this.lib = lib;
@@ -83,6 +88,7 @@ export class Pedestrians {
       const person: Person = {
         root, rig,
         route: slot.walker?.route ?? null, distance: slot.walker?.offset ?? 0,
+        crossing: slot.walker?.crossing ?? null, waiting: slot.walker?.crossing !== undefined,
         phase: i * 1.7, state: 'walk', yaw: slot.idler?.rotY ?? 0, homeYaw: slot.idler?.rotY ?? 0, time: i,
         reaction: null, reactLeft: 0, reactWeight: 0,
       };
@@ -107,6 +113,11 @@ export class Pedestrians {
     return n;
   }
 
+  /** Those out on a crossing, for the traffic to stop for. offset: as in spots */
+  onRoad(offset: { x: number; y: number; z: number }): { x: number; y: number; z: number }[] {
+    return this.people.filter((p) => p.crossing !== null && !p.waiting).map(({ root: { position: p } }) => ({ x: p.x + offset.x, y: p.y + offset.y, z: p.z + offset.z }));
+  }
+
   /** Where everybody stands, always in the same order. offset: of the region, for world space */
   spots(offset: { x: number; y: number; z: number }): { x: number; y: number; z: number }[] {
     return this.people.map(({ root: { position: p } }) => ({ x: p.x + offset.x, y: p.y + offset.y, z: p.z + offset.z }));
@@ -127,9 +138,16 @@ export class Pedestrians {
         p.yaw = lerpAngle(p.yaw, p.homeYaw, dt * TURN_RATE);
       } else {
         p.state = avoidState(p.state, dist);
+        // No lights to go by yet: stay on the pavement
+        if (p.waiting && this.lights[p.crossing!]?.walk) p.waiting = false;
         if (p.state === 'walk') {
-          speed = p.route.speed;
-          p.distance += speed * dt;
+          if (!p.waiting) {
+            speed = p.route.speed;
+            const over = routeLength(p.route) / 2, was = Math.floor(p.distance / over);
+            p.distance += speed * dt;
+            // On the far side, already facing back
+            if (p.crossing !== null && Math.floor(p.distance / over) > was) { p.waiting = true; p.distance = (was + 1) * over + 1e-3; }
+          }
           const { pos, heading } = stepAlongRoute(p.route, p.distance);
           p.root.position.set(pos[0], pos[1], pos[2]);
           p.yaw = lerpAngle(p.yaw, heading, dt * TURN_RATE);

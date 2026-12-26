@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import type { Flood } from './objects/FloodMast';
 import type { ZoneLayout } from './zones/layouts/types';
 import type { PeopleLayout } from './people/walk';
 import type { PickupSpot } from '@/progression/Collectibles';
@@ -19,6 +20,7 @@ export interface Zone {
   readonly pickups?: PickupSpot[];
   /** Lamp heads of its own, besides the street lamps in the layout */
   readonly lamps?: readonly THREE.Vector3[];
+  readonly floods?: readonly Flood[];
   load(scene: THREE.Scene, world: CANNON.World): void;
   unload(scene: THREE.Scene, world: CANNON.World): void;
 }

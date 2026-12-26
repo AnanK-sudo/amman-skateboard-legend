@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { patch } from '@/shaders/patch';
 import { glow } from '../Lamps';
 import type { VehicleState } from './Traffic';
 
@@ -20,6 +21,8 @@ export class VehicleLights {
   private readonly road = new THREE.MeshBasicMaterial({ color: HEAD, map: glow(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2 });
 
   constructor(cars: readonly VehicleState[]) {
+    // The lamps are set into the bodywork: drawn this much nearer, they are not lost inside it
+    patch(this.glowing, 'proud', (shader) => { shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvec4 near = projectionMatrix * (mvPosition + vec4(normalize(-mvPosition.xyz) * 0.45, 0.0));\ngl_Position.z = near.z / near.w * gl_Position.w;'); });
     this.rigs = cars.map((car) => {
       const { head, tail } = car.vehicle.lamps, group = new THREE.Group();
       group.name = 'vehicle-lights';

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { patch } from './patch';
-import { nightLevel } from './night';
+import { nightLevel, PHOTOGRAPHED } from './night';
 import { DULL } from './surface';
 
 /** Metres from floor to floor, and how wide a bay the windows are spread over */
@@ -53,7 +53,7 @@ export function paintWindows<T extends THREE.MeshStandardMaterial>(mat: T, store
     const lit = shader.fragmentShader.includes('uniform float nightLevel;') ? '' : 'uniform float nightLevel;';
     const rough = shader.fragmentShader.includes(DULL) ? DULL : '#include <roughnessmap_fragment>';
     shader.fragmentShader = shader.fragmentShader
-      .replace('if (nightLevel > 0.0 && abs(vWorldN.y) < 0.5) {', 'if (nightLevel > 0.0 && abs(vWorldN.y) < 0.5 && vWall.z < 0.5) {')
+      .replace(PHOTOGRAPHED, PHOTOGRAPHED.replace(') {', ' && vWall.z < 0.5) {'))
       .replace('#include <common>', `#include <common>
 varying vec4 vWall;
 ${lit}

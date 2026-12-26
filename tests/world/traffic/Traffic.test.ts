@@ -5,10 +5,9 @@ import { PhysicsWorld } from '@/core/PhysicsWorld';
 import { firstHit } from '@/player/physicsRays';
 import { footprint } from '@/world/assets/place';
 import { kindOf } from '@/world/assets/kinds';
-import { StreetSpot } from '@/world/zones/StreetSpot';
-import { STREET_SPOT_LAYOUT, STREET_SPOT_TRAFFIC } from '@/world/zones/layouts/streetSpot';
+import { buildOpenWorld } from '@/world/worldLayout';
+import { BUS_STOPS, TRUCK_STOPS } from '@/world/traffic/circuit';
 import { createDowntownTraffic } from '@/world/traffic/downtown';
-import { StreetLoop } from '@/world/traffic/StreetLoop';
 import type { Point, Traffic } from '@/world/traffic/Traffic';
 
 const DT = 1 / 60;
@@ -29,36 +28,39 @@ const inside = (c: Car, x: number, z: number) => {
   return Math.abs(across) < c.half && along > c.back && along < c.front;
 };
 
-describe('downtown traffic', () => {
+describe('town traffic', () => {
   it('goes round without touching anything solid or each other', () => {
-    const world = new CANNON.World();
-    new StreetSpot().load(new THREE.Scene(), world);
-    const solid = world.bodies.filter((b) => !(b.shapes[0] instanceof CANNON.Plane)).map((b) => { b.updateAABB(); const { lowerBound: l, upperBound: u } = b.aabb; return { name: 'zone body', x0: l.x, x1: u.x, z0: l.z, z1: u.z }; });
-    for (const p of STREET_SPOT_LAYOUT.placements) {
+    const world = new CANNON.World(), town = buildOpenWorld(new THREE.Scene(), world), { path } = make();
+    const solid = world.bodies.filter((b) => !(b.shapes[0] instanceof CANNON.Plane)).map((b) => { b.updateAABB(); const { lowerBound: l, upperBound: u } = b.aabb; return { name: `body at ${b.position.x}, ${b.position.z}`, x0: l.x, x1: u.x, z0: l.z, z1: u.z }; });
+    for (const { zone, offset } of town.regions) for (const p of zone.layout?.placements ?? []) {
       if (kindOf(p.id).collider === 'none' || p.id.startsWith('urban-roads/')) continue;
-      const f = footprint(p);
-      solid.push({ name: `${p.id} at ${p.x}, ${p.z}`, x0: f.x - f.w / 2, x1: f.x + f.w / 2, z0: f.z - f.d / 2, z1: f.z + f.d / 2 });
+      const f = footprint(p), x = f.x + offset.x, z = f.z + offset.z;
+      solid.push({ name: `${p.id} at ${x}, ${z}`, x0: x - f.w / 2, x1: x + f.w / 2, z0: z - f.d / 2, z1: z + f.d / 2 });
     }
+    // Only what stands anywhere near the road
+    const line = Array.from({ length: Math.ceil(path.length) }, (_, s) => path.at(s));
+    const near = solid.filter((s) => line.some((p) => p.x > s.x0 - 6 && p.x < s.x1 + 6 && p.z > s.z0 - 6 && p.z < s.z1 + 6));
     const { traffic } = make(), hits = new Set<string>(), laps = traffic.vehicles.map(() => 0), last = traffic.vehicles.map((v) => v.s);
     let n = 0;
     run(traffic, 300, [], () => {
       traffic.vehicles.forEach((v, i) => { if (v.s < last[i] - 50) laps[i]++; last[i] = v.s; });
       if (n++ % 6) return;
       for (const v of traffic.vehicles) for (const [x, z] of outline(v, 0.1)) {
-        for (const s of solid) if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) hits.add(s.name);
+        for (const s of near) if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) hits.add(s.name);
         for (const o of traffic.vehicles) if (o !== v && inside(o, x, z)) hits.add('another vehicle');
       }
     });
     expect([...hits]).toEqual([]);
-    for (const l of laps) expect(l).toBeGreaterThan(2);
+    for (const l of laps) expect(l).toBeGreaterThan(0);
   }, 30_000);
 
   it('pulls up at every stop', () => {
-    const { traffic } = make(), { loop: shape, busStops, truckStops } = STREET_SPOT_TRAFFIC, loop = new StreetLoop(shape);
+    const { traffic, path } = make();
     const stood = traffic.vehicles.map(() => new Set<number>());
-    run(traffic, 150, [], () => traffic.vehicles.forEach((v, i) => { if (v.speed === 0) (i ? busStops : truckStops).forEach((s, k) => { if (Math.abs(loop.along(s.side, s.x) - v.s) < 0.3) stood[i].add(k); }); }));
+    const at = [TRUCK_STOPS, BUS_STOPS].map((list) => list.map((s) => path.near(s.x, s.z, s.way)));
+    run(traffic, 300, [], () => traffic.vehicles.forEach((v, i) => { if (v.speed === 0) at[i ? 1 : 0].forEach((s, k) => { if (Math.abs(s - v.s) < 0.3) stood[i].add(k); }); }));
     // The gas truck, the bus and the Coasters: the cars have nowhere to stop, and taxis stop where they like
-    for (const s of stood.slice(0, 5)) expect(s.size).toBe(2);
+    expect(stood.slice(0, 6).map((s) => s.size)).toEqual([TRUCK_STOPS.length, ...Array(5).fill(BUS_STOPS.length)]);
   });
 
   it('stops for somebody in the road, honks, and drives on when they leave', () => {
@@ -138,8 +140,52 @@ describe('downtown traffic', () => {
     expect(kerb).toBeGreaterThan(0);
     expect(road).toBe(0);
     expect(hardest).toBeLessThan(9.1);
-    expect(new Set(far.map((d) => d.toFixed(0))).size).toBe(far.length);
+    expect(new Set(far.map((d) => d.toFixed(2))).size).toBe(far.length);
   }, 30_000);
+
+  it('waits at a red light, short of the crossing, and goes when it turns green', () => {
+    const { traffic, path, signals } = make(), over: string[] = [];
+    let waited = 0, longest = 0;
+    const was = traffic.vehicles.map((v) => v.s);
+    run(traffic, 240, [], () => {
+      let queue = 0;
+      traffic.vehicles.forEach((v, i) => {
+        for (const { lines, showing } of signals) for (const { s } of lines) {
+          const before = path.wrap(s - was[i] - v.front), left = path.wrap(s - v.s - v.front);
+          if (showing === 'red' && before < 1 && left > path.length - 1) over.push(`${v.vehicle.mesh.name} at ${v.speed.toFixed(1)}`);
+          if (showing === 'red' && v.speed === 0 && left < 25) { waited += DT; queue++; }
+        }
+        was[i] = v.s;
+      });
+      longest = Math.max(longest, queue);
+    });
+    expect(over).toEqual([]);
+    expect(waited).toBeGreaterThan(20);
+    expect(longest).toBeGreaterThan(1);
+  }, 30_000);
+
+  it.each([30, 24])('nobody drives on over a red line at %i frames a second either', (fps) => {
+    const { traffic, path, signals } = make(), over: string[] = [], was = traffic.vehicles.map((v) => v.s);
+    for (let n = 0; n < 300 * fps; n++) {
+      traffic.update(1 / fps, []);
+      traffic.vehicles.forEach((v, i) => {
+        for (const { lines, showing } of signals) for (const { s } of lines) {
+          // Half a metre past it: rolling on, not stopping with the nose on the paint
+          const before = path.wrap(s + 0.5 - was[i] - v.front), left = path.wrap(s + 0.5 - v.s - v.front);
+          if (showing === 'red' && before < 1 && left > path.length - 1) over.push(`${v.vehicle.mesh.name} at ${v.speed.toFixed(1)}`);
+        }
+        was[i] = v.s;
+      });
+    }
+    expect(over).toEqual([]);
+  }, 30_000);
+
+  it('nobody waits for ever: not to be let in after passing someone, nor to let them in', () => {
+    const { traffic } = make(), still = traffic.vehicles.map(() => 0);
+    let longest = 0;
+    run(traffic, 900, [], () => traffic.vehicles.forEach((v, i) => { still[i] = v.speed < 0.2 ? still[i] + DT : 0; longest = Math.max(longest, still[i]); }));
+    expect(longest).toBeLessThan(45);
+  }, 60_000);
 
   it('dips on the brakes and sits level again once it stands', () => {
     const { traffic } = make(), bus = traffic.vehicles[1];

@@ -27,6 +27,8 @@ const OCCLUDED_MIN = 0.8;
 /** With less room than this behind the rider the camera climbs over them, by the first of these angles that has it, or the one with most */
 const ROOM = 2.8;
 const CLIMBS = [0.35, 0.7, 1.05];
+/** Never so steep that nothing but ground is in the picture */
+const STEEPEST = 1.15;
 const CLIMB_RATE = 9;
 /** Going up it hurries: a ramp comes up behind the rider in a fifth of a second */
 const CLIMB_FAST = 22;
@@ -210,7 +212,8 @@ export class FollowCamera {
       target.z + Math.cos(yaw) * Math.cos(pitch) * distance,
     );
     let wanted = 0, room = -1;
-    for (const c of [0, ...CLIMBS]) {
+    for (const up of [0, ...CLIMBS]) {
+      const c = Math.min(up, Math.max(0, STEEPEST - level));
       const r = this.occluder?.(target, place(level + c)) ?? Infinity;
       if (r > room) { room = r; wanted = c; }
       if (r >= ROOM) break;

@@ -3,6 +3,7 @@ import * as CANNON from 'cannon-es';
 import { Zone, ZoneConfig } from '../ZoneBase';
 import { Rail } from '../objects/Rail';
 import { Stairs } from '../objects/Stairs';
+import { FloodMast, type Flood } from '../objects/FloodMast';
 import { Ledge } from '../objects/Ledge';
 import { Platform } from '../objects/Platform';
 import { ART_WALL, ART_WALLS } from '@/world/artWalls';
@@ -10,6 +11,7 @@ import { Bank } from '../objects/Bank';
 import { LaunchRamp } from '../objects/LaunchRamp';
 import { QuarterPipe } from '../objects/QuarterPipe';
 import { createTextured } from '@/shaders/GraffitiMaterial';
+import { lightAtNight } from '@/shaders/night';
 import { boxWithWorldUVs, planeWithWorldUVs } from '@/world/geometry/worldUV';
 import { ZoneContext } from '@/world/assets/ZoneContext';
 import { placeAll, kitsFor } from '@/world/assets/place';
@@ -35,11 +37,15 @@ export class StreetSpot implements Zone {
     spawnPoint: new THREE.Vector3(0, 1, 10),
   };
 
+  /** At the four corners of the plaza */
+  readonly floods: Flood[] = [{ x: -33, z: -19.4, aim: [-17, -8] }, { x: 28, z: -19.6, aim: [15, -8] }, { x: -33, z: 19.4, aim: [-17, 9] }, { x: 28, z: 19.6, aim: [15, 9] }];
+
   private objects: THREE.Object3D[] = [];
   private bodies: CANNON.Body[] = [];
   private ctx: ZoneContext | null = null;
 
   load(scene: THREE.Scene, world: CANNON.World): void {
+    for (const f of this.floods) this.put(scene, new FloodMast(f, world));
     const ground = new THREE.Mesh(
       planeWithWorldUVs(140, 84),
       createTextured('sidewalk', 2.5, 0xd8d0c0)
@@ -194,7 +200,7 @@ export class StreetSpot implements Zone {
 
     this.ctx = new ZoneContext(scene, world);
     for (const v of STREET_SPOT_VOLUMES) {
-      const mesh = new THREE.Mesh(boxWithWorldUVs(v.w, v.h, v.d), createTextured(v.tex, 3, v.tint));
+      const mesh = new THREE.Mesh(boxWithWorldUVs(v.w, v.h, v.d), lightAtNight(createTextured(v.tex, 3, v.tint), 'wall'));
       mesh.position.set(v.x, v.h / 2, v.z);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
