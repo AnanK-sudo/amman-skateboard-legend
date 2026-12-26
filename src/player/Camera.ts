@@ -27,6 +27,12 @@ const OCCLUDED_MIN = 0.8;
 /** With less room than this behind the rider the camera climbs over them, by the first of these angles that has it, or the one with most */
 const ROOM = 2.8;
 const CLIMBS = [0.35, 0.7, 1.05];
+/** Before it climbs it looks round the side of what is there, by as much as this. The way it has gone already comes first */
+const DODGES = [0.4, 0.8];
+const DODGE_RATE = 4;
+/** Something this near beside the camera fills the picture: it moves off it, once that has lasted this long */
+const BESIDE = 1;
+const BESIDE_FOR = 0.35;
 /** Never so steep that nothing but ground is in the picture */
 const STEEPEST = 1.15;
 const CLIMB_RATE = 9;
@@ -88,6 +94,9 @@ export class FollowCamera {
   private kicked = 0;
   /** Extra pitch while there is no room behind the rider */
   private climb = 0;
+  /** Extra yaw to look round something, and seconds with something close on one side */
+  private dodge = 0;
+  private hemmed = 0;
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 1000);
@@ -117,10 +126,23 @@ export class FollowCamera {
   /** Straight to behind the rider, after they were moved */
   snap(target: THREE.Vector3, yaw: number): void {
     this.cameraYaw = yaw + Math.PI;
-    this.yawVelocity = this.lookYaw = this.lookPitch = this.heroAt = this.kicked = this.climb = 0;
+    this.yawVelocity = this.lookYaw = this.lookPitch = this.heroAt = this.kicked = this.climb = this.dodge = this.hemmed = 0;
     this.distance = this.shape.distance;
     this.inEyes = false;
     this.currentLookTarget.copy(target).add(this.lookOffset);
+  }
+
+  /** How far round to swing for a clear view of the rider, 0 when there is one. room: metres to what is in the way, from so far round and so far aside */
+  private wayRound(delta: number, room: (round: number, aside: number) => number): number {
+    const first = this.dodge < 0 ? -1 : 1;
+    if (room(0, 0) < ROOM) {
+      this.hemmed = 0;
+      for (const by of DODGES) for (const side of [first, -first]) if (room(side * by, 0) === Infinity) return side * by;
+      return 0;
+    }
+    const right = room(0, BESIDE) < Infinity, left = room(0, -BESIDE) < Infinity;
+    this.hemmed = right !== left ? Math.min(BESIDE_FOR, this.hemmed + delta) : 0;
+    return this.hemmed >= BESIDE_FOR ? (right ? -1 : 1) * DODGES[0] : 0;
   }
 
   /** A short push in on a hard landing */
@@ -135,7 +157,7 @@ export class FollowCamera {
   }
 
   /** Orbit angle: the camera sits at target + (sin, cos) of this times the distance */
-  getCameraYaw(): number { return this.cameraYaw + this.swingYaw + this.lookYaw; }
+  getCameraYaw(): number { return this.cameraYaw + this.swingYaw + this.lookYaw + this.dodge; }
 
   /** Where the camera is looking */
   get lookPoint(): THREE.Vector3 { return this.currentLookTarget; }
@@ -206,20 +228,22 @@ export class FollowCamera {
 
     const yaw = this.cameraYaw + this.swingYaw + this.lookYaw;
     const level = this.pitch + this.lookPitch + HERO_PITCH * this.heroAt;
-    const place = (pitch: number) => this.camera.position.set(
-      target.x + Math.sin(yaw) * Math.cos(pitch) * distance,
+    const place = (pitch: number, round = 0, aside = 0) => this.camera.position.set(
+      target.x + Math.sin(yaw + round) * Math.cos(pitch) * distance + Math.cos(yaw + round) * aside,
       target.y + Math.sin(pitch) * distance,
-      target.z + Math.cos(yaw) * Math.cos(pitch) * distance,
+      target.z + Math.cos(yaw + round) * Math.cos(pitch) * distance - Math.sin(yaw + round) * aside,
     );
+    const round = mode === 'ride' && this.occluder ? this.wayRound(delta, (y, aside) => this.occluder!(target, place(level, y, aside)) ?? Infinity) : 0;
+    this.dodge += (round - this.dodge) * (1 - Math.exp(-DODGE_RATE * delta));
     let wanted = 0, room = -1;
     for (const up of [0, ...CLIMBS]) {
       const c = Math.min(up, Math.max(0, STEEPEST - level));
-      const r = this.occluder?.(target, place(level + c)) ?? Infinity;
+      const r = this.occluder?.(target, place(level + c, round)) ?? Infinity;
       if (r > room) { room = r; wanted = c; }
       if (r >= ROOM) break;
     }
     this.climb += (wanted - this.climb) * (1 - Math.exp(-(wanted > this.climb ? CLIMB_FAST : CLIMB_RATE) * delta));
-    place(level + this.climb);
+    place(level + this.climb, this.dodge);
     const blocked = this.occluder?.(target, this.camera.position) ?? null;
     if (blocked !== null) {
       // Just in front of whatever is in the way, but never into the rider

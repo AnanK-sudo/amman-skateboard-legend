@@ -5,7 +5,7 @@ import { DailyStreak, dailyPlan, type DailyPlan } from './daily';
 import { standing, type MedalStanding } from './medals';
 import { Rival } from './rival';
 import { TagMemory } from './tag';
-import { BOARD_SIZE, RULES, type BoardKey, type Entry, type LeaderboardStore, type Mode, type Period } from './types';
+import { BOARD_SIZE, RULES, SHIFT_ZONE, type BoardKey, type Entry, type LeaderboardStore, type Mode, type Period } from './types';
 
 /** Widest first: the board a result is announced for */
 const PERIODS: Period[] = ['all', 'week', 'day'];
@@ -108,6 +108,18 @@ export class RunBoards {
     const entry: Entry = { id: was?.id ?? newId(), name: this.tag.value, rider, score, bestCombo: score, tricks, bails: 0, date };
     this.combos.set(sitting, entry);
     await Promise.all(PERIODS.map((p) => this.store.submit(boardKey(zone, 'combo', p), entry)));
+  }
+
+  /** A coffee shift is over. dinars: what it earned. date 0: from before there was a board for it */
+  async shift(dinars: number, deliveries: number, spilled: number, rider: string, date = this.now().getTime()): Promise<void> {
+    if (dinars <= 0) return;
+    const entry: Entry = { id: newId(), name: this.tag.value, rider, score: Math.round(dinars * 100), bestCombo: 0, tricks: deliveries, bails: spilled, date };
+    await Promise.all((date ? PERIODS : ['all' as const]).map((p) => this.store.submit(boardKey(SHIFT_ZONE, 'shift', p), entry)));
+  }
+
+  /** The best shift from before there was a board for it, once */
+  async importShift(best: number, deliveries: number): Promise<void> {
+    if (best > 0 && (await this.ownBest(boardKey(SHIFT_ZONE, 'shift', 'all'))) === 0) await this.shift(best, deliveries, 0, '', 0);
   }
 
   async record(zone: string): Promise<ZoneRecord> {

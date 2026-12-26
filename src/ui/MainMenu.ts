@@ -15,6 +15,7 @@ export interface MainMenuCallbacks {
   onBoards: () => void;
   onGoals: () => void;
   onCustomize: () => void;
+  onShop: () => void;
   onTricks: () => void;
   onSettings: () => void;
   /** The start spot changed: the picture behind the menu goes there */
@@ -31,6 +32,8 @@ export class MainMenu extends Screen {
   private readonly play: HTMLButtonElement;
   private readonly run: HTMLButtonElement;
   private readonly shift: HTMLButtonElement;
+  private readonly shop: HTMLButtonElement;
+  private readonly purse = el('small.purse');
   private readonly bar = el('i');
   private readonly chips: HTMLButtonElement[];
   private readonly record = el('p');
@@ -46,6 +49,8 @@ export class MainMenu extends Screen {
     this.run = button('Two-minute run', cb.onRun);
     this.shift = button('Coffee shift', cb.onShift);
     this.daily = el('button.daily-card', { type: 'button', onclick: cb.onDaily }, el('strong', null, 'Daily run'), this.dailyBest, this.dailyRule);
+    this.shop = button('Shop', cb.onShop);
+    this.shop.append(this.purse);
     this.chips = zones.map((z) => {
       const chip = el('button.chip', { type: 'button' }, z.name, el('i'));
       chip.dataset.zone = z.id;
@@ -67,6 +72,7 @@ export class MainMenu extends Screen {
       button('Boards', cb.onBoards),
       button('Goals', cb.onGoals),
       button('Rider and board', cb.onCustomize),
+      this.shop,
       button('Tricks and controls', cb.onTricks),
       button('Settings', cb.onSettings),
       el('div.spacer'),
@@ -84,6 +90,9 @@ export class MainMenu extends Screen {
     for (const c of this.chips) c.setAttribute('aria-pressed', String(c.dataset.zone === id));
     this.showRecord();
   }
+
+  /** What there is to spend */
+  setMoney(text: string): void { this.purse.textContent = text; }
 
   setLoading(done: number, total: number): void {
     const ready = done >= total;

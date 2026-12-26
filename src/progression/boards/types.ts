@@ -3,8 +3,10 @@ export const RULES = 1;
 /** Rows on a board */
 export const BOARD_SIZE = 10;
 
-/** run: a two-minute run. combo: one banked combo, any time. daily: the run that is the same for everyone that day */
-export type Mode = 'run' | 'combo' | 'daily';
+/** run: a two-minute run. combo: one banked combo, any time. daily: the run that is the same for everyone that day. shift: a coffee shift, scored in piastres */
+export type Mode = 'run' | 'combo' | 'daily' | 'shift';
+/** Shifts go all over town, so they have one board */
+export const SHIFT_ZONE = 'town';
 export type Period = 'day' | 'week' | 'all';
 
 export interface BoardKey { zone: string; mode: Mode; period: Period; rules: number }

@@ -46,7 +46,10 @@ const FULL_SPEED = 6;
 const TIRES_FOR = 8;
 /** Corners pull the rider outward, by this much per radian */
 const CORNER_PULL = 0.3;
-const EARN_METRE = 12;
+/** Points a metre, and what is left of it once the lift gets long */
+const EARN_METRE = 5;
+const EARN_LONG = 1.5;
+const LONG = 100;
 /** The trick begins when the vehicle rolls, and again after every stop */
 const ROLLING = 2;
 const STOPPED = 0.3;
@@ -70,6 +73,8 @@ export class Skitch {
   private along = 0;
   private rolling = false;
   private held = 0;
+  /** Metres since it was grabbed */
+  private went = 0;
   private turned = 0;
   private lastYaw = 0;
   /** Side the rider swings out to for the jump: 1 left, -1 right */
@@ -107,7 +112,7 @@ export class Skitch {
     let started: 'first' | 'again' | null = null;
     if (this.rolling && car.speed < STOPPED) this.rolling = false;
     else if (!this.rolling && car.speed > ROLLING) { this.rolling = true; started = this.held > 0 ? 'again' : 'first'; this.turned = 0; }
-    if (this.rolling) this.held += dt;
+    if (this.rolling) { this.held += dt; this.went += car.speed * dt; }
     const yawed = turn(this.lastYaw, car.yaw);
     this.lastYaw = car.yaw;
     const before = Math.abs(this.turned);
@@ -139,7 +144,7 @@ export class Skitch {
     const at = traffic.spot(car, this.across, this.along, dt);
     // About to jump: along the vehicle and a little away from it
     if (this.side !== 0) at.yaw = car.yaw + this.side * SPREAD;
-    return { state: 'towed', at, grabbed, started, corner, earned: this.rolling ? car.speed * dt * EARN_METRE : 0 };
+    return { state: 'towed', at, grabbed, started, corner, earned: this.rolling ? car.speed * dt * (this.went > LONG ? EARN_LONG : EARN_METRE) : 0 };
   }
 
   /** Lets go, whatever the reason: a fall, a retry, a menu, another part of town */
@@ -155,7 +160,7 @@ export class Skitch {
     ({ across: this.across, along: this.along } = toLocal(car, rider));
     this.balance.start();
     this.rolling = false;
-    this.held = this.turned = this.side = 0;
+    this.held = this.went = this.turned = this.side = 0;
     this.lastYaw = car.yaw;
     // Still held from steering up to it
     this.leanReady = { left: false, right: false };

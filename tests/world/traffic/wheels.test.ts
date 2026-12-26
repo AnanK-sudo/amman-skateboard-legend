@@ -34,7 +34,7 @@ const VEHICLES: [string, () => Vehicle][] = [
 const DT = 1 / 60;
 const drive = (vehicle: Vehicle) => {
   const path = new StreetPath([{ x: 0, z: 0, r: 9 }, { x: 0, z: 60, r: 9 }, { x: 60, z: 60, r: 9 }, { x: 60, z: 0, r: 9 }]);
-  return new Traffic(path, [{ vehicle, start: 10, cruise: 7, stops: [], dwell: 0, horn: 1, manner: { pull: 2, brake: 2, headway: 1, react: 0.5, corner: 4, passes: false } }]);
+  return new Traffic(path, [{ vehicle, start: 10, cruise: 7, stops: [], dwell: 0, horn: 1, manner: { pull: 2, brake: 2, headway: 1, react: 0.5, corner: 4, passes: false, flat: 14 } }]);
 };
 
 describe.each(VEHICLES)('the wheels of a %s', (_name, make) => {
@@ -57,8 +57,8 @@ describe.each(VEHICLES)('the wheels of a %s', (_name, make) => {
         const went = hub.localToWorld(down[k].clone()).sub(before[k]), axle = new THREE.Vector3(1, 0, 0).transformDirection(hub.matrixWorld), rolls = new THREE.Vector3(axle.z, 0, -axle.x);
         expect(axle.y).toBeCloseTo(0, 5);
         expect(Math.abs(went.dot(rolls))).toBeLessThan(car.speed * DT * 0.06);
-        // The back wheels of anything short enough follow without sliding sideways
-        if (!steers && vehicle.axles[1] - vehicle.axles[0] < 3.6) expect(Math.abs(went.dot(axle))).toBeLessThan(car.speed * DT * 0.02);
+        // The back wheels follow without sliding sideways: of a long one they steer along
+        if (!steers) expect(Math.abs(went.dot(axle))).toBeLessThan(car.speed * DT * 0.02);
         if (steers) { expect(Math.abs(went.dot(axle))).toBeLessThan(car.speed * DT * 0.12); steered = Math.max(steered, Math.abs(axle.x * Math.cos(car.yaw) - axle.z * Math.sin(car.yaw) - 1)); }
       });
     }

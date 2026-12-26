@@ -168,6 +168,21 @@ describe('FollowCamera against walls and ramps', () => {
     }
   });
 
+  it('looks round something narrow behind the rider instead of climbing, and off a wall close beside', () => {
+    const at = new THREE.Vector3(0, 0.9, 0), roll = (blocks: (p: THREE.Vector3) => boolean) => {
+      const cam = new FollowCamera(16 / 9);
+      cam.occluder = (_, to) => (blocks(to) ? 1.2 : null);
+      cam.snap(at, 0);
+      for (let i = 0; i < 180; i++) cam.update(1 / 60, at, 5, 15, 0);
+      return cam.camera.position;
+    };
+    const free = roll(() => false).clone(), post = roll((p) => Math.abs(p.x) < 0.8).clone(), bus = roll((p) => p.x > 0.7).clone();
+    expect(Math.abs(post.x)).toBeGreaterThan(0.8);
+    expect(post.y).toBeCloseTo(free.y, 1);
+    expect(post.distanceTo(at)).toBeCloseTo(free.distanceTo(at), 1);
+    expect(bus.x).toBeLessThan(-0.6);
+  });
+
   it('goes back out to its chase distance once the way is clear', () => {
     const cam = new FollowCamera(1.5);
     let blocked = true;

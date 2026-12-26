@@ -1,4 +1,5 @@
 import { dailyPlan } from './daily';
+import { WAGES } from '@/progression/coffee/CoffeeShift';
 import { targetsOf } from './medals';
 import { seeded } from './random';
 import { TAG_LENGTH } from './tag';
@@ -26,7 +27,7 @@ export function houseScores(riders: readonly { id: string; name: string }[]): (b
     const level = board.mode === 'combo' ? COMBO_SHARE : twist?.level ?? 1;
     return PLACES.slice(0, fit.length).map((place) => {
       const rider = left.splice(Math.floor(random() * left.length), 1)[0];
-      const score = Math.round(ladder(targetsOf(board.zone), place + (random() * 2 - 1) * JITTER) * level / 10) * 10;
+      const score = Math.round(ladder(board.mode === 'shift' ? WAGES.map((w) => w * 100) : targetsOf(board.zone), place + (random() * 2 - 1) * JITTER) * level / 10) * 10;
       return { id: `house-${rider.id}`, name: rider.name, rider: rider.id, score, bestCombo: 0, tricks: 0, bails: 0, date: 0 };
     });
   };

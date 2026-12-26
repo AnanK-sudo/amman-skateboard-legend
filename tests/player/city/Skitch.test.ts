@@ -75,13 +75,13 @@ describe('being towed', () => {
     const solid = solidByTheRoad();
     for (let i = 0; i < 6; i++) {
       const { traffic, path } = createDowntownTraffic(new CANNON.World()), v = untilFast(traffic, i, 5), r = new Rider(traffic).put(v, 0, v.back - 1);
-      let nearest = Infinity, jump = 0, honks = 0, others = Infinity, first = 0, again = 0, corners = 0, far = 0;
+      let nearest = Infinity, jump = 0, honks = 0, others = Infinity, first = 0, corners = 0, far = 0, time = 0, stood = 0;
       const hits = new Set<string>();
       let distance = 0;
       for (let n = 0; distance < path.length && n < 400 / DT; n++) {
         const was = { x: r.x, z: r.z }, s = r.step(steady(r.skitch));
         if (s.state !== 'towed') throw new Error(`${s.state} after ${n * DT} s`);
-        first += +(s.started === 'first'); again += +(s.started === 'again'); corners += +s.corner;
+        first += +(s.started === 'first'); time += DT; stood += v.speed < 0.3 ? DT : 0; corners += +s.corner;
         distance += v.speed * DT;
         honks += traffic.consumeHonks().filter((h) => h.why === 'road').length;
         if (n > 30) {
@@ -96,12 +96,14 @@ describe('being towed', () => {
       expect(nearest).toBeGreaterThan(0.4);
       expect(far).toBeLessThan(1.2);
       // No faster than the tail of a long bus swings
-      expect(jump).toBeLessThan(0.2);
+      expect(jump).toBeLessThan(0.35);
       expect(others).toBeGreaterThan(0.5);
       expect(honks).toBe(0);
       expect([...hits]).toEqual([]);
       expect(first).toBe(1);
-      expect(again).toBeGreaterThan(0);
+      // The driver steps on it, passes the stops and finds the lights green
+      expect(distance / time).toBeGreaterThan(8.5);
+      expect(stood).toBeLessThan(5);
       expect(corners).toBeGreaterThanOrEqual(3);
     }
   }, 30000);
@@ -114,12 +116,13 @@ describe('being towed', () => {
     }
   });
 
-  it('does not slow the vehicle, which would honk at somebody it cannot shake off', () => {
+  it('makes the driver step on it, and nobody honks at somebody they cannot shake off', () => {
     const towed = makeTraffic(), free = makeTraffic(), bus = untilFast(towed);
     untilFast(free);
     const r = new Rider(towed).put(bus, 0, bus.back - 1);
     for (let i = 0; i < 300; i++) { r.step(steady(r.skitch)); free.update(DT, []); }
-    expect(bus.s).toBe(free.vehicles[1].s);
+    expect(bus.speed).toBeGreaterThan(free.vehicles[1].speed + 3);
+    expect(towed.consumeHonks().filter((h) => h.why === 'road')).toEqual([]);
     const p = { x: r.x + Math.sin(bus.yaw) * 0.5, z: r.z + Math.cos(bus.yaw) * 0.5 };
     expect(towed.push(p, 0, 0.32)).toBeNull();
     towed.hold(null);

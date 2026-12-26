@@ -16,6 +16,8 @@ import { BOARD, buildBoard, type BoardRig } from './board/BoardMesh';
 import { litMaterial } from '@/shaders/GraffitiMaterial';
 import { rimLit } from '@/shaders/rim';
 import { deckById } from '../world/decks';
+import { makeGear, type Made } from './gear/models';
+import { gearById, type Worn } from '@/progression/shop/items';
 import { coffeeBag } from '@/world/objects/CoffeeCart';
 
 export interface SkaterAnimState {
@@ -128,6 +130,9 @@ export class SkaterModel {
   private plantLift = 0;
   private bag: THREE.Group | null = null;
   private bagOn = false;
+  private worn: Worn = {};
+  /** What hangs on this rider now */
+  private gear: THREE.Object3D[] = [];
   private _loaded = false;
 
   get loaded() { return this._loaded; }
@@ -208,6 +213,7 @@ export class SkaterModel {
     this.rig = rig;
     rig.setStance(this.stance);
     this.wearBag();
+    this.dress();
     this._loaded = true;
   }
 
@@ -221,6 +227,28 @@ export class SkaterModel {
     if (on) this.bag ??= coffeeBag();
     this.bagOn = on;
     this.wearBag();
+    this.dress();
+  }
+
+  /** Things from the shop */
+  setGear(worn: Worn): void {
+    this.worn = { ...worn };
+    this.dress();
+  }
+
+  private dress(): void {
+    for (const g of this.gear) g.removeFromParent();
+    this.gear = [];
+    const rig = this.rig;
+    if (!rig) return;
+    for (const id of Object.values(this.worn)) {
+      // One thing on the back at a time, and work comes first
+      if (!id || (this.bagOn && gearById(id)?.place === 'back')) continue;
+      const made: Made | null = makeGear(id, rig.fit('head'), rig.fit('neck'));
+      if (!made) continue;
+      rig.wear(made.joint, made.thing, ...made.at);
+      this.gear.push(made.thing);
+    }
   }
 
   private wearBag(): void {

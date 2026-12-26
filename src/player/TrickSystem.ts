@@ -28,6 +28,10 @@ export interface AirSummary {
   airTurn?: 'Frontside' | 'Backside' | null;
 }
 
+/** More of a tow already in the combo: they pay, but are no new trick to multiply by */
+const SAME_TOW = new Set(['skitch_on', 'skitch_lift', 'skitch_corner']);
+const different = (ids: string[]): number => Math.max(Math.min(1, ids.length), new Set(ids.filter(id => !SAME_TOW.has(id))).size);
+
 const LINKS = new Set(['manual', 'revert']);
 const isLink = (id: string): boolean => LINKS.has(TRICKS[id]?.family);
 
@@ -40,9 +44,9 @@ export class TrickSystem {
 
   get comboActive(): boolean { return this.chain.length > 0; }
   /** Different tricks, so repeating one trick never raises it */
-  get comboMultiplier(): number { return new Set(this.chain.map(t => t.ids[0])).size; }
+  get comboMultiplier(): number { return different(this.comboIds); }
   /** What the multiplier would be with this trick landed too */
-  multiplierWith(id: string): number { return new Set([...this.chain.map(t => t.ids[0]), id]).size; }
+  multiplierWith(id: string): number { return different([...this.comboIds, id]); }
   get manualsInCombo(): number { return this.chain.filter(t => TRICKS[t.ids[0]]?.family === 'manual').length; }
   get comboScore(): number { return Math.round(this.chain.reduce((s, t) => s + t.points, 0)) * this.comboMultiplier; }
   /** What was landed, one id a trick, for the special meter */

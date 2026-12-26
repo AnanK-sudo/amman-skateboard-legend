@@ -54,6 +54,9 @@ import { ChallengeManager, TOWN } from '@/progression/ChallengeManager';
 import { CoffeeLayer } from '@/progression/coffee/CoffeeLayer';
 import { CARTS, type Cart } from '@/world/coffeeStops';
 import { CHALLENGES } from '@/progression/challenges';
+import { GOAL_PAYS, Wallet } from '@/progression/shop/Wallet';
+import { gearById, type Worn } from '@/progression/shop/items';
+import { ShopMenu } from '@/ui/ShopMenu';
 import { UnlockManager } from '@/progression/UnlockManager';
 import { newlyUnlocked } from '@/progression/DeckUnlocks';
 import { StatsTracker } from '@/progression/StatsTracker';
@@ -221,6 +224,20 @@ const goals = new ChallengeManager(CHALLENGES);
 goals.loadCompleted(save.completedChallenges);
 goals.loadProgress(save.progress);
 const unlockManager = new UnlockManager(save.completedChallenges);
+const wallet = new Wallet(save.purse, save.unlockedBoards);
+void boards.importShift(save.coffee.best, 0).catch(() => {});
+/** What the rider wears, rides and leaves behind them */
+function dressUp({ worn, board: deck }: { worn: Worn; board: string }): void {
+  const color = gearById(worn.trail)?.color;
+  skaterModel.setGear(worn);
+  skaterModel.setDeck(deck);
+  boardTrail.tint = color === undefined ? null : new THREE.Color(color);
+}
+dressUp({ worn: wallet.worn, board: save.equippedBoard });
+function showMoney(up = false): void {
+  hud.setMoney(jd(wallet.balance), up);
+  mainMenu.setMoney(jd(wallet.balance));
+}
 let sessionScore = 0;
 
 const foundGaps = new Set(save.gaps);
@@ -463,6 +480,9 @@ function startShift(here: Cart | null): void {
 function handIn(): ShiftResult {
   const was = coffee.shift.active, r = coffee.end();
   if (!was || r.deliveries === 0) return r;
+  wallet.earn(r.earned);
+  showMoney(true);
+  void boards.shift(r.earned, r.deliveries, r.spilled, riderId()).catch(() => {});
   save.coffee.best = Math.max(save.coffee.best, r.earned);
   save.coffee.top = [...save.coffee.top, r.earned].sort((a, b) => b - a).slice(0, 5);
   SaveManager.save(save);
@@ -488,6 +508,7 @@ const pauseMenu = new PauseMenu(zoneChoices, {
   onBoards: () => openFrom(pauseMenu, boardsMenu),
   onGoals: () => openFrom(pauseMenu, goalsMenu),
   onCustomize: () => { openFrom(pauseMenu, customizeMenu, 'rider'); void makePortraits(); },
+  onShop: () => openFrom(pauseMenu, shopMenu, 'rider'),
   onTricks: () => openFrom(pauseMenu, trickList),
   onSettings: () => openFrom(pauseMenu, settingsMenu),
   onTravel: (id) => void travel(zones.find((z) => z.id === id)!),
@@ -501,6 +522,7 @@ const mainMenu = new MainMenu(zoneChoices, zone.id, {
   onBoards: () => openFrom(mainMenu, boardsMenu),
   onGoals: () => openFrom(mainMenu, goalsMenu),
   onCustomize: () => { openFrom(mainMenu, customizeMenu, 'rider'); void makePortraits(); },
+  onShop: () => openFrom(mainMenu, shopMenu, 'rider'),
   onTricks: () => openFrom(mainMenu, trickList),
   onSettings: () => openFrom(mainMenu, settingsMenu),
   onZone: (id) => {
@@ -543,6 +565,18 @@ customizeMenu.addStanceToggle(save.stance, (stance) => {
   SaveManager.save(save);
   skaterModel.setStance(stance);
 });
+const shopMenu: ShopMenu = new ShopMenu(wallet, {
+  show: dressUp,
+  board: () => save.equippedBoard,
+  ride: (id) => { save.equippedBoard = id; },
+  changed: (bought) => {
+    if (bought) audio.playTill();
+    SaveManager.save(save);
+    customizeMenu.refreshDecks(save.equippedBoard);
+    showMoney();
+  },
+}, () => closeTo(shopMenu));
+showMoney();
 let portraitsMade = false;
 async function makePortraits(): Promise<void> {
   if (portraitsMade || skins.length < 2) return;
@@ -577,7 +611,9 @@ Promise.all([
     placeAt(homeOf(zone.region));
   }),
   skinReady,
-]).then(() => {
+]).then(async () => {
+  // The first picture of the whole town stops everything while its materials are made, seconds of it on a slow computer: still loading
+  for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
   ready = true;
   mainMenu.setLoading(1, 1);
 }).catch((e) => console.error('[boot] the city failed to load', e));
@@ -710,7 +746,8 @@ function reportLanded(big = false): void {
 /** Goals finished just now, the boards they earn, and the list on screen */
 function checkGoals(): void {
   const done = goals.consumeCompleted();
-  for (const g of done) hud.tag(`Goal done: ${g.name}`, 'green', 3);
+  for (const g of done) hud.tag(`Goal done: ${g.name}, JD ${GOAL_PAYS}`, 'green', 3);
+  if (done.length) { wallet.earn(done.length * GOAL_PAYS); showMoney(true); }
   if (done.length) audio.playSpecial();
   const won = newlyUnlocked({ completed: goals.completedIds, allChallenges: CHALLENGES.map((c) => c.id), bestCombo: save.bestCombo, owned: save.unlockedBoards });
   for (const id of won) {
@@ -752,7 +789,9 @@ function cashOut(): void {
   runGoals.banked();
   hud.updateCombo([], 0, 0, null);
   if (score <= 0) return;
-  coffee.combo(score);
+  // On a shift a combo is a tip already
+  if (coffee.shift.active) coffee.combo(score);
+  else if (wallet.combo(score) > 0) showMoney(true);
   sessionScore += score;
   run.onCombo(score, links);
   refreshScore();
@@ -1241,5 +1280,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
 }

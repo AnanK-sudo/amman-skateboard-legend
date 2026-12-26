@@ -12,6 +12,7 @@ const ZONE_PREFIXES = ['park_', 'street_', 'amman_', 'wadi_', 'town_'];
 function earned(rule: DeckUnlock, p: DeckProgress): boolean {
   switch (rule.kind) {
     case 'owned': return true;
+    case 'price': return false;
     case 'challenges': return p.completed.filter(id => id.startsWith(rule.prefix)).length >= rule.count;
     case 'combo': return p.bestCombo >= rule.points;
     case 'zoneComplete':

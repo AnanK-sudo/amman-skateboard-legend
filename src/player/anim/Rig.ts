@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { JOINTS, armBoneNames, boneName, legBoneNames, type Joint, type JointPose, type Stance } from './mirror';
 
+import { fitOf, type Fit } from '../gear/fit';
+
 type Limb = 'front' | 'back';
 
 interface DrivenBone {
@@ -47,6 +49,7 @@ export class Rig {
   private readonly armFix = new Map<THREE.Object3D, THREE.Quaternion>();
   private readonly foreFix = new Map<THREE.Object3D, THREE.Quaternion>();
   private stance: Stance = 'regular';
+  private readonly fits = new Map<THREE.Object3D, Fit>();
 
   constructor(fbxRoot: THREE.Object3D) {
     this.root = fbxRoot;
@@ -137,6 +140,15 @@ export class Rig {
     thing.scale.setScalar(1 / size);
     thing.position.set(x, y, z).applyQuaternion(thing.quaternion).divideScalar(size);
     bone.add(thing);
+  }
+
+  /** How big this part of the rider is, to cut a hat or a scarf to */
+  fit(joint: Joint): Fit {
+    const { bone, rest } = this.bones.get(boneName(joint, this.stance))!;
+    let fit = this.fits.get(bone);
+    // The bone above it: the head itself is folded away in the rider's own view
+    if (!fit) this.fits.set(bone, fit = fitOf(this.root, bone, rest, bone.parent!.getWorldScale(new THREE.Vector3()).x / this.root.parent!.getWorldScale(new THREE.Vector3()).x));
+    return fit;
   }
 
   hipWorld(limb: Limb, out: THREE.Vector3): THREE.Vector3 {

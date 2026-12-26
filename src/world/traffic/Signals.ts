@@ -55,10 +55,10 @@ export class Signal {
   /** Now is the time to step off the kerb */
   get walk(): boolean { const red = this.time - GREEN - AMBER; return red > WALK[0] && red < WALK[1]; }
 
-  /** True as it turns green */
-  update(dt: number): boolean {
+  /** True as it turns green. stay: once green, it waits for somebody */
+  update(dt: number, stay = false): boolean {
     const was = this.showing;
-    this.time = (this.time + dt) % CYCLE;
+    if (!stay || was !== 'green') this.time = (this.time + dt) % CYCLE;
     if (this.showing === was) return false;
     this.show();
     return this.showing === 'green';

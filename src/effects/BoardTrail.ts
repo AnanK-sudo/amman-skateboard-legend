@@ -12,6 +12,8 @@ const SPECIAL = new THREE.Color(0xffb31a);
 /** A ribbon behind the board: faint while rolling fast, bright through air and grinds, gold while a special is ready */
 export class BoardTrail {
   special = false;
+  /** A colour from the shop, or null */
+  tint: THREE.Color | null = null;
   private readonly at = Array.from({ length: POINTS }, () => new THREE.Vector3());
   private readonly glow = new Float32Array(POINTS);
   private count = 0;
@@ -50,7 +52,7 @@ export class BoardTrail {
 
   /** lit: in the air or on a rail. The ribbon lies flat across the way the board travels */
   update(dt: number, board: THREE.Vector3, speed: number, lit: boolean): void {
-    const want = speed < 0.8 ? 0 : lit ? 0.75 : Math.max(0, speed / 13 - 0.55) * 0.5;
+    const want = speed < 0.8 ? 0 : lit ? 0.75 : Math.max(0, speed / 13 - (this.tint ? 0.25 : 0.55)) * (this.tint ? 0.7 : 0.5);
     this.brightness += (want - this.brightness) * (1 - Math.exp(-9 * dt));
     const far = this.count > 1 && this.at[0].distanceToSquared(board) > 9;
     if (this.count === 0 || far) {
@@ -68,7 +70,7 @@ export class BoardTrail {
     this.at[0].copy(board);
     this.glow[0] = this.brightness;
 
-    this.color.value.copy(this.special ? SPECIAL : PLAIN);
+    this.color.value.copy(this.special ? SPECIAL : this.tint ?? PLAIN);
     const decay = Math.exp(-2.2 * dt);
     for (let i = 0; i < this.count; i++) {
       if (i > 0) this.glow[i] *= decay;

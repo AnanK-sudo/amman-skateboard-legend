@@ -119,7 +119,9 @@ export class CustomizeMenu extends Screen {
     this.refreshDecks();
   }
 
-  refreshDecks(): void {
+  /** equipped: the board ridden now, when that changed somewhere else */
+  refreshDecks(equipped = this.equippedDeck): void {
+    this.equippedDeck = equipped;
     for (const { def, tile, label } of this.decks) {
       const unlocked = this.owned().includes(def.id);
       tile.disabled = !unlocked;

@@ -88,8 +88,8 @@ export class CityTricks {
       skater.followTow(s.at, s.at.yaw, s.at.speed);
       // First, so the metres go to the trick before and a new one is announced at its own price
       if (this.tricks.comboActive) this.tricks.extend(s.earned);
-      const start = s.started && (s.started === 'first' ? TOW : NEXT_STOP);
-      if (start) this.tricks.landTrick(start.id, start);
+      if (s.started === 'first') this.tricks.landTrick(TOW.id, TOW);
+      else if (s.started) this.tricks.landTrick(NEXT_STOP.id, NEXT_STOP);
       if (s.corner) this.tricks.landTrick(CORNER.id, CORNER);
       return;
     }

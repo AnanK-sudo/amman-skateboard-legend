@@ -32,6 +32,8 @@ export interface Manner {
   corner: number;
   /** Goes round whoever has pulled up at the kerb */
   passes: boolean;
+  /** m/s with the foot to the floor, for a rider on the bumper */
+  flat: number;
 }
 
 export interface Driver {
@@ -83,6 +85,11 @@ const LONGEST_STEP = 0.1;
 const PATIENCE = 1.2;
 const HONK_EVERY = 3.5;
 const HONKS = 3;
+/** With a rider on the bumper: how much harder it pulls, brakes and corners, and how much closer it keeps */
+const RUSH = { pull: 3, brake: 2, corner: 1.7, headway: 0.4, react: 0.1 };
+/** The road is cleared this far in front of it: those there go as fast, and lights stay green */
+const ROAD_CLEAR = 350;
+const GREEN_WAVE = 230;
 /** Metres of road a direction is read over */
 const SPOT_STEP = 0.2;
 /** The corner of a block, metres round: what a driver's corner speed is for. Wider ones are taken faster */
@@ -113,6 +120,9 @@ const TRAILS = 3.6;
 const FULL_LOCK = 0.7;
 
 interface Car extends Driver {
+  /** Foot to the floor, up to this speed. 0: driving as ever */
+  rush: number;
+  hurried: Manner;
   s: number;
   speed: number;
   /** m/s², eased, so nobody jumps from one speed to another */
@@ -143,6 +153,8 @@ interface Lead { car: Car; /** Metres between the bumpers */ room: number }
 /** The short way round of an angle */
 const turn = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
+const hurry = (m: Manner): Manner => ({ ...m, pull: m.pull * RUSH.pull, brake: Math.min(BRAKE_FIRM, m.brake * RUSH.brake), corner: m.corner * RUSH.corner, headway: m.headway * RUSH.headway, react: RUSH.react });
+
 /** The fastest that still stops within d metres */
 const within = (d: number, brake: number): number => Math.sqrt(2 * brake * Math.max(0, d));
 
@@ -167,7 +179,7 @@ export class Traffic {
     this.cars = drivers.map((d, i) => {
       const boxes = d.vehicle.bodies.map((b) => ({ at: b.position, e: (b.shapes[0] as Box).halfExtents }));
       return {
-        ...d, stops: [...d.stops], s: loop.wrap(d.start), speed: Math.min(4, d.cruise), push: 0, waiting: 0, served: -1, noticed: 0, stuck: 0, heldUp: 0, honked: 0,
+        ...d, rush: 0, hurried: hurry(d.manner), stops: [...d.stops], s: loop.wrap(d.start), speed: Math.min(4, d.cruise), push: 0, waiting: 0, served: -1, noticed: 0, stuck: 0, heldUp: 0, honked: 0,
         seed: i * 2.399 + 0.7, time: 0, shift: { from: 0, to: 0, at: loop.wrap(d.start), over: 1 }, dip: 0, dipping: 0, lean: 0, leaning: 0,
         local: boxes.map(({ at }) => ({ x: at.x, y: at.y, z: at.z })),
         half: Math.max(...boxes.map(({ e }) => e.x)),
@@ -185,12 +197,13 @@ export class Traffic {
     // Whoever is on the bumper goes along with the traffic: nobody brakes or honks for them
     const h = this.held;
     if (h) inTheWay = inTheWay.filter((p) => { const at = toLocal(h, p); return Math.hypot(at.across, at.along - h.back) > h.half + TOWED_REACH; });
-    for (const signal of this.signals) if (signal.update(step)) for (const { s } of signal.lines) this.wake(s);
+    this.clearTheRoad();
+    for (const signal of this.signals) if (signal.update(step, this.greenFor(signal))) for (const { s } of signal.lines) this.wake(s);
     for (const c of this.cars) {
       c.time += step;
       const held = this.roomBefore(c, inTheWay), stop = this.stopLimit(c, step), red = this.redLight(c), lead = this.leader(c);
       this.steer(c, lead);
-      const soft = Math.min(this.cruise(c), this.corner(c, c.manner.brake), stop.soft, red.soft, this.follow(c, lead));
+      const soft = Math.min(this.cruise(c), this.corner(c, this.manner(c).brake), stop.soft, red.soft, this.follow(c, lead));
       const hard = Math.min(this.corner(c, BRAKE_FIRM), stop.hard, red.hard, this.narrows(c), lead ? within(lead.room - GAP_LEAST, BRAKE_FIRM) : Infinity, within(held - CLEAR, BRAKE_HARD));
       const was = c.speed, { x, z, yaw } = c;
       c.speed = Math.max(0, was - BRAKE_MOST * step, Math.min(this.pedals(c, soft, hard, step), hard));
@@ -242,13 +255,27 @@ export class Traffic {
     return { ...a, yaw: Math.atan2(dx, dz), speed: v.speed * Math.hypot(dx, dz) / SPOT_STEP };
   }
 
+  /** Whoever has a rider on the bumper steps on it, and so does everybody in front of them */
+  private clearTheRoad(): void {
+    const h = this.held as Car | null;
+    for (const c of this.cars) c.rush = h && (c === h || this.loop.wrap(c.s - h.s) < ROAD_CLEAR) ? Math.max(h.manner.flat, c === h ? 0 : c.manner.flat) : 0;
+  }
+
+  /** Somebody in a hurry is on the way to this light */
+  private greenFor(signal: Signal): boolean {
+    const h = this.held;
+    return !!h && signal.lines.some(({ s }) => this.loop.wrap(s - h.s) < GREEN_WAVE);
+  }
+
+  private manner(c: Car): Manner { return c.rush ? c.hurried : c.manner; }
+
   /** A little faster, a little slower, as people are */
-  private cruise(c: Car): number { return c.cruise * (1 + 0.1 * Math.sin(c.time * 0.21 + c.seed * 3) + 0.05 * Math.sin(c.time * 0.57 + c.seed)); }
+  private cruise(c: Car): number { return (c.rush || c.cruise) * (1 + 0.1 * Math.sin(c.time * 0.21 + c.seed * 3) + 0.05 * Math.sin(c.time * 0.57 + c.seed)); }
 
   private corner(c: Car, brake: number): number {
     // Still in the corner until the back wheels are out of it
     let most = Infinity;
-    for (const at of c.vehicle.axles) for (const { left, r } of this.loop.corners(c.s + at, 30)) most = Math.min(most, Math.sqrt(c.manner.corner ** 2 * (r / BLOCK) + 2 * brake * left));
+    for (const at of c.vehicle.axles) for (const { left, r } of this.loop.corners(c.s + at, 30)) most = Math.min(most, Math.sqrt(this.manner(c).corner ** 2 * (r / BLOCK) + 2 * brake * left));
     return most;
   }
 
@@ -257,11 +284,11 @@ export class Traffic {
     if (c.speed < 0.4 && Math.min(soft, hard) < 0.35) { c.noticed = 0; c.push = 0; return 0; }
     if (c.speed === 0 && c.waiting <= 0) {
       c.noticed += dt;
-      if (c.noticed < c.manner.react) return 0;
+      if (c.noticed < this.manner(c).react) return 0;
     } else c.noticed = 0;
-    const { pull, brake } = c.manner;
-    const want = Math.max(-brake * 1.6, Math.min(pull * (1 - 0.6 * (c.speed / c.cruise) ** 2), (soft - c.speed) / 0.35));
-    c.push += Math.max(-JERK_DOWN * dt, Math.min(JERK_UP * dt, want - c.push));
+    const { pull, brake } = this.manner(c);
+    const want = Math.max(-brake * 1.6, Math.min(pull * (1 - 0.6 * (c.speed / (c.rush || Math.max(c.cruise, c.speed))) ** 2), (soft - c.speed) / 0.35));
+    c.push += Math.max(-JERK_DOWN * dt, Math.min((c.rush ? 4 : 1) * JERK_UP * dt, want - c.push));
     return c.speed + c.push * dt;
   }
 
@@ -282,8 +309,8 @@ export class Traffic {
 
   private follow(c: Car, lead: Lead | null): number {
     if (!lead) return Infinity;
-    const v = lead.car.speed, d = lead.room - GAP - v * c.manner.headway;
-    return d > 0 ? Math.sqrt(v ** 2 + 2 * c.manner.brake * d) : Math.max(0, v + d);
+    const v = lead.car.speed, d = lead.room - GAP - v * this.manner(c).headway;
+    return d > 0 ? Math.sqrt(v ** 2 + 2 * this.manner(c).brake * d) : Math.max(0, v + d);
   }
 
   /** At the kerb, or about to be */
@@ -299,9 +326,9 @@ export class Traffic {
     }
     const go = (to: number, over: number) => { c.shift = { from: shift.to, to, at: this.loop.wrap(nose), over }; };
     if (shift.to === PASSING) { if (this.free(c, 0, this.asking(c) ? GAP_LEAST / 2 : 2, PULL_IN + 2)) go(0, PULL_IN); return; }
-    if (shift.to < 0) { if (c.waiting <= 0 && c.served >= 0 && c.speed > 0) go(0, PULL_IN); return; }
+    if (shift.to < 0) { if (c.waiting <= 0 && (c.served >= 0 || c.rush) && c.speed > 0) go(0, PULL_IN); return; }
     const next = Math.min(Infinity, ...c.stops.map((at, i) => (i === c.served ? Infinity : this.loop.wrap(at - c.s))));
-    if (next < PULL_IN + 3 && next > PULL_IN - 4) { go(Math.min(-0.05, c.half - TO_KERB), PULL_IN); return; }
+    if (!c.rush && next < PULL_IN + 3 && next > PULL_IN - 4) { go(Math.min(-0.05, c.half - TO_KERB), PULL_IN); return; }
     if (!c.manner.passes || !lead || !this.pullingUp(lead.car) || lead.room < PASS_FROM || lead.room > PASS_TO + 3 || next < 45) return;
     // Past it and back in again before the road narrows
     const over = this.loop.wrap(c.s + c.front) + lead.room + lead.car.front - lead.car.back + 2 * PULL_IN + 6;
@@ -342,16 +369,20 @@ export class Traffic {
 
   private stopLimit(c: Car, dt: number): { soft: number; hard: number } {
     if (c.waiting > 0) {
-      c.waiting -= dt;
+      // Not into somebody on the way round it
+      c.waiting = c.rush && this.free(c, 0, 5, PULL_IN) ? 0 : c.waiting - dt;
       if (c.waiting > 0) return { soft: 0, hard: 0 };
       if (c.hails) this.nextFare(c);
       return { soft: Infinity, hard: Infinity };
     }
     let soft = Infinity, hard = Infinity;
+    // Not now
+    if (c.rush) return { soft, hard };
     c.stops.forEach((stop, i) => {
       const left = this.since(stop, c.s);
       if (i === c.served) { if (Math.abs(left) > 10) c.served = -1; return; }
-      if (left < -1) return;
+      // Behind it, or let go too late to pull up there
+      if (left < -1 || left < c.speed ** 2 / (2 * BRAKE_MOST) - 0.5) return;
       if (left < 0.12) { c.waiting = c.dwell * (0.8 + 0.4 * Math.abs(Math.sin(c.time + c.seed))); c.served = i; soft = hard = 0; }
       else { soft = Math.min(soft, within(left, c.manner.brake)); hard = Math.min(hard, within(left, BRAKE_FIRM)); }
     });
@@ -364,7 +395,7 @@ export class Traffic {
       // Below zero: a long frame rolled its nose on to the paint. It still waits
       const left = this.since(s, c.s + c.front);
       const stops = left > c.speed ** 2 / (2 * BRAKE_FIRM) - 0.3 || (left > -1.5 && c.speed < 1);
-      if (red && left < 60 && stops) return { soft: within(left - 0.3, c.manner.brake), hard: within(left, BRAKE_FIRM) };
+      if (red && left < 60 && stops) return { soft: within(left - 0.3, this.manner(c).brake), hard: within(left, BRAKE_FIRM) };
     }
     return { soft: Infinity, hard: Infinity };
   }
@@ -433,14 +464,19 @@ export class Traffic {
   private roll(c: Car, wasX: number, wasZ: number, wasYaw: number): void {
     const { wheels, axles } = c.vehicle;
     if (!wheels?.length) return;
-    const a = this.path(c, c.s + axles[1] + SPOT_STEP / 2), b = this.path(c, c.s + axles[1] - SPOT_STEP / 2);
-    const steer = Math.max(-FULL_LOCK, Math.min(FULL_LOCK, turn(Math.atan2(a.x - b.x, a.z - b.z) - c.yaw)));
-    const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), sinWas = Math.sin(wasYaw), cosWas = Math.cos(wasYaw), bend = Math.tan(steer) / (axles[1] - axles[0]);
+    const steerAt = (axle: number) => {
+      const a = this.path(c, c.s + axle + SPOT_STEP / 2), b = this.path(c, c.s + axle - SPOT_STEP / 2);
+      return Math.max(-FULL_LOCK, Math.min(FULL_LOCK, turn(Math.atan2(a.x - b.x, a.z - b.z) - c.yaw)));
+    };
+    const steer = steerAt(axles[1]), long = axles[1] - axles[0];
+    // The back axle of a long one steers along, as on real city buses, so nothing scrubs sideways
+    const back = long > TRAILS ? steerAt(axles[0]) : 0;
+    const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), sinWas = Math.sin(wasYaw), cosWas = Math.cos(wasYaw), bend = (Math.tan(steer) - Math.tan(back)) / long;
     for (const { hub, radius, steers } of wheels) {
       const { x, z } = hub.position;
       const wentX = c.x + x * cos + z * sin - (wasX + x * cosWas + z * sinWas), wentZ = c.z - x * sin + z * cos - (wasZ - x * sinWas + z * cosWas);
       // Both front wheels go round the same middle, so the inner one turns further
-      const way = c.yaw + (steers ? Math.atan(bend * (axles[1] - axles[0]) / (1 - bend * x)) : 0);
+      const way = c.yaw + Math.atan(Math.tan(steers ? steer : back) / (1 - bend * x));
       hub.rotation.y = way - c.yaw;
       hub.rotation.x = (hub.rotation.x + (wentX * Math.sin(way) + wentZ * Math.cos(way)) / radius) % (Math.PI * 2);
     }

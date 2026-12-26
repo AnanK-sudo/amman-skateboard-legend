@@ -5,8 +5,10 @@ import type { ZoneChoice } from './MainMenu';
 import { MEDALS, MEDAL_NAMES, targetsOf } from '@/progression/boards/medals';
 import { dayOf } from '@/progression/boards/ammanDate';
 import type { DailyPlan } from '@/progression/boards/daily';
+import { WAGES } from '@/progression/coffee/CoffeeShift';
+import { jd } from './CoffeeHud';
 import { boardKey } from '@/progression/boards/RunBoards';
-import { BOARD_SIZE, type LeaderboardStore, type Mode, type Period, type Row } from '@/progression/boards/types';
+import { BOARD_SIZE, SHIFT_ZONE, type LeaderboardStore, type Mode, type Period, type Row } from '@/progression/boards/types';
 
 export interface BoardsMenuSource {
   store: LeaderboardStore;
@@ -16,7 +18,7 @@ export interface BoardsMenuSource {
   riderName: (id: string) => string;
 }
 
-const MODES: [Mode, string][] = [['run', 'Two-minute run'], ['combo', 'Combo'], ['daily', 'Daily run']];
+const MODES: [Mode, string][] = [['run', 'Two-minute run'], ['combo', 'Combo'], ['shift', 'Coffee shift'], ['daily', 'Daily run']];
 const PERIODS: [Period, string][] = [['day', 'Today'], ['week', 'This week'], ['all', 'All time']];
 
 /** The top ten of every board */
@@ -64,24 +66,26 @@ export class BoardsMenu extends Screen {
   }
 
   private async refresh(): Promise<void> {
-    const { mode } = this.picks, daily = mode === 'daily', plan = daily ? this.source.today() : null;
-    const zone = plan?.zone ?? this.picks.zone, period = daily ? 'day' : this.picks.period;
+    const { mode } = this.picks, daily = mode === 'daily', shift = mode === 'shift', plan = daily ? this.source.today() : null;
+    const zone = plan?.zone ?? (shift ? SHIFT_ZONE : this.picks.zone), period = daily ? 'day' : this.picks.period;
     for (const kind of ['zone', 'mode', 'period'] as const) for (const c of this.rows[kind].children) c.setAttribute('aria-pressed', String((c as HTMLElement).dataset.value === this.picks[kind]));
     // One daily board a day: its part of town is not a choice
-    this.rows.zone.hidden = this.rows.period.hidden = daily;
+    this.rows.zone.hidden = daily || shift;
+    this.rows.period.hidden = daily;
     this.note.textContent = plan ? dailyText(this.zones.find((z) => z.id === zone)?.name ?? zone, plan)
+      : shift ? MEDALS.map((m, i) => `${MEDAL_NAMES[m]} JD ${WAGES[i]}`).join(', ')
       : mode === 'run' ? MEDALS.map((m, i) => `${MEDAL_NAMES[m]} ${num(targetsOf(zone)[i])}`).join(', ')
       : 'The best single combo of each time you skated.';
     const mine = ++this.asked;
     const rows = await this.source.store.top(boardKey(zone, mode, period), BOARD_SIZE).catch(() => null);
     if (mine !== this.asked) return;
-    this.body.replaceChildren(...(rows?.length ? rows.map((r) => this.row(r)) : [el('tr', null, el('td', { colSpan: 5 }, rows ? 'Nobody yet.' : 'The board did not answer.'))]));
+    this.body.replaceChildren(...(rows?.length ? rows.map((r) => this.row(r, shift ? (v) => jd(v / 100) : num)) : [el('tr', null, el('td', { colSpan: 5 }, rows ? 'Nobody yet.' : 'The board did not answer.'))]));
   }
 
-  private row(r: Row): HTMLElement {
+  private row(r: Row, say: (v: number) => string): HTMLElement {
     const tr = el('tr', null,
       el('td', null, String(r.rank)), el('td', null, el('bdi', null, r.name)), el('td', null, r.house ? 'House score' : this.source.riderName(r.rider)),
-      el('td', null, num(r.score)), el('td', null, r.house ? '' : r.date ? dayOf(r.date) : 'Earlier'));
+      el('td', null, say(r.score)), el('td', null, r.house ? '' : r.date ? dayOf(r.date) : 'Earlier'));
     tr.className = r.mine ? 'mine' : r.house ? 'house' : '';
     return tr;
   }

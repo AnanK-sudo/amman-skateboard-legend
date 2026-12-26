@@ -16,6 +16,7 @@ const MAX_TAGS = 3;
 export class HUD {
   private readonly root: HTMLElement;
   private readonly score = el('div.hud-score', null, '0');
+  private readonly money = el('div.hud-money');
   private readonly rival = el('div.hud-rival');
   private readonly specialLabel = el('div.hud-special-label', null, 'Special');
   private readonly specialFill = el('div.hud-special-fill');
@@ -51,7 +52,7 @@ export class HUD {
     this.balance.style.margin = '0';
     this.balanceRow.style.alignItems = 'center';
     hud.append(
-      el('div.hud-tl', null, this.score, this.rival, this.special, this.rank),
+      el('div.hud-tl', null, this.score, this.money, this.rival, this.special, this.rank),
       el('div.hud-tr', null, this.zone, map?.canvas ?? null, this.found, this.goals),
       el('div.hud-top', null, this.clock),
       el('div.hud-mid', null, this.sayBox, this.tagBox),
@@ -81,6 +82,16 @@ export class HUD {
     this.score.classList.remove('bump');
     void this.score.offsetWidth;
     if (score > 0) this.score.classList.add('bump');
+  }
+
+  /** What is in the purse. up: just earned, so it is worth a look */
+  setMoney(text: string, up = false): void {
+    if (!this.changed('money', text)) return;
+    this.money.textContent = text;
+    this.money.classList.remove('bump');
+    if (!up) return;
+    void this.money.offsetWidth;
+    this.money.classList.add('bump');
   }
 
   /** During a run: how far the next score on the board is; null hides it */

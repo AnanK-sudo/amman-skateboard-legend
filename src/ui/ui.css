@@ -442,3 +442,28 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
 
 /* A phone has thumbs over both sides of the picture */
 .has-touch .hud-tag { font-size: 17px; }
+
+/* ---------- Money and the shop ---------- */
+.hud-money { font: 400 23px/1 var(--display); color: var(--gold); text-shadow: 0 2px 0 var(--ink), 0 0 8px rgba(23, 19, 15, 0.8); font-variant-numeric: tabular-nums; }
+.hud-money.bump { animation: bump 0.3s ease-out; }
+.purse { font: 700 19px/1 var(--text); color: var(--gold); margin-left: 12px; }
+.screen-shop .panel { width: min(780px, 61%); }
+.shop-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.shop-head b { font: 400 40px/1 var(--display); color: var(--gold); font-variant-numeric: tabular-nums; }
+.shop-say { min-height: 1.3em; }
+.shop-kind { display: grid; grid-template-columns: 118px 1fr; align-items: center; margin-top: 8px; }
+.panel .shop-kind h3 { margin: 0; font-size: 21px; }
+.shop-gear { display: flex; flex-wrap: wrap; gap: 8px; }
+.shop-gear .tile { display: flex; align-items: baseline; gap: 9px; }
+.screen-shop .tile small { font-weight: 700; color: var(--gold); }
+.screen-shop .tile.short:not([aria-pressed='true']) { color: var(--stone); }
+.screen-shop .tile.short small { color: var(--stone); }
+.screen-shop .tile.owned small { color: var(--stone); }
+.screen-shop .tile[aria-pressed='true'] small { color: var(--ink); }
+.screen-shop .decks .tile { grid-template-columns: 1fr auto; }
+.screen-shop .decks canvas { grid-column: 1 / -1; }
+.shop-trail { width: 34px; height: 8px; border-radius: 4px; align-self: center; background: linear-gradient(90deg, transparent, var(--trail)); }
+.shop-go { display: flex; gap: 26px; position: sticky; bottom: calc(-1 * clamp(20px, 5vh, 56px)); background: var(--ink); padding: 8px 0 10px; }
+.shop-go .btn:first-child { color: var(--gold); }
+@media (max-width: 1100px) { .screen-shop .panel { width: min(640px, 68%); } .shop-kind { grid-template-columns: 1fr; gap: 4px; } }
+@media (max-height: 620px), (max-width: 820px) { .hud-money { font-size: 17px; } }

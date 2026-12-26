@@ -27,6 +27,16 @@ describe('RunBoards', () => {
     expect(next).toEqual({ made: { period: 'all', rank: 2 }, ahead: { name: 'ANAN', mine: true, points: 300 }, before: { run: 1000, combo: 0 } });
   });
 
+  it('keeps shifts in piastres on one board for the town, and takes over the best of before once', async () => {
+    await boards.importShift(20, 9);
+    await boards.importShift(20, 9);
+    await boards.shift(31.25, 12, 3, 'teta');
+    await boards.shift(0, 0, 0, 'teta');
+    const at = (p: 'day' | 'all') => boards.store.top(boardKey('town', 'shift', p), 10).then((r) => r.map((x) => x.score));
+    expect(await at('all')).toEqual([3125, 2000]);
+    expect(await at('day')).toEqual([3125]);
+  });
+
   it('counts a run where and when it was started', async () => {
     now = Date.parse('2026-12-25T20:59:00Z');
     boards.begin('street');

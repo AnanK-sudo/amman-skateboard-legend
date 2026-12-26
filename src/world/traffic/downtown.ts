@@ -12,11 +12,11 @@ import { StreetPath } from './StreetPath';
 import { Traffic, type Driver, type Manner } from './Traffic';
 
 /** Heavy and patient, heavy and late, and everybody else */
-const BUS: Manner = { pull: 1.2, brake: 1.5, headway: 1.3, react: 0.9, corner: 3.8, passes: false };
-const PICKUP: Manner = { pull: 1.4, brake: 1.7, headway: 1.3, react: 0.8, corner: 3.8, passes: false };
-const COASTER: Manner = { pull: 1.9, brake: 2.4, headway: 0.7, react: 0.45, corner: 4.4, passes: false };
-const CAR: Manner = { pull: 2.3, brake: 2.2, headway: 1.1, react: 0.6, corner: 4.6, passes: true };
-const TAXI: Manner = { pull: 2.9, brake: 2.8, headway: 0.7, react: 0.35, corner: 5, passes: true };
+const BUS: Manner = { pull: 1.2, brake: 1.5, headway: 1.3, react: 0.9, corner: 3.8, passes: false, flat: 15.5 };
+const PICKUP: Manner = { pull: 1.4, brake: 1.7, headway: 1.3, react: 0.8, corner: 3.8, passes: false, flat: 15 };
+const COASTER: Manner = { pull: 1.9, brake: 2.4, headway: 0.7, react: 0.45, corner: 4.4, passes: false, flat: 17 };
+const CAR: Manner = { pull: 2.3, brake: 2.2, headway: 1.1, react: 0.6, corner: 4.6, passes: true, flat: 18 };
+const TAXI: Manner = { pull: 2.9, brake: 2.8, headway: 0.7, react: 0.35, corner: 5, passes: true, flat: 19.5 };
 
 const BUS_ROUTES = ['99  صويلح - رأس العين', '41  وسط البلد - الدوار التاسع'];
 const COASTERS: { paint: CoasterPaint; route?: string }[] = [{ paint: 'white', route: 'عمّان - وادي السير' }, { paint: 'turquoise' }, { paint: 'yellow' }];

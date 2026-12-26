@@ -53,7 +53,7 @@ describe('the street in the combo', () => {
     const early = tricks.comboScore;
     expect(tricks.comboChain).toEqual(['Fare Dodge']);
     for (let i = 0; i < 60; i++) step({ hold: true });
-    expect(tricks.comboScore).toBeGreaterThan(early + 50);
+    expect(tricks.comboScore).toBeGreaterThan(early + 20);
     expect(skater.speed).toBeCloseTo(bus.speed, 0);
     expect(skater.isGrounded).toBe(true);
   });

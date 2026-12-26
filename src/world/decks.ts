@@ -2,7 +2,9 @@ export type DeckUnlock =
   | { kind: 'owned' }
   | { kind: 'challenges'; prefix: string; count: number }
   | { kind: 'combo'; points: number }
-  | { kind: 'zoneComplete' };
+  | { kind: 'zoneComplete' }
+  /** Bought in the shop, for so many dinars */
+  | { kind: 'price'; jd: number };
 
 export interface DeckDef {
   id: string;
@@ -121,6 +123,95 @@ export const DECKS: DeckDef[] = [
         ctx.beginPath(); ctx.arc((i * 97) % w, (i * 53) % h, 4 + (i % 5) * 3, 0, Math.PI * 2); ctx.fill();
       }
       label(ctx, 'WALLAH', w * 0.3, h * 0.66, '#ffbe0b', h * 0.42);
+    },
+  },
+  {
+    id: 'olive', name: 'Zaytoun', wheelColor: 0xb9c46a, unlock: { kind: 'price', jd: 25 }, hint: 'JD 25 in the shop',
+    paint(ctx, w, h) {
+      ctx.fillStyle = '#e9e2c4'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#6b5a33'; ctx.lineWidth = h * 0.05;
+      ctx.beginPath(); ctx.moveTo(w * 0.04, h * 0.62); ctx.quadraticCurveTo(w * 0.5, h * 0.2, w * 0.96, h * 0.5); ctx.stroke();
+      for (let i = 0; i < 22; i++) {
+        const t = 0.05 + (i / 22) * 0.9, up = i % 2 ? 1 : -1, x = w * t, y = h * (0.62 - Math.sin(t * Math.PI) * 0.24 - (t - 0.05) * 0.1) + up * h * 0.16;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(up * 0.7 + 0.2);
+        ctx.fillStyle = i % 3 ? '#5d7a3a' : '#7f9a55'; ctx.beginPath(); ctx.ellipse(0, 0, h * 0.2, h * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        if (i % 4 === 1) { ctx.fillStyle = '#3f2f3f'; ctx.beginPath(); ctx.arc(x + h * 0.14, y - up * h * 0.02, h * 0.075, 0, Math.PI * 2); ctx.fill(); }
+      }
+    },
+  },
+  {
+    id: 'keffiyeh', name: 'Shemagh', wheelColor: 0xc21f2b, unlock: { kind: 'price', jd: 30 }, hint: 'JD 30 in the shop',
+    paint(ctx, w, h) {
+      ctx.fillStyle = '#f6f1ea'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#c21f2b'; ctx.lineWidth = h * 0.035;
+      const s = h * 0.17;
+      for (let y = 0, r = 0; y < h; y += s, r++) for (let x = (r % 2) * s * 0.5; x < w + s; x += s) {
+        ctx.beginPath(); ctx.moveTo(x - s * 0.3, y + s * 0.2); ctx.lineTo(x + s * 0.3, y + s * 0.8); ctx.moveTo(x + s * 0.3, y + s * 0.2); ctx.lineTo(x - s * 0.3, y + s * 0.8); ctx.stroke();
+      }
+      ctx.fillStyle = '#c21f2b'; ctx.fillRect(w * 0.12, 0, w * 0.02, h); ctx.fillRect(w * 0.86, 0, w * 0.02, h);
+    },
+  },
+  {
+    id: 'deadsea', name: 'Dead Sea', wheelColor: 0xffffff, unlock: { kind: 'price', jd: 40 }, hint: 'JD 40 in the shop',
+    paint(ctx, w, h) {
+      band(ctx, ['#0d4f6c', '#1a7f9c', '#39abb8', '#8fd6cf'], w, h);
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      for (let i = 0; i < 70; i++) { const x = ((i * 0.618) % 1) * w, y = h * (1 - ((i * 0.37) % 1) ** 2 * 0.55), r = h * (0.02 + ((i * 0.23) % 1) * 0.05); ctx.beginPath(); for (let k = 0; k < 6; k++) ctx.lineTo(x + Math.cos(k * 1.047) * r, y + Math.sin(k * 1.047) * r); ctx.fill(); }
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
+      for (let k = 0; k < 3; k++) { ctx.beginPath(); for (let x = 0; x <= w; x += 8) ctx.lineTo(x, h * (0.16 + k * 0.15) + Math.sin(x / 26 + k) * h * 0.03); ctx.stroke(); }
+    },
+  },
+  {
+    id: 'petra', name: 'Petra', wheelColor: 0xe2a07a, unlock: { kind: 'price', jd: 50 }, hint: 'JD 50 in the shop',
+    paint(ctx, w, h) {
+      const rock = ['#8f3f33', '#b4553f', '#cf7a55', '#e2a07a', '#c4644a', '#9c4838'];
+      for (let i = 0; i < 24; i++) {
+        ctx.fillStyle = rock[i % rock.length]; ctx.beginPath(); ctx.moveTo(0, h);
+        for (let x = 0; x <= w; x += 10) ctx.lineTo(x, h * (i / 22 - 0.06) + Math.sin(x / 60 + i * 0.5) * h * 0.07);
+        ctx.lineTo(w, h); ctx.fill();
+      }
+      // The Treasury, lying along the board
+      ctx.fillStyle = '#5b231d'; ctx.fillRect(w * 0.4, h * 0.1, w * 0.2, h * 0.86);
+      ctx.fillStyle = '#efbd97';
+      for (let i = 0; i < 5; i++) { ctx.fillRect(w * (0.412 + i * 0.041), h * 0.58, w * 0.013, h * 0.36); if (i !== 2) ctx.fillRect(w * (0.412 + i * 0.041), h * 0.24, w * 0.013, h * 0.22); }
+      ctx.fillRect(w * 0.4, h * 0.48, w * 0.2, h * 0.07); ctx.fillRect(w * 0.4, h * 0.17, w * 0.2, h * 0.05);
+      ctx.beginPath(); ctx.arc(w * 0.5, h * 0.3, h * 0.1, Math.PI, 0); ctx.fill();
+    },
+  },
+  {
+    id: 'taxi', name: 'Taxi', wheelColor: 0x15110f, unlock: { kind: 'price', jd: 60 }, hint: 'JD 60 in the shop',
+    paint(ctx, w, h) {
+      ctx.fillStyle = '#f2b51d'; ctx.fillRect(0, 0, w, h);
+      const s = h * 0.12;
+      ctx.fillStyle = '#15110f';
+      for (let r = 0; r < 2; r++) for (let x = r * s; x < w; x += s * 2) { ctx.fillRect(x, h * 0.06 + r * s, s, s); ctx.fillRect(x, h * 0.7 + r * s, s, s); }
+      ctx.save(); ctx.textAlign = 'center'; ctx.font = `bold ${h * 0.38}px Arial, sans-serif`; ctx.fillText('تكسي', w / 2, h * 0.6); ctx.restore();
+    },
+  },
+  {
+    id: 'nights', name: 'Amman Nights', wheelColor: 0x6a5cff, unlock: { kind: 'price', jd: 90 }, hint: 'JD 90 in the shop',
+    paint(ctx, w, h) {
+      band(ctx, ['#0b1030', '#141a48', '#232463', '#3a2f78'], w, h);
+      ctx.fillStyle = '#f7eedc'; ctx.beginPath(); ctx.arc(w * 0.8, h * 0.26, h * 0.13, 0, Math.PI * 2); ctx.fill();
+      // Houses up the hill, each with its lights
+      for (let i = 0; i < 44; i++) {
+        const x = ((i * 0.618) % 1) * w, y = h * (0.42 + ((i * 0.29) % 1) * 0.5), s = h * (0.14 + ((i * 0.41) % 1) * 0.1);
+        ctx.fillStyle = i % 2 ? '#1a1b3a' : '#24244c'; ctx.fillRect(x, y, s * 1.2, s * 2);
+        ctx.fillStyle = i % 5 ? '#ffd166' : '#2fffb0';
+        for (let k = 0; k < 4; k++) if ((i + k) % 3) ctx.fillRect(x + s * (0.2 + (k % 2) * 0.5), y + s * (0.2 + (k >> 1) * 0.5), s * 0.2, s * 0.24);
+      }
+    },
+  },
+  {
+    id: 'gold', name: 'Dahab', wheelColor: 0xffd76a, unlock: { kind: 'price', jd: 400 }, hint: 'JD 400 in the shop',
+    paint(ctx, w, h) {
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      if (g) { for (const [at, c] of [[0, '#8a5a12'], [0.2, '#f6cf63'], [0.35, '#fff3b8'], [0.5, '#d99a26'], [0.7, '#ffe38a'], [1, '#8a5a12']] as const) g.addColorStop(at, c); ctx.fillStyle = g; } else ctx.fillStyle = '#e0ae3c';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(90,54,8,0.7)'; ctx.lineWidth = 3;
+      // Eight-pointed stars, as on a brass tray
+      for (let i = 0; i < 9; i++) { const x = w * (0.06 + i * 0.11), r = h * 0.3; for (const t of [0, Math.PI / 4]) { ctx.beginPath(); for (let k = 0; k <= 4; k++) ctx.lineTo(x + Math.cos(t + (k * Math.PI) / 2) * r, h / 2 + Math.sin(t + (k * Math.PI) / 2) * r); ctx.stroke(); } }
     },
   },
 ];

@@ -13,6 +13,7 @@ export interface PauseMenuCallbacks {
   onBoards: () => void;
   onGoals: () => void;
   onCustomize: () => void;
+  onShop: () => void;
   onTricks: () => void;
   onSettings: () => void;
   onTravel: (id: string) => void;
@@ -40,6 +41,7 @@ export class PauseMenu extends Screen {
       button('Boards', cb.onBoards),
       button('Goals', cb.onGoals),
       button('Rider and board', cb.onCustomize),
+      button('Shop', cb.onShop),
       button('Tricks and controls', cb.onTricks),
       button('Settings', cb.onSettings),
       button('Main menu', cb.onQuit),
