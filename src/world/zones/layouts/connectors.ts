@@ -1,4 +1,4 @@
-import type { Placement } from '@/world/assets/place';
+import type { Placement, Rect } from '@/world/assets/place';
 import type { ZoneLayout } from './types';
 import { EAST_CIRCLE } from '@/world/traffic/circuit';
 
@@ -23,6 +23,18 @@ export const BAY_ROWS = [0, -12, -17, -29];
 /** Kerbs where the two middle rows meet, and the benches either side of the pitch */
 export const STOPS = [218, 232.3, 246.6].map((x) => ({ x, z: -14.5, length: 11 }));
 export const BENCHES = [-1, 1].flatMap((s) => [-7, 7].map((dx) => ({ x: PITCH.x + dx, z: PITCH.z + s * 10.6, length: 9 })));
+/** Paving round the pitch, a square in front of it, and the path from the circle */
+export const PAVED: Rect[] = [
+  ...[-1, 1].map((s) => ({ x: PITCH.x, z: PITCH.z + s * (PITCH.d / 2 + 1.4), w: PITCH.w + 5.6, d: 2.8 })),
+  ...[-1, 1].map((s) => ({ x: PITCH.x + s * (PITCH.w / 2 + 1.4), z: PITCH.z, w: 2.8, d: PITCH.d })),
+  { x: 230, z: 45.3, w: 5, d: 3.4 }, { x: 230, z: 53.6, w: 45, d: 13.2 }, { x: 230, z: 88.05, w: 45, d: 8.5 },
+  ...[-1, 1].map((s) => ({ x: 230 + s * 19.65, z: 72, w: 5.7, d: 23.6 })),
+];
+/** Planters, each round a tree: how high their walls are and the earth in them, and how thick the walls */
+export const PLANTER = { wall: 0.36, earth: 0.27, thick: 0.36 };
+export const BEDS: Rect[] = [
+  { x: 216, z: 56, w: 13, d: 6 }, { x: 245, z: 56, w: 13, d: 6 }, { x: 210.5, z: 72, w: 5, d: 11 }, { x: 214, z: 89, w: 11, d: 5 }, { x: 230, z: 89, w: 11, d: 5 }, { x: 246, z: 89, w: 11, d: 5 },
+];
 
 const placements: Placement[] = [];
 const add = (p: Placement) => { placements.push(p); };
@@ -74,9 +86,25 @@ add({ id: 'trees/Tree_04_V', x: EAST_CIRCLE.x, y: 0.28, z: EAST_CIRCLE.z, scale:
 for (const [bay, row, car, out] of [[1, 0, 1, 0], [2, 0, 5, 0], [6, 0, 3, 1], [11, 0, 1, 0], [0, 1, 4, 1], [4, 1, 5, 0], [5, 1, 1, 0], [10, 1, 3, 0], [3, 2, 1, 1], [8, 2, 4, 0], [12, 2, 5, 1], [2, 3, 3, 0], [6, 3, 1, 1], [9, 3, 5, 0]]) {
   add({ id: `cars/Car_0${car}`, x: BAYS.x + (bay + 0.5) * BAY.wide, z: BAY_ROWS[row], rotY: out ? Math.PI : 0 });
 }
-for (const [x, z, n] of [[209, 0, 4], [209, -29, 6], [225.1, -14.5, 6], [239.4, -14.5, 4], [213, 57, 4], [247, 57, 6], [211.5, 72, 6], [213, 88, 4], [230, 87.5, 4], [248, 88, 6]]) add({ id: `trees/Tree_0${n}_V`, x, z, scale: 0.34 });
-for (const [x, z, r] of [[224, -6.4, 0], [240, -22.6, 0], [222, 57.5, Math.PI], [238, 57.5, Math.PI]]) add({ id: 'cityprops/StreetLight', x, z, rotY: r });
-add({ id: 'urban-street/metaltrashcan_closed', x: 230, z: 60.6 });
+for (const [x, z, n] of [[225.1, -14.5, 6], [239.4, -14.5, 4], [214, 56, 4], [246, 56, 6], [211.5, 72, 6], [213, 88.5, 4], [230, 88.5, 4], [247, 88.5, 6]]) add({ id: `trees/Tree_0${n}_V`, x, y: z > 50 ? PLANTER.earth : 0, z, scale: 0.34 });
+for (const [x, z, r] of [[224, -6.4, 0], [240, -22.6, 0], [223.6, 59.4, Math.PI], [236.4, 59.4, Math.PI]]) add({ id: 'cityprops/StreetLight', x, z, rotY: r });
+add({ id: 'urban-street/metaltrashcan_closed', x: 234, z: 59.6 });
+// The planters: clipped box along the street side, low enough to see over from a board, tufts of grass and low bushes over the rest
+for (const { x, z, w, d } of BEDS) {
+  const long = w > d, half = (long ? w : d) / 2, out = z < 60 ? -1 : 1, y = PLANTER.earth;
+  for (let u = -half + 0.95; u <= half - 0.9; u += 1.2) add({ id: 'hedges/bush_long_summer', scale: 0.6, x: long ? x + u : x - 1.95, y, z: long ? z + out * (d / 2 - 0.55) : z + u, rotY: long ? 0 : HALF_PI });
+  // Two loose rows, no two plants in line
+  for (let i = 0, u = -half + 0.7; u < half - 0.6; i++, u += 0.72) {
+    const over = (i % 2 ? 1.35 : 0.1) + Math.sin(i * 2.3 + x) * 0.35;
+    add({ id: `trees/Grass_P00${1 + ((i * 3 + Math.round(x)) % 4)}`, x: long ? x + u : x + over, y, z: long ? z - out * over : z + u, rotY: i * 2 + x, scale: 0.42 + (i % 3) * 0.12 });
+  }
+}
+// Somewhere to sit and watch
+for (const x of [221.5, 238.5]) {
+  add({ id: 'cityprops/Outdoor_Table', x, z: 50 });
+  for (const s of [-1, 1]) add({ id: 'cityprops/Outdoor_Chair', x: x + s * 1.3, z: 50.2, rotY: s * HALF_PI });
+}
+for (const [x, z] of [[212.6, 66], [212.6, 78], [247.6, 66], [247.6, 78]]) add({ id: 'cityprops/StreetBench', x: x < 230 ? 213.6 : 246.6, z, rotY: x < 230 ? 0 : Math.PI });
 add({ id: 'urban-street/dumpster_open', x: 209, z: -20, rotY: HALF_PI });
 
 export const CONNECTORS_LAYOUT: ZoneLayout = {

@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { STEEL } from '@/shaders/GraffitiMaterial';
+import { STEEL, createTextured } from '@/shaders/GraffitiMaterial';
 import { FloodMast, type Flood } from '../objects/FloodMast';
 import { Ledge } from '../objects/Ledge';
-import { BAY, BAY_ROWS, BAYS, BENCHES, PITCH, STOPS } from './layouts/connectors';
+import { BAY, BAY_ROWS, BAYS, BEDS, BENCHES, PAVED, PLANTER, PITCH, STOPS } from './layouts/connectors';
+import { planeWithWorldUVs } from '../geometry/worldUV';
+import type { Rect } from '../assets/place';
 
 export const EAST_FLOODS: Flood[] = [
   { x: PITCH.x - 15.5, z: PITCH.z + 11.5, aim: [PITCH.x - 6, PITCH.z] }, { x: PITCH.x + 15.5, z: PITCH.z - 11.5, aim: [PITCH.x + 6, PITCH.z] },
@@ -22,6 +24,34 @@ export function eastEnd(world: CANNON.World, put: (mesh: THREE.Object3D, body?: 
   lines.forEach((m, i) => marks.setMatrixAt(i, m));
   marks.receiveShadow = true;
   put(marks);
+
+  // === Round the pitch: paving to walk on, a path from the circle, and planters under the trees with walls to grind and sit on ===
+  const slab = (r: Rect, y: number, material: THREE.Material) => {
+    const m = new THREE.Mesh(planeWithWorldUVs(r.w, r.d), material);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(r.x, y, r.z);
+    m.receiveShadow = true;
+    put(m);
+  };
+  const paving = createTextured('sidewalk', 2, 0xf2e8d5), earth = createTextured('stucco', 3, 0x94866c);
+  for (const r of PAVED) slab(r, 0.012, paving);
+  const { wall, earth: full, thick } = PLANTER;
+  for (const { x, z, w, d } of BEDS) {
+    const at = (dx: number, dz: number) => new THREE.Vector3(x + dx, 0, z + dz);
+    for (const s of [-1, 1]) {
+      own(new Ledge({ position: at(0, s * d / 2), length: w + thick, height: wall, width: thick }, world));
+      own(new Ledge({ position: at(s * w / 2, 0), length: d - thick, height: wall, width: thick, rotation: Math.PI / 2 }, world));
+    }
+    slab({ x, z, w: w - thick, d: d - thick }, full, earth);
+    const body = new CANNON.Body({ type: CANNON.Body.STATIC, mass: 0 });
+    body.addShape(new CANNON.Box(new CANNON.Vec3((w - thick) / 2, full / 2, (d - thick) / 2)));
+    body.position.set(x, full / 2, z);
+    put(new THREE.Object3D(), body);
+  }
+  const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 2), new THREE.MeshStandardMaterial({ color: 0xf1efe8, roughness: 0.5 }));
+  ball.position.set(PITCH.x - 6.4, 0.14, PITCH.z + 1.7);
+  ball.castShadow = true;
+  put(ball);
 
   // Kerbs between the rows, and benches along the pitch, all of them good to grind
   for (const s of STOPS) own(new Ledge({ position: new THREE.Vector3(s.x, 0, s.z), length: s.length, height: 0.34, width: 0.5 }, world));

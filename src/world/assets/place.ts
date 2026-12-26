@@ -4,6 +4,7 @@ import { CATALOG } from './catalog.gen';
 import { kindOf } from './kinds';
 import type { ZoneContext } from './ZoneContext';
 import type { Collider } from './AssetLibrary';
+import { parkedCar, type KitCarId } from '../objects/KitCar';
 
 export interface Placement { id: string; x: number; z: number; y?: number; rotY?: number; scale?: number }
 export interface Rect { x: number; z: number; w: number; d: number }
@@ -27,8 +28,9 @@ function colliderSize(id: string): THREE.Vector3Tuple {
 }
 
 export function placeAsset(ctx: ZoneContext, p: Placement): THREE.Object3D | null {
-  const inst = ctx.lib.instance(p.id);
-  if (!inst) return null;
+  const model = ctx.lib.instance(p.id);
+  if (!model) return null;
+  const inst = p.id.startsWith('cars/') ? parkedCar(model, p.id.slice(5) as KitCarId, p.x, p.z) : model;
   const kind = kindOf(p.id);
   const s = p.scale ?? 1;
   const y = p.y ?? 0;

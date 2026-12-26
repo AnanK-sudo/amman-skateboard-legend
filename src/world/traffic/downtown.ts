@@ -6,6 +6,8 @@ import { GasTruck } from '../objects/GasTruck';
 import { KitCar, type KitCarConfig, type Models } from '../objects/KitCar';
 import { BUS_STOPS, CIRCUIT, CROSSINGS, HAILS, TRUCK_STOPS, WIDE, type Stop } from './circuit';
 import { Signal } from './Signals';
+import { GroundShades, shadesOf } from '../objects/groundShade';
+import { WheelFleet } from '../objects/wheels';
 import { StreetPath } from './StreetPath';
 import { Traffic, type Driver, type Manner } from './Traffic';
 
@@ -36,17 +38,17 @@ const CARS: (Omit<KitCarConfig, 'position'> & { cruise: number; horn: number; /*
 ];
 
 /** The buses, the Coasters, the gas truck, the taxis and the rest, on one line through the whole town. Add the meshes after the bake: they move */
-export function createDowntownTraffic(world: CANNON.World, models: Models = () => null): { traffic: Traffic; path: StreetPath; signals: Signal[]; meshes: THREE.Object3D[]; truck: THREE.Object3D } {
+export function createDowntownTraffic(world: CANNON.World, models: Models = () => null): { traffic: Traffic; path: StreetPath; signals: Signal[]; meshes: THREE.Object3D[]; truck: THREE.Object3D; /** Once a picture: the wheels and the shade go where the traffic went */ follow: () => void } {
   const path = new StreetPath(CIRCUIT), position = new THREE.Vector3(), on = ({ x, z, way }: Stop) => path.near(x, z, way);
   const buses = BUS_STOPS.map(on), hails = HAILS.map(on), truck = new GasTruck({ position }, world);
   const big: Omit<Driver, 'start'>[] = [
     { vehicle: truck, stops: TRUCK_STOPS.map(on), dwell: 9, cruise: 5.5, horn: 420, manner: PICKUP },
-    ...BUS_ROUTES.map((route, i) => ({ vehicle: new CityBus({ position, route }, world), stops: buses, dwell: 7, cruise: 6.5, horn: 260 - i * 15, manner: BUS })),
-    ...COASTERS.map((c, i) => ({ vehicle: new Coaster({ position, ...c }, world), stops: buses, dwell: 5, cruise: 7.2 + i * 0.3, horn: 340 + i * 12, manner: COASTER })),
+    ...BUS_ROUTES.map((route, i) => ({ vehicle: new CityBus({ position, route, plate: 1 + i }, world), stops: buses, dwell: 7, cruise: 6.5, horn: 260 - i * 15, manner: BUS })),
+    ...COASTERS.map((c, i) => ({ vehicle: new Coaster({ position, ...c, plate: 3 + i }, world), stops: buses, dwell: 5, cruise: 7.2 + i * 0.3, horn: 340 + i * 12, manner: COASTER })),
   ];
   let taxis = 0;
-  const small: Omit<Driver, 'start'>[] = CARS.map(({ cruise, horn, waits, ...c }) => ({
-    vehicle: new KitCar({ position, ...c }, world, models), cruise, horn, manner: c.taxi ? TAXI : { ...CAR, passes: !waits },
+  const small: Omit<Driver, 'start'>[] = CARS.map(({ cruise, horn, waits, ...c }, i) => ({
+    vehicle: new KitCar({ position, ...c, plate: 6 + i }, world, models), cruise, horn, manner: c.taxi ? TAXI : { ...CAR, passes: !waits },
     stops: c.taxi ? [hails[(taxis++ * 2) % hails.length]] : [], dwell: 4, hails: c.taxi,
   }));
   // The big ones spread out, everybody else in between
@@ -54,5 +56,12 @@ export function createDowntownTraffic(world: CANNON.World, models: Models = () =
   const list = [...big, ...small].map((d, i) => ({ ...d, start: ((i < big.length ? slots[i] : free[i - big.length]) / n) * path.length }));
   const signals = CROSSINGS.map((c, i) => new Signal(c, c.stops.map(on), i * 11, world));
   const traffic = new Traffic(path, list, WIDE.map(([from, to]) => [on(from), on(to)]), hails, signals);
-  return { traffic, path, signals, meshes: [...list.map((d) => d.vehicle.mesh), ...signals.map((s) => s.mesh)], truck: truck.mesh };
+  const fleet = new WheelFleet(list.flatMap(({ vehicle }) => vehicle.wheels ?? []));
+  const shades = new GroundShades(traffic.vehicles.map(({ vehicle, half, back, front }) => ({
+    of: vehicle.mesh, shades: shadesOf(half * 2, back, front, (vehicle.wheels ?? []).map(({ hub, radius, half: wide }) => ({ x: hub.position.x, z: hub.position.z, radius, half: wide }))),
+  })));
+  return {
+    traffic, path, signals, meshes: [...list.map((d) => d.vehicle.mesh), ...signals.map((s) => s.mesh), ...fleet.meshes, shades.mesh], truck: truck.mesh,
+    follow: () => { fleet.update(); shades.update(); },
+  };
 }

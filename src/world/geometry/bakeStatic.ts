@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const BLOCK = 48;
 
 /** Float copy in the target's space with only what the material uses: kits ship packed integers, which a transform would clip */
-function baked(mesh: THREE.Mesh, toRoot: THREE.Matrix4, colors: boolean, walls: boolean): THREE.BufferGeometry {
+function baked(mesh: THREE.Mesh, toRoot: THREE.Matrix4, colors: boolean, walls: boolean, cars: boolean): THREE.BufferGeometry {
   const src = mesh.geometry;
   const geo = new THREE.BufferGeometry();
   const count = src.attributes.position.count;
@@ -20,6 +20,8 @@ function baked(mesh: THREE.Mesh, toRoot: THREE.Matrix4, colors: boolean, walls: 
   if (colors) copy('color', 4, 1);
   // Where the painted windows go
   if (walls) copy('wall', 4);
+  // Where on a repainted car
+  if (cars) copy('car', 3);
   const index = new Uint32Array(src.index ? src.index.count : count);
   for (let i = 0; i < index.length; i++) index[i] = src.index ? src.index.getX(i) : i;
   geo.setIndex(new THREE.BufferAttribute(index, 1));
@@ -54,7 +56,7 @@ export function bakeStatic(root: THREE.Object3D): THREE.Mesh[] {
   const out: THREE.Mesh[] = [], gone = new Set<THREE.Object3D>();
   for (const list of groups.values()) {
     const material = list[0].material as THREE.Material;
-    const geo = mergeGeometries(list.map((m) => baked(m, toRoot, material.vertexColors, list.some((n) => !!n.geometry.attributes.wall))));
+    const geo = mergeGeometries(list.map((m) => baked(m, toRoot, material.vertexColors, list.some((n) => !!n.geometry.attributes.wall), !!material.userData.car)));
     if (!geo) continue;
     const merged = new THREE.Mesh(geo, material);
     merged.castShadow = list[0].castShadow;

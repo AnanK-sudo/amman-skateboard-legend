@@ -6,6 +6,7 @@ import { library, type AssetLibrary } from './assets/AssetLibrary';
 import type { GrindPath } from '@/player/grindMerge';
 import { MAST } from './objects/FloodMast';
 import { bakeStatic } from './geometry/bakeStatic';
+import { GroundShades, type Shade } from './objects/groundShade';
 
 export interface Bounds { x0: number; x1: number; z0: number; z1: number }
 /** Height of the glass on the street lamp model */
@@ -84,6 +85,10 @@ export class OpenWorld {
   /** Merges each zone's scenery to cut draw calls. Once, after load and before people and pickups are added */
   bake(): void {
     this.paths = this.grindPaths();
+    // Under the parked cars, while they still stand by themselves
+    const under: { of: THREE.Object3D; shades: Shade[] }[] = [];
+    for (const r of this.regions) r.root.traverse((of) => { if (of.userData.shades) under.push({ of, shades: of.userData.shades as Shade[] }); });
+    if (under.length) this.scene.add(new GroundShades(under).mesh);
     for (const r of this.regions) bakeStatic(r.root);
   }
 

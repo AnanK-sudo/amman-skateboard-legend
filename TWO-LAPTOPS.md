@@ -13,7 +13,7 @@ Overwrite this section at the end of every session. It stands in for Claude's me
 
 - **Updated:** 2026-12-26, laptop B
 - **Branch with the latest work:** `main`
-- **Live:** https://skate.var.it.com, same as `main` (the visual upgrade, The Wadi, the grind fix, then traffic through the whole town and the east end; deployed 2026-12-26). Run `npm ci` after pulling: `n8ao` is a new package.
+- **Live:** https://skate.var.it.com, same as `main` (the visual upgrade, The Wadi, the grind fix, then traffic through the whole town and the east end, then the wheels, plates and the square round the pitch; deployed 2026-12-26). Run `npm ci` after pulling: `n8ao` is a new package.
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done. Deploying from it needs the two Windows fixes under "Deploy".
 - **Feel-check fixes, five pieces.** Designs and plans are in `docs/superpowers/`:
   1. Ramps: merged (PR #2), live.
@@ -40,6 +40,9 @@ Overwrite this section at the end of every session. It stands in for Claude's me
 - **Towing:** the balance stops getting harder after `TIRES_FOR` seconds (`Skitch.ts`), so a lift right across town can be held. Arriving in another zone on a bumper is a trick ("Lift to ...").
 - **Night and the east end:** floodlights are data (`floods` on a zone, `FloodMast.ts`); walls take `lightAtNight(..., 'wall')`, murals `'paint'`. North of the circle is a car park, south of it a football pitch (`zones/eastEnd.ts`), both with ledges to grind.
 - **Vehicles:** `GasTruck.ts`, `CityBus.ts`, `Coaster.ts` (paint jobs in `COASTER_PAINTS`), built with `Paintwork.ts`, lettered by `PaintedSign.ts`. The truck's tune is `playGasTruck` in `AudioManager.ts`, heard within 32 m; `Music.setAside` lowers the band beside it.
+- **Wheels (2026-12-26):** the pack's tyres have their own X axis pointing at the ground, so turning them about it spun them like turntables. Now every wheel hangs on a hub (`objects/wheels.ts`): `Traffic.roll` turns the hub by the road that passed under it and steers the front ones. Hubs are empty after `createDowntownTraffic`: `WheelFleet` draws all wheels, one draw per kind, and blurs a hubcap over twice what it turned since the last picture, or it would seem to run backwards from about 20 km/h. Call `city.follow()` after every `traffic.update`.
+- **Kit cars:** what is where on each car (windows, lamps, grille, plates) is measured data in `SHAPES` in `KitCar.ts`; a repaint leaves those alone. Tyres are rebuilt round by `roundTyre`. `plates.ts` hangs the number plates, `groundShade.ts` the dark under each car. Parked cars go through `parkedCar`. Taxi plates are white like the rest: their real colour is not confirmed.
+- **Square round the pitch:** `PAVED`, `BEDS` and `PLANTER` in `layouts/connectors.ts`; the planters' walls are ledges to grind.
 - **Vehicle lights and engines (2026-12-25):** `traffic/VehicleLights.ts` draws headlights, the road in front and brake lights after dark, placed by `lamps` on each vehicle. `playEngine` in `AudioManager.ts` runs one engine per vehicle, heard within 26 m, pitched by `engine`. Levels were measured, not checked by ear.
 - **Next level (2026-12-25): merged (PR #13), live.** Design and table of pieces: `docs/superpowers/specs/2026-12-25-next-level-design.md` and the plan of the same name.
   - Riding: C cruises (`Skater.cruising`), W only pushes when speed is needed (`PushCycle.ts`), and rolling keeps speed. Pumping with W on a curve.

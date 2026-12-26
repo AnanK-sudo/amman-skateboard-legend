@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import { steelWheels, type Wheel } from './wheels';
 import { Paintwork, vehicleBodies, wheelArch } from './Paintwork';
 import type { Vehicle } from '../traffic/Traffic';
+import { hangPlates } from './plates';
 import { lettering, paintedPanel, paintedSign } from './PaintedSign';
 
 export interface CityBusConfig {
@@ -11,9 +13,11 @@ export interface CityBusConfig {
   rotation?: number;
   /** Where it is going, in lights over the windscreen */
   route: string;
+  /** Which number is on its plates */
+  plate?: number;
 }
 
-const CRIMSON = 0x964050, WHITE = 0xe9ebea, FRAME = 0x17181b, GLASS = 0x303d46, TYRE = 0x2b2a29, STEEL = 0x9a9b9a;
+const CRIMSON = 0x964050, WHITE = 0xe9ebea, FRAME = 0x17181b, GLASS = 0x303d46;
 const LAMP = 0xdfe3e0, AMBER = 0xe07a26, RED = 0xb02a24, GREY = 0x55585b, RAIL = 0xe0a92c;
 
 const WIDTH = 2.5, HEIGHT = 3.0, BACK = -6, FRONT = 6, SILL = 0.34;
@@ -26,28 +30,33 @@ const SIDE = 0.98;
 /** Amman's rapid bus: crimson, black glass up to a white roof, the city painted along its sides and its doors on the right */
 export class CityBus {
   readonly mesh = new THREE.Group();
+  readonly sprung = new THREE.Group();
+  readonly wheels: Wheel[];
   readonly bodies: CANNON.Body[];
   readonly axles: [number, number] = [BACK_AXLE, FRONT_AXLE];
   readonly engine = 0.7;
   readonly lamps: Vehicle['lamps'] = { head: [0.92, 0.86, FRONT + 0.08], tail: [1.04, 1.14, BACK - 0.08] };
 
-  constructor({ position, rotation = 0, route }: CityBusConfig, world: CANNON.World) {
+  constructor({ position, rotation = 0, route, plate = 0 }: CityBusConfig, world: CANNON.World) {
     this.mesh.name = 'city-bus';
     this.mesh.position.copy(position);
     this.mesh.rotation.y = rotation;
-    this.mesh.add(bodywork());
+    this.mesh.add(this.sprung);
+    this.sprung.add(bodywork());
+    this.wheels = steelWheels(this.mesh, this.axles, [1.06, 1], { radius: WHEEL, width: 0.3, rim: 0.29, hub: 0.1, dish: -0.01 }, { dish: -0.1 });
     const lights = paintedSign(route, 1.9, 0.3, { back: '#0d0d0e', ink: '#ffb02e', lit: true, size: 0.92 });
     lights.position.set(0, 2.68, FRONT + 0.005);
     lights.rotation.x = -0.06;
     const nose = paintedPanel(1.2, 0.36, 'الباص سريع التردد', (c) => rapidBus(c, 0.6, 0));
     nose.position.set(0, 1.0, FRONT + 0.03);
-    this.mesh.add(lights, nose);
+    this.sprung.add(lights, nose);
     for (const s of [-1, 1]) {
       const side = paintedPanel(FRONT - BACK, SIDE, 'عمّان الباص سريع التردد', s > 0 ? hillsSide : skylineSide);
       side.position.set(s * (WIDTH / 2 + 0.008), SILL + SIDE / 2, 0);
       side.rotation.y = (s * Math.PI) / 2;
-      this.mesh.add(side);
+      this.sprung.add(side);
     }
+    hangPlates(this.sprung, 0.6, 0.7, plate);
     this.bodies = vehicleBodies([[BACK - 0.04, FRONT + 0.06, HEIGHT]], WIDTH, position, rotation, world);
   }
 }
@@ -129,10 +138,10 @@ function skylineSide(c: Ink): void {
 }
 
 function bodywork(): THREE.Mesh {
-  const p = new Paintwork(0.3, 0.75, 0.3), { box, slab, bar, wheel } = p;
+  const p = new Paintwork(0.3, 0.75, 0.3), { box, slab, bar } = p;
   const arches = AXLES.flatMap((z) => wheelArch(z, 0.62, SILL, 0.66));
   slab([[-5.94, SILL], ...arches, [5.9, SILL], [FRONT, 0.55], [FRONT, 1.15], [5.86, 2.86], [5.72, HEIGHT - 0.04], [-5.86, HEIGHT - 0.04], [-5.98, 2.8], [BACK, 0.55]], WIDTH, 0, CRIMSON, true, 0.09);
-  for (const z of AXLES) box(WIDTH - 0.3, 0.75, 1.2, 0, 0.74, z, FRAME);
+  for (const z of AXLES) box(1.36, 0.75, 1.2, 0, 0.74, z, FRAME);
   // White roof edge, the air conditioning, the engine's cowl at the back
   box(WIDTH - 0.1, 0.1, 11.5, 0, HEIGHT - 0.03, -0.05, WHITE);
   box(1.8, 0.18, 3.2, 0, HEIGHT + 0.1, 1.2, WHITE);
@@ -171,7 +180,6 @@ function bodywork(): THREE.Mesh {
   const face = (w: number, h: number, y: number, d: number, color: number) => p.add(new THREE.BoxGeometry(w, h, d).rotateX(-0.08).translate(0, y, FRONT - 0.065), color);
   face(WIDTH - 0.12, 1.62, 2.08, 0.11, FRAME);
   face(WIDTH - 0.3, 1.1, 1.92, 0.13, GLASS);
-  box(0.46, 0.12, 0.03, 0, 0.6, FRONT + 0.01, LAMP);
   box(WIDTH - 0.3, 0.05, 0.03, 0, 0.44, FRONT - 0.01, FRAME);
   for (const s of [-1, 1]) {
     // Slanted lamps, their outer ends riding up
@@ -191,9 +199,7 @@ function bodywork(): THREE.Mesh {
     box(1.5, 0.03, 0.03, 0, 1.0 + i * 0.09, BACK, FRAME);
     box(0.03, 0.05, 0.8, WIDTH / 2, 1.75 + i * 0.15, -5.3, FRAME);
   }
-  box(0.46, 0.12, 0.03, 0, 0.7, BACK, LAMP);
   for (const s of [-1, 1]) { box(0.13, 0.42, 0.05, s * 1.04, 1.14, BACK, RED); box(0.13, 0.13, 0.05, s * 1.04, 1.44, BACK, AMBER); }
 
-  for (const z of AXLES) for (const s of [-1, 1]) wheel(s * 1.06, WHEEL, z, [[WHEEL, 0.3, TYRE], [0.29, 0.31, STEEL], [0.2, 0.315, GREY], [0.1, 0.34, STEEL]]);
   return p.build('city-bus-body');
 }

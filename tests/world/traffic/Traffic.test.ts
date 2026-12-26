@@ -190,10 +190,10 @@ describe('town traffic', () => {
   it('dips on the brakes and sits level again once it stands', () => {
     const { traffic } = make(), bus = traffic.vehicles[1];
     let dip = 0;
-    run(traffic, 60, [], () => { dip = Math.max(dip, bus.vehicle.mesh.rotation.x); });
+    run(traffic, 60, [], () => { dip = Math.max(dip, bus.vehicle.sprung!.rotation.x); });
     expect(dip).toBeGreaterThan(0.002);
     expect(dip).toBeLessThan(0.06);
     for (let i = 0, stood = 0; i < 6000 && stood < 3; i++) { traffic.update(DT, []); stood = bus.speed > 0 ? 0 : stood + DT; }
-    expect(Math.abs(bus.vehicle.mesh.rotation.x)).toBeLessThan(0.002);
+    expect(Math.abs(bus.vehicle.sprung!.rotation.x)).toBeLessThan(0.002);
   });
 });

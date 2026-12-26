@@ -20,16 +20,16 @@ describe('GasTruck', () => {
     expect(size.y).toBeLessThan(2.4);
   });
 
-  it('is one light mesh, so it costs one draw call', () => {
+  it('is one light mesh on four wheels', () => {
     const { truck } = build();
-    expect(truck.mesh.children).toHaveLength(0);
-    expect(truck.mesh.geometry.attributes.position.count / 3).toBeLessThan(6000);
-    expect(truck.mesh.geometry.attributes.color).toBeDefined();
+    expect(truck.mesh.children).toHaveLength(5);
+    expect(truck.sprung.geometry.attributes.position.count / 3).toBeLessThan(6000);
+    expect(truck.sprung.geometry.attributes.color).toBeDefined();
   });
 
   it('carries lime, orange and grey cylinders', () => {
     const { truck } = build();
-    const col = truck.mesh.geometry.attributes.color;
+    const col = truck.sprung.geometry.attributes.color;
     const seen = new Set<string>();
     for (let i = 0; i < col.count; i++) seen.add(new THREE.Color(col.getX(i), col.getY(i), col.getZ(i)).getHexString());
     for (const c of CYLINDER_COLORS) expect(seen).toContain(new THREE.Color(c).getHexString());

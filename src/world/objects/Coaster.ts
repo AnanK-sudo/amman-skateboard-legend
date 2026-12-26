@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import type { Vehicle } from '../traffic/Traffic';
+import { steelWheels, type Wheel } from './wheels';
 import { Paintwork, vehicleBodies, wheelArch } from './Paintwork';
+import { hangPlates } from './plates';
 import { paintedSign } from './PaintedSign';
 
 export interface CoasterConfig {
@@ -12,9 +14,11 @@ export interface CoasterConfig {
   paint: CoasterPaint;
   /** On a yellow board at the back of each side */
   route?: string;
+  /** Which number is on its plates */
+  plate?: number;
 }
 
-const FRAME = 0x1f2124, GLASS = 0x36424a, TYRE = 0x2b2a29, STEEL = 0x9a9b9a, LAMP = 0xe8ebe8, AMBER = 0xe07a26, RED = 0xb02a24;
+const FRAME = 0x1f2124, GLASS = 0x36424a, STEEL = 0x9a9b9a, LAMP = 0xe8ebe8, AMBER = 0xe07a26, RED = 0xb02a24;
 
 /** The paint jobs seen around Amman. skirt is everything below the waist */
 export const COASTER_PAINTS = {
@@ -31,22 +35,27 @@ const WHEEL = 0.38;
 /** The minibus that runs the shared routes: an upright face with four round lamps and a folding door on the right */
 export class Coaster {
   readonly mesh = new THREE.Group();
+  readonly sprung = new THREE.Group();
+  readonly wheels: Wheel[];
   readonly bodies: CANNON.Body[];
   readonly axles: [number, number] = [AXLES[0], AXLES[1]];
   readonly engine = 0.85;
   readonly lamps: Vehicle['lamps'] = { head: [0.66, 0.98, FRONT + 0.08], tail: [0.86, 1.0, BACK - 0.08] };
 
-  constructor({ position, rotation = 0, paint, route }: CoasterConfig, world: CANNON.World) {
+  constructor({ position, rotation = 0, paint, route, plate = 0 }: CoasterConfig, world: CANNON.World) {
     this.mesh.name = 'coaster';
     this.mesh.position.copy(position);
     this.mesh.rotation.y = rotation;
-    this.mesh.add(bodywork(paint));
+    this.mesh.add(this.sprung);
+    this.sprung.add(bodywork(paint));
+    this.wheels = steelWheels(this.mesh, this.axles, [0.89, 0.85], { radius: WHEEL, width: 0.24, rim: 0.23, hub: 0.075, dish: -0.01 }, { dish: -0.07 });
     if (route) for (const s of [-1, 1]) {
       const board = paintedSign(route, 1.95, 0.42, { back: '#f0cf2c', ink: '#1c1b19', size: 0.9 });
       board.position.set(s * (WIDTH / 2 + 0.014), 1.1, -2.3);
       board.rotation.y = (s * Math.PI) / 2;
-      this.mesh.add(board);
+      this.sprung.add(board);
     }
+    hangPlates(this.sprung, 0.55, 0.84, plate);
     this.bodies = vehicleBodies([[BACK - 0.05, FRONT + 0.08, HEIGHT]], WIDTH, position, rotation, world);
   }
 }
@@ -54,12 +63,12 @@ export class Coaster {
 function bodywork(paint: CoasterPaint): THREE.Mesh {
   const { body, skirt } = COASTER_PAINTS[paint];
   const seam = new THREE.Color(body).multiplyScalar(0.72).getHex();
-  const p = new Paintwork(0.35, 0.8, 0.35), { box, slab, bar, wheel } = p;
+  const p = new Paintwork(0.35, 0.8, 0.35), { box, slab, bar } = p;
   const arches = AXLES.flatMap((z) => wheelArch(z, 0.48, SILL, 0.46));
   slab([[-3.42, SILL], ...arches, [3.38, SILL], [3.46, 0.55], [FRONT, 1.2], [3.42, 1.36], [3.08, 2.24], [2.92, 2.44], [2.6, HEIGHT], [-3.2, HEIGHT], [-3.42, 2.42], [BACK, 1.4], [BACK, 0.6]], WIDTH, 0, body, true, 0.1);
   // Its chamfer sinks into the body at the waist
   if (skirt !== body) slab([[-3.44, SILL], ...arches, [3.4, SILL], [3.48, 0.55], [FRONT + 0.015, 1.0], [BACK - 0.015, 1.0], [BACK - 0.015, 0.6]], WIDTH + 0.024, 0, skirt, true, 0.1);
-  for (const z of AXLES) box(WIDTH - 0.3, 0.6, 0.9, 0, 0.66, z, FRAME);
+  for (const z of AXLES) box(1.16, 0.6, 0.9, 0, 0.66, z, FRAME);
 
   for (const s of [-1, 1]) {
     const x = s * (WIDTH / 2);
@@ -106,15 +115,12 @@ function bodywork(paint: CoasterPaint): THREE.Mesh {
   // Bumpers
   box(WIDTH + 0.04, 0.34, 0.14, 0, 0.6, FRONT, skirt, true);
   for (const s of [-1, 1]) for (const x of [0.36, 0.72]) box(0.28, 0.07, 0.15, s * x, 0.68, FRONT, FRAME);
-  box(0.5, 0.13, 0.02, 0, 0.55, FRONT + 0.08, LAMP);
   box(WIDTH + 0.02, 0.22, 0.12, 0, 0.56, BACK, skirt === body ? seam : skirt, true);
 
   // --- Back ---
   box(WIDTH - 0.36, 0.72, 0.05, 0, 1.82, BACK + 0.05, FRAME);
   box(WIDTH - 0.48, 0.6, 0.08, 0, 1.82, BACK + 0.05, GLASS);
   for (const s of [-1, 1]) { box(0.15, 0.32, 0.06, s * 0.86, 1.0, BACK, RED); box(0.15, 0.1, 0.066, s * 0.86, 1.0, BACK, AMBER); }
-  box(0.5, 0.13, 0.05, 0, 0.84, BACK, LAMP);
 
-  for (const z of AXLES) for (const s of [-1, 1]) wheel(s * 0.89, WHEEL, z, [[WHEEL, 0.24, TYRE], [0.23, 0.25, STEEL], [0.16, 0.255, 0x5e5f5f], [0.09, 0.28, STEEL]]);
   return p.build('coaster-body');
 }

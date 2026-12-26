@@ -48,11 +48,6 @@ export class Paintwork {
     this.add(geo.translate(...a.clone().add(b).multiplyScalar(0.5).toArray()), color);
   };
 
-  /** One wheel as rings from the tyre in: [radius, width, colour] */
-  readonly wheel = (x: number, y: number, z: number, rings: [number, number, number][]): void => {
-    for (const [r, w, color] of rings) this.add(new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2).translate(x, y, z), color);
-  };
-
   build(name: string): THREE.Mesh {
     const mesh = new THREE.Mesh(mergeGeometries(this.parts)!, material);
     mesh.name = name;

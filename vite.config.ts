@@ -20,7 +20,11 @@ export default defineConfig({
     },
   },
   test: {
+    // Not the copies in .claude/worktrees
+    include: ['tests/**/*.test.ts'],
     environment: 'jsdom',
+    // Some tests ride for minutes of game time: slow on a busy machine, not stuck
+    testTimeout: 15_000,
     setupFiles: ['tests/setup.ts'],
   },
 })

@@ -32,11 +32,11 @@ export class Connectors implements Zone {
       this.ctx!.add(m);
     };
     lay(560, 360, -5, -0.05, 10, createTextured('asphalt', 6));
-    // Where downtown's roads stop short of these streets: a zebra crossing, level with the tarmac on both sides
+    // Where downtown's roads stop short of these streets: a zebra crossing, lapped over the pale ends of the tarmac on both sides
     const tar = createTextured('asphalt', 8, 0xaa9f8c), paint = new THREE.MeshStandardMaterial({ color: 0xd9d4c6, roughness: 0.7 });
     for (const side of [1, -1]) {
-      lay(6.1, 16, side * 67, 0.04, side * 28, tar);
-      for (let z = -7; z <= 7; z += 1) lay(3.2, 0.5, side * 67, 0.046, side * 28 + z, paint);
+      lay(6.8, 16, side * 67, 0.043, side * 28, tar);
+      for (let z = -7; z <= 7; z += 1) lay(3.2, 0.5, side * 67, 0.049, side * 28 + z, paint);
     }
     // The side streets of the plaza, one way each: tarmac between two painted lines
     for (const [x, w] of [[-52, 7], [37.9, 5.4]]) {

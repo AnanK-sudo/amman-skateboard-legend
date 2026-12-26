@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import type { Vehicle } from '../traffic/Traffic';
+import { steelWheels, type Wheel } from './wheels';
+import { hangPlates } from './plates';
 import { Paintwork, vehicleBodies, wheelArch } from './Paintwork';
 
 export interface GasTruckConfig {
@@ -8,12 +10,14 @@ export interface GasTruckConfig {
   position: THREE.Vector3;
   /** 0 faces +Z, PI/2 faces +X */
   rotation?: number;
+  /** Which number is on its plates */
+  plate?: number;
 }
 
 /** Lime, orange and grey: the cylinders sold in Amman */
 export const CYLINDER_COLORS = [0x6b8f38, 0xb05a34, 0x74767b];
 
-const BLUE = 0x6698bd, BLUE_DARK = 0x4a7596, GLASS = 0x36414a, TYRE = 0x2b2a29, STEEL = 0x8c8d8c, TRIM = 0x34363a;
+const BLUE = 0x6698bd, BLUE_DARK = 0x4a7596, GLASS = 0x36414a, STEEL = 0x8c8d8c, TRIM = 0x34363a;
 const LAMP = 0xdfe3e0, AMBER = 0xd9772b, RED = 0xa02c24, RUST = 0x6f5848;
 
 const WIDTH = 1.7;
@@ -24,18 +28,23 @@ const AXLES = [1.3, -1.3];
 const WHEEL = 0.34;
 const BOTTLE = { radius: 0.17, height: 0.7 };
 
-/** A light blue flat-nosed pickup loaded with gas cylinders, a horn speaker on its roof. One mesh, coloured by vertex; it faces +Z */
+/** A light blue flat-nosed pickup loaded with gas cylinders, a horn speaker on its roof. Its bodywork is one mesh, coloured by vertex; it faces +Z */
 export class GasTruck {
-  readonly mesh: THREE.Mesh;
+  readonly mesh = new THREE.Group();
+  readonly sprung = paint();
+  readonly wheels: Wheel[];
   readonly bodies: CANNON.Body[];
   readonly axles: [number, number] = [AXLES[1], AXLES[0]];
   readonly engine = 1;
   readonly lamps: Vehicle['lamps'] = { head: [0.6, 0.83, 2.24], tail: [0.72, 0.64, BED.z0 - 0.1] };
 
-  constructor({ position, rotation = 0 }: GasTruckConfig, world: CANNON.World) {
-    this.mesh = paint();
+  constructor({ position, rotation = 0, plate = 0 }: GasTruckConfig, world: CANNON.World) {
+    this.mesh.name = 'gas-truck';
+    this.mesh.add(this.sprung);
+    this.wheels = steelWheels(this.mesh, this.axles, [0.72, 0.7], { radius: WHEEL, width: 0.2, rim: 0.215, hub: 0.07, dish: -0.01 });
     this.mesh.position.copy(position);
     this.mesh.rotation.y = rotation;
+    hangPlates(this.sprung, 0.55, 0.5, plate);
     // The cab is taller than the load: [from z, to z, top]
     this.bodies = vehicleBodies([[CAB, 2.24, 1.86], [-2.26, CAB, BED.floor + BOTTLE.height]], WIDTH, position, rotation, world);
   }
@@ -82,7 +91,6 @@ function paint(): THREE.Mesh {
     box(0.18, 0.06, 0.03, s * 0.58, 0.56, 2.24, AMBER);
   }
   box(WIDTH + 0.05, 0.24, 0.14, 0, 0.53, 2.16, TRIM);
-  box(0.42, 0.12, 0.02, 0, 0.55, 2.24, 0xc9c6bd);
   box(WIDTH - 0.12, 0.1, 0.1, 0, 0.38, 2.12, BLUE, true);
 
   // --- Chassis, tank, and the guards round the back wheels ---
@@ -123,9 +131,6 @@ function paint(): THREE.Mesh {
   box(WIDTH - 0.05, tall + 0.1, 0.04, 0, low + tall / 2, BED.z1 - 0.02, BLUE_DARK);
   box(WIDTH - 0.1, 0.1, 0.06, 0, 0.5, BED.z0 - 0.02, TRIM);
 
-  // --- Wheels: pressed steel, a darker dish round the hub ---
-  for (const z of AXLES) for (const s of sides) p.wheel(s * 0.73, WHEEL, z, [[WHEEL, 0.2, TYRE], [0.215, 0.21, STEEL], [0.15, 0.215, 0x5e5f5f], [0.085, 0.24, STEEL]]);
-
   // --- Cylinders, seven rows of four: 0 lime, 1 orange, 2 grey ---
   const load = ['0121', '2102', '1020', '0212', '2101', '1220', '0112'];
   load.forEach((row, r) => [...row].forEach((c, i) => {
@@ -151,5 +156,5 @@ function paint(): THREE.Mesh {
   add(new THREE.CylinderGeometry(0.17, 0.045, 0.26, 12, 1, true).rotateX(Math.PI / 2).translate(0.1, 2.0, 1.17), 0xa9a69c);
   add(new THREE.CylinderGeometry(0.035, 0.05, 0.12, 8).rotateX(Math.PI / 2).translate(0.1, 2.0, 1.2), 0xa9a69c);
 
-  return p.build('gas-truck');
+  return p.build('gas-truck-body');
 }

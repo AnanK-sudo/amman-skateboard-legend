@@ -3,6 +3,7 @@ import type * as CANNON from 'cannon-es';
 import { Box } from 'cannon-es';
 import type { Signal } from './Signals';
 import type { StreetPath } from './StreetPath';
+import type { Wheel } from '../objects/wheels';
 
 export interface Vehicle {
   mesh: THREE.Object3D;
@@ -16,9 +17,7 @@ export interface Vehicle {
   lamps: Record<'head' | 'tail', [x: number, y: number, z: number]>;
   /** What dips and leans on the springs. Left out: all of it */
   sprung?: THREE.Object3D;
-  /** Wheels that turn, and their radius */
-  wheels?: THREE.Object3D[];
-  wheelRadius?: number;
+  wheels?: Wheel[];
 }
 
 /** How somebody drives */
@@ -108,6 +107,8 @@ const SPRING = 70;
 const DAMPING = 6;
 const DIP = 0.008;
 const LEAN = 0.01;
+/** As far as the front wheels turn */
+const FULL_LOCK = 0.7;
 
 interface Car extends Driver {
   s: number;
@@ -189,11 +190,12 @@ export class Traffic {
       this.steer(c, lead);
       const soft = Math.min(this.cruise(c), this.corner(c, c.manner.brake), stop.soft, red.soft, this.follow(c, lead));
       const hard = Math.min(this.corner(c, BRAKE_FIRM), stop.hard, red.hard, this.narrows(c), lead ? within(lead.room - GAP_LEAST, BRAKE_FIRM) : Infinity, within(held - CLEAR, BRAKE_HARD));
-      const was = c.speed, yaw = c.yaw;
+      const was = c.speed, { x, z, yaw } = c;
       c.speed = Math.max(0, was - BRAKE_MOST * step, Math.min(this.pedals(c, soft, hard, step), hard));
       if (c.speed < was - 1e-6) c.push = Math.min(c.push, Math.max(-BRAKE_MOST, (c.speed - was) / step));
       c.s = this.loop.wrap(c.s + c.speed * step);
       this.place(c);
+      if (c.speed > 0) this.roll(c, x, z, yaw);
       this.ride(c, step > 0 ? (c.speed - was) / step : 0, turn(c.yaw - yaw) * c.speed / (step || 1), step);
       this.complain(c, held < CLEAR + 0.5 && c.speed < 0.3, step);
       this.grumble(c, lead, step);
@@ -422,7 +424,22 @@ export class Traffic {
     }
     body.rotation.x = c.dip;
     body.rotation.z = c.lean;
-    for (const w of v.wheels ?? []) w.rotateX((c.speed * dt) / (v.wheelRadius ?? 0.35));
+  }
+
+  /** Each wheel turns by the road that went by under it, so the outer ones go further round a corner. The front ones point where their axle is going */
+  private roll(c: Car, wasX: number, wasZ: number, wasYaw: number): void {
+    const { wheels, axles } = c.vehicle;
+    if (!wheels?.length) return;
+    const a = this.path(c, c.s + axles[1] + SPOT_STEP / 2), b = this.path(c, c.s + axles[1] - SPOT_STEP / 2);
+    const steer = Math.max(-FULL_LOCK, Math.min(FULL_LOCK, turn(Math.atan2(a.x - b.x, a.z - b.z) - c.yaw)));
+    const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), sinWas = Math.sin(wasYaw), cosWas = Math.cos(wasYaw);
+    for (const { hub, radius, steers } of wheels) {
+      const { x, z } = hub.position;
+      const wentX = c.x + x * cos + z * sin - (wasX + x * cosWas + z * sinWas), wentZ = c.z - x * sin + z * cos - (wasZ - x * sinWas + z * cosWas);
+      const way = c.yaw + (steers ? steer : 0);
+      hub.rotation.y = way - c.yaw;
+      hub.rotation.x = (hub.rotation.x + (wentX * Math.sin(way) + wentZ * Math.cos(way)) / radius) % (Math.PI * 2);
+    }
   }
 
   /** A place on the line it drives, which is not quite the middle of the lane */

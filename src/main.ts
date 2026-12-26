@@ -936,6 +936,7 @@ function drive(delta: number): void {
     traffic.push(walker.position, walker.position.y, RIDER_WIDTH);
     traffic.push(board.position, board.position.y, RIDER_WIDTH);
   }
+  city.follow();
   vehicleLights?.update(delta);
   const honks = traffic.consumeHonks();
   if (touched) for (const h of honks) audio.playHorn(Math.hypot(h.x - _focus.x, h.z - _focus.z), h.pitch);
