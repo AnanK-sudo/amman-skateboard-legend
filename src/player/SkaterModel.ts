@@ -16,6 +16,7 @@ import { BOARD, buildBoard, type BoardRig } from './board/BoardMesh';
 import { litMaterial } from '@/shaders/GraffitiMaterial';
 import { rimLit } from '@/shaders/rim';
 import { deckById } from '../world/decks';
+import { coffeeBag } from '@/world/objects/CoffeeCart';
 
 export interface SkaterAnimState {
   mode: Mode;
@@ -125,6 +126,8 @@ export class SkaterModel {
   private bodyYaw = 0;
   /** Metres this rider needs to be higher in a handplant for their arm to be nearly straight */
   private plantLift = 0;
+  private bag: THREE.Group | null = null;
+  private bagOn = false;
   private _loaded = false;
 
   get loaded() { return this._loaded; }
@@ -204,12 +207,26 @@ export class SkaterModel {
     root.updateMatrixWorld(true);
     this.rig = rig;
     rig.setStance(this.stance);
+    this.wearBag();
     this._loaded = true;
   }
 
   setStance(stance: Stance): void {
     this.baseStance = stance;
     this.applyStance(stance);
+  }
+
+  /** The square bag of somebody who delivers */
+  setBag(on: boolean): void {
+    if (on) this.bag ??= coffeeBag();
+    this.bagOn = on;
+    this.wearBag();
+  }
+
+  private wearBag(): void {
+    if (!this.bag) return;
+    if (this.bagOn && this.rig) this.rig.wear('spine2', this.bag, 0, 0.03, -0.21);
+    else this.bag.removeFromParent();
   }
 
   setDeck(id: string): void { this.board.setDeck(deckById(id)); }

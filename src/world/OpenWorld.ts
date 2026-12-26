@@ -12,7 +12,7 @@ export interface Bounds { x0: number; x1: number; z0: number; z1: number }
 /** Height of the glass on the street lamp model */
 const LAMP_HEAD = 4.2;
 
-export interface Region { zone: Zone; offset: THREE.Vector3; root: THREE.Scene; bounds: Bounds | null }
+export interface Region { zone: Zone; offset: THREE.Vector3; root: THREE.Scene; /** All of it */ bounds: Bounds | null; /** Where its name and its goals hold, if that is not all of it */ here: Bounds | null }
 
 /**
  * Every zone loads at once, each under its own translated root, so zone code keeps its local coordinates.
@@ -30,11 +30,11 @@ export class OpenWorld {
     this.lib = lib;
   }
 
-  add(zone: Zone, offset: THREE.Vector3Tuple, bounds: Bounds | null): Region {
+  add(zone: Zone, offset: THREE.Vector3Tuple, bounds: Bounds | null, here = bounds): Region {
     const root = new THREE.Scene();
     root.name = `zone:${zone.config.id}`;
     root.position.fromArray(offset);
-    const region = { zone, offset: new THREE.Vector3(...offset), root, bounds };
+    const region = { zone, offset: new THREE.Vector3(...offset), root, bounds, here };
     this.regions.push(region);
     return region;
   }
@@ -57,7 +57,7 @@ export class OpenWorld {
   }
 
   regionAt(x: number, z: number): Region | null {
-    return this.regions.find((r) => r.bounds && x >= r.bounds.x0 && x <= r.bounds.x1 && z >= r.bounds.z0 && z <= r.bounds.z1) ?? null;
+    return this.regions.find(({ here: b }) => b && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) ?? null;
   }
 
   spawnOf(r: Region): THREE.Vector3 {
@@ -81,6 +81,7 @@ export class OpenWorld {
   }
 
   private paths: GrindPath[] | null = null;
+  private readonly small: { mesh: THREE.Mesh; at: THREE.Vector3; until: number }[] = [];
 
   /** Merges each zone's scenery to cut draw calls. Once, after load and before people and pickups are added */
   bake(): void {
@@ -89,8 +90,16 @@ export class OpenWorld {
     const under: { of: THREE.Object3D; shades: Shade[] }[] = [];
     for (const r of this.regions) r.root.traverse((of) => { if (of.userData.shades) under.push({ of, shades: of.userData.shades as Shade[] }); });
     if (under.length) this.scene.add(new GroundShades(under).mesh);
-    for (const r of this.regions) bakeStatic(r.root);
+    for (const r of this.regions) for (const mesh of bakeStatic(r.root)) {
+      if (!mesh.userData.far) continue;
+      mesh.geometry.computeBoundingSphere();
+      const { center, radius } = mesh.geometry.boundingSphere!;
+      this.small.push({ mesh, at: center.clone().add(r.offset), until: (mesh.userData.far as number) + radius });
+    }
   }
+
+  /** Leaves out the small things far from the eye */
+  cull(eye: THREE.Vector3): void { for (const s of this.small) s.mesh.visible = s.at.distanceToSquared(eye) < s.until * s.until; }
 
   grindPaths(): GrindPath[] {
     if (this.paths) return this.paths;

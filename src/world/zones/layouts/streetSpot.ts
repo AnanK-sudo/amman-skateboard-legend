@@ -204,10 +204,10 @@ function trafficAndCars(): void {
 }
 
 function plazaFurniture(): void {
-  for (const [x, z, r] of [[-30, -17, 0], [31, -10, 0], [-30, 18, Math.PI], [-20, 18, Math.PI], [-45.5, 12, 0], [-45.5, -12, 0]] as const) {
+  for (const [x, z, r] of [[-30, -17, 0], [31, -10, 0], [-30, 18, Math.PI], [-20, 18, Math.PI], [-45.5, 16, 0], [-45.5, -12, 0]] as const) {
     add({ id: 'cityprops/StreetBench', x, z, rotY: r + HALF_PI });
   }
-  for (const [x, z] of [[-31, 10], [32, -3.5], [-43, -4], [-43, 4], [30, -12], [41, 13], [-38, -18]] as const) {
+  for (const [x, z] of [[-31, 10], [32, -3.5], [-43, -4], [-42.5, 8.6], [30, -12], [44.6, 10.4], [-38, -18]] as const) {
     add({ id: 'urban-street/trash_can_alt2', x, z });
   }
   for (const [x, z] of [[-26, -19], [31, -19.6], [-44, 19], [44, 19]] as const) {

@@ -24,7 +24,7 @@ import { judgeLanding, judgeWallHit, landingQuality, type BailReason, type Landi
 import { FollowCamera } from '@/player/Camera';
 import { nextView, viewName } from '@/player/cameraViews';
 import { TrickFraming } from '@/player/TrickFraming';
-import { contactUnder, firstHit, groundHit } from '@/player/physicsRays';
+import { contactUnder, firstHit, sightHit, groundHit } from '@/player/physicsRays';
 import { TrickSystem } from '@/player/TrickSystem';
 import { SpecialMeter } from '@/player/SpecialMeter';
 import { StyleRank } from '@/player/StyleRank';
@@ -50,7 +50,9 @@ import { mapShapes } from '@/world/mapShapes';
 import { library } from '@/world/assets/AssetLibrary';
 import { Pedestrians, type Reaction } from '@/world/people/Pedestrians';
 import { SaveManager } from '@/progression/SaveManager';
-import { ChallengeManager } from '@/progression/ChallengeManager';
+import { ChallengeManager, TOWN } from '@/progression/ChallengeManager';
+import { CoffeeLayer } from '@/progression/coffee/CoffeeLayer';
+import { CARTS, type Cart } from '@/world/coffeeStops';
 import { CHALLENGES } from '@/progression/challenges';
 import { UnlockManager } from '@/progression/UnlockManager';
 import { newlyUnlocked } from '@/progression/DeckUnlocks';
@@ -85,6 +87,9 @@ import { SettingsMenu } from '@/ui/SettingsMenu';
 import { GoalsMenu } from '@/ui/GoalsMenu';
 import { TrickList } from '@/ui/TrickList';
 import { ResultScreen } from '@/ui/ResultScreen';
+import { ShiftScreen } from '@/ui/ShiftScreen';
+import { jd } from '@/ui/CoffeeHud';
+import type { ShiftResult } from '@/progression/coffee/CoffeeShift';
 import { BoardsMenu } from '@/ui/BoardsMenu';
 import { TouchControls, isTouch } from '@/ui/TouchControls';
 import { keyNames } from '@/ui/dom';
@@ -119,7 +124,11 @@ const zones = ['skate_park', 'street', 'old_amman', 'wadi'].map((id) => {
   const region = openWorld.regions.find((r) => r.zone.config.id === id)!;
   return { id, name: region.zone.config.name, region };
 });
+/** With the end of the road, which has goals and spots, but no run and no start of its own */
+const places = [...zones, ...openWorld.regions.filter((r) => r.zone.config.id === TOWN).map((region) => ({ id: TOWN, name: region.zone.config.name, region }))];
 let zone = zones.find((z) => z.id === save.startZone) ?? zones[0];
+/** The part of town that a run or the title screen would be in */
+const runZone = () => (zones.includes(zone) ? zone : zones[0]);
 let currentRegion: Region | null = null;
 
 // --- Rider ---
@@ -155,7 +164,7 @@ const trickFraming = new TrickFraming();
 const stageCam = new StageCamera();
 const titleDemo = new TitleDemo(skater);
 // Rolling back down a quarter pipe swings the camera behind the rider, which is into the ramp: stop in front of it
-followCam.occluder = stageCam.occluder = (from, to) => firstHit(physics.world, from, to);
+followCam.occluder = stageCam.occluder = (from, to) => sightHit(physics.world, from, to);
 const { composer, aberration, focusPass, contact } = createComposer(renderer, scene, followCam.camera, skaterModel.group.position);
 const quality = new QualityControl(renderer, composer, sun, contact);
 
@@ -210,6 +219,7 @@ const boards = new RunBoards(new LocalLeaderboardStore(houseScores(SKINS.filter(
 trickSystem.worth = (id) => run.pay(id);
 const goals = new ChallengeManager(CHALLENGES);
 goals.loadCompleted(save.completedChallenges);
+goals.loadProgress(save.progress);
 const unlockManager = new UnlockManager(save.completedChallenges);
 let sessionScore = 0;
 
@@ -233,9 +243,32 @@ const runGoals = new GoalsLayer(save.goals, openWorld.regions, {
   pay: (points) => { run.bonus(points); refreshScore(); hud.say('A-M-M-A-N', { points, big: true, tone: 'special' }); },
   spots: (list) => { minimap.spots = list; },
 });
+const coffee = new CoffeeLayer(scene, {
+  tag: (text, tone, seconds) => hud.tag(text, tone, seconds),
+  say: (text, big) => hud.say(text, { big, tone: 'special' }),
+  sound: (kind) => { if (kind === 'order') audio.playGap(); else if (kind === 'delivered') audio.playTill(); else if (kind === 'spill') audio.playSpill(); else audio.playTick(); },
+  way: (points) => { minimap.way = points; },
+  bag: (on) => skaterModel.setBag(on),
+  ground: (at) => groundHit(physics.world, at.x, at.z, 3)?.y ?? 0,
+  // Shin and chest high, and as wide as a rider
+  clear: (a, b) => {
+    const long = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = (b.z - a.z) / long * 0.7, sz = -(b.x - a.x) / long * 0.7;
+    return [-1, 0, 1].every((s) => [0.36, 1].every((h) => firstHit(physics.world, { x: a.x + s * sx, y: h, z: a.z + s * sz }, { x: b.x + s * sx, y: h, z: b.z + s * sz }) === null));
+  },
+  delivered: ({ hot, full, count }) => {
+    save.coffee.delivered++;
+    SaveManager.save(save);
+    goals.onTrickLanded('delivery');
+    if (hot) goals.onTrickLanded('delivery_hot');
+    if (full) goals.onTrickLanded('delivery_full');
+    if (count === 6) goals.onTrickLanded('shift_6');
+    checkGoals();
+    crowd('cheer');
+  },
+});
 const touch = isTouch() ? new TouchControls() : null;
 document.body.classList.toggle('has-touch', touch !== null);
-if (touch) for (const [k, v] of [['Space', 'Jump'], ['J', 'Flip'], ['L', 'Grab'], ['F', 'Grind'], ['K', 'Move'], ['Shift', 'Manual'], ['Q', 'Spin L'], ['E', 'Spin R'], ['C', 'Cruise']]) keyNames.set(k, v);
+if (touch) for (const [k, v] of [['Space', 'Jump'], ['J', 'Flip'], ['L', 'Grab'], ['F', 'Grind'], ['K', 'Move'], ['Shift', 'Manual'], ['Q', 'Spin L'], ['E', 'Spin R'], ['C', 'Cruise'], ['R', 'Reset']]) keyNames.set(k, v);
 
 /** What the player has managed so far, for the first-run hints */
 const did = new Set<string>();
@@ -243,7 +276,7 @@ const hints = new Hints([
   { text: touch ? 'Hold the stick up to push, sideways to steer' : '[W] to push, [A] [D] to steer', done: () => did.has('push') },
   { text: 'Let go and you keep rolling. [C] holds your speed for you', done: () => did.has('cruise') || did.has('ollie') },
   { text: 'Hold [Space], let go to jump', done: () => did.has('ollie') },
-  { text: touch ? '[J] flips the board. Hold the stick another way for other flips' : '[J] flips the board. Add [W] [A] [S] [D] for other flips', done: () => did.has('flip') },
+  { text: touch ? 'Let go of the stick and press [J] for a kickflip. Held another way it is another flip' : 'Let go of [W] and press [J] for a kickflip. With [W] [A] [S] [D] it is another flip', done: () => did.has('flip') },
   { text: touch ? 'Hold [F] beside a rail or ledge to grind, balance with the stick' : 'Hold [F] beside a rail or ledge to grind, balance with [A] [D]', done: () => did.has('grind') },
   { text: touch ? '[Shift] lifts into a manual. Balance with the stick' : '[Shift] lifts into a manual. Balance with [W] [S]', done: () => did.has('manual') },
   { text: 'Link different tricks before the bar runs out: each one multiplies', done: () => did.has('combo') },
@@ -283,8 +316,8 @@ function setStage(next: Stage | null): void {
 
 function play(): void {
   // The title rider may be in the middle of a flip
-  if (state === 'title') placeAt(homeOf(zone.region));
-  for (const s of [mainMenu, pauseMenu, trickList, result]) s.hide();
+  if (state === 'title') placeAt(homeOf(runZone().region));
+  for (const s of [mainMenu, pauseMenu, trickList, result, shiftResult]) s.hide();
   state = 'play';
   setStage(null);
   setLight();
@@ -311,7 +344,7 @@ function stop(): void {
 function pause(): void {
   if (state !== 'play' || cover.isActive) return;
   stop();
-  pauseMenu.open(stats.getSession(), run.active);
+  pauseMenu.open(stats.getSession(), run.active, coffee.shift.active);
 }
 
 /** Nothing carried over from the skating before: rank, letters, stale tricks */
@@ -327,6 +360,8 @@ function toTitle(): void {
   music.setIntensity(null);
   run.cancel();
   runGoals.endRun();
+  handIn();
+  zone = runZone();
   hud.setClock(null);
   setLight();
   placeAt(homeOf(zone.region));
@@ -362,24 +397,27 @@ function placeAt(spot: { x: number; y: number; z: number; yaw: number }): void {
 }
 
 /** Behind a cover, to the start spot of a zone */
-async function travel(to: (typeof zones)[number], then?: () => void, note = then ? 'Two minutes' : ''): Promise<void> {
+async function travel(to: (typeof zones)[number], then?: () => void, note = then ? 'Two minutes' : '', spot = homeOf(to.region)): Promise<void> {
   if (cover.isActive) return;
   if (state !== 'title') {
     cashOut();
     play();
   }
+  // Nobody rides a tray of coffee through a wall. What was earned so far is kept
+  handIn();
+  hud.setClock(null);
   engine.pause();
   await cover.play(to.name, note, () => {
     zone = to;
-    safeSpot.set(homeOf(to.region));
-    placeAt(homeOf(to.region));
+    safeSpot.set(spot);
+    placeAt(spot);
     then?.();
   });
   if (state === 'play') { input.clear(); engine.resume(); }
 }
 
 function startRun(daily: DailyPlan | null = null): void {
-  const at = daily ? zones.find((z) => z.id === daily.zone)! : zone;
+  const at = daily ? zones.find((z) => z.id === daily.zone)! : runZone();
   void travel(at, () => {
     freshStart();
     special.bail();
@@ -404,11 +442,49 @@ function runAgain(): void {
   startRun();
 }
 
+/** From the cart the rider stands at, or behind a cover from the one downtown */
+function startShift(here: Cart | null): void {
+  const begin = (at: Cart) => {
+    dropCombo();
+    run.cancel();
+    runGoals.endRun();
+    freshStart();
+    coffee.start(at.stand);
+    // Facing the first customer, not whatever the cart faces
+    if (!here) placeAt({ x: at.stand.x, y: groundHit(physics.world, at.stand.x, at.stand.z, 3)?.y ?? 0, z: at.stand.z, yaw: coffee.heading(at.stand) });
+    showGoals();
+  };
+  if (here) { begin(here); return; }
+  const cart = CARTS[0], { x, z } = cart.stand;
+  void travel(zones.find((z) => z.id === 'street')!, () => { begin(cart); play(); engine.pause(); }, 'Coffee shift', { x, y: groundHit(physics.world, x, z, 3)?.y ?? 0, z, yaw: cart.yaw - Math.PI / 2 });
+}
+
+/** Ends the shift under way, if any, and writes down what it earned */
+function handIn(): ShiftResult {
+  const was = coffee.shift.active, r = coffee.end();
+  if (!was || r.deliveries === 0) return r;
+  save.coffee.best = Math.max(save.coffee.best, r.earned);
+  save.coffee.top = [...save.coffee.top, r.earned].sort((a, b) => b - a).slice(0, 5);
+  SaveManager.save(save);
+  hud.tag(`Shift over: ${jd(r.earned)} earned`, 'gold', 3);
+  return r;
+}
+
+function finishShift(): void {
+  const best = save.coffee.best, r = handIn();
+  hud.setClock(null);
+  showGoals();
+  stop();
+  if (r.earned > best) audio.playCheer();
+  shiftResult.open(r, best, save.coffee.top);
+}
+
 const zoneChoices = zones.map(({ id, name }) => ({ id, name }));
 const pauseMenu = new PauseMenu(zoneChoices, {
   onResume: play,
   onRun: () => { if (run.active) runAgain(); else startRun(); },
   onEndRun: () => { dropCombo(); run.cancel(); runGoals.endRun(); word.reset(); hud.setClock(null); refreshScore(); play(); },
+  onShift: () => { if (!coffee.shift.active) { startShift(null); return; } dropCombo(); play(); finishShift(); },
   onBoards: () => openFrom(pauseMenu, boardsMenu),
   onGoals: () => openFrom(pauseMenu, goalsMenu),
   onCustomize: () => { openFrom(pauseMenu, customizeMenu, 'rider'); void makePortraits(); },
@@ -421,6 +497,7 @@ const mainMenu = new MainMenu(zoneChoices, zone.id, {
   onPlay: play,
   onRun: () => { play(); startRun(); },
   onDaily: () => { play(); startRun(boards.today()); },
+  onShift: () => { play(); startShift(null); },
   onBoards: () => openFrom(mainMenu, boardsMenu),
   onGoals: () => openFrom(mainMenu, goalsMenu),
   onCustomize: () => { openFrom(mainMenu, customizeMenu, 'rider'); void makePortraits(); },
@@ -435,8 +512,8 @@ const mainMenu = new MainMenu(zoneChoices, zone.id, {
   },
 });
 const settingsMenu = new SettingsMenu(settings, () => closeTo(settingsMenu));
-const goalsMenu = new GoalsMenu(zoneChoices, goals, gaps, save.goals, () => closeTo(goalsMenu));
-const boardsMenu = new BoardsMenu(zoneChoices, { store: boards.store, here: () => zone.id, today: () => boards.today(), riderName: (id) => SKINS.find((s) => s.id === id)?.name ?? '' }, () => closeTo(boardsMenu));
+const goalsMenu = new GoalsMenu([...zoneChoices, { id: TOWN, name: 'Around town' }], goals, gaps, save.goals, () => closeTo(goalsMenu));
+const boardsMenu = new BoardsMenu(zoneChoices, { store: boards.store, here: () => runZone().id, today: () => boards.today(), riderName: (id) => SKINS.find((s) => s.id === id)?.name ?? '' }, () => closeTo(boardsMenu));
 /** Opened with T while riding, it goes straight back to riding */
 let listFromRide = false;
 const trickList = new TrickList(() => {
@@ -446,6 +523,7 @@ const trickList = new TrickList(() => {
 });
 const result = new ResultScreen({ onAgain: () => { result.hide(); runAgain(); }, onDone: play, onTag: (text) => boards.rename(text) });
 
+const shiftResult = new ShiftScreen({ onAgain: () => { shiftResult.hide(); startShift(null); }, onDone: play });
 const customizeMenu = new CustomizeMenu(customization, () => skaterModel.setBodyColor(customization.getStyle().shirtColor));
 customizeMenu.setOnClose(() => closeTo(customizeMenu));
 if (skins.length > 1) {
@@ -520,6 +598,9 @@ let settled = 0;
 /** Seconds in the air worth a mention */
 const BIG_AIR = 1.3;
 
+const _gazeAt = new THREE.Vector3();
+/** Metres up from which a wall ends a jump rather than stopping it */
+const OFF_GROUND = 0.45;
 const _focus = new THREE.Vector3(), _middle = new THREE.Vector3();
 /** Where the gas seller's tune comes from */
 const _horn = new THREE.Vector3();
@@ -578,6 +659,7 @@ function bail(reason: BailReason, impactSpeed?: number): void {
   stats.onBail();
   run.onBail();
   gaps.forget();
+  coffee.spill();
 }
 
 /** Back to the last flat ground the rider rolled over; an open combo is lost */
@@ -640,13 +722,14 @@ function checkGoals(): void {
     save.completedChallenges = goals.completedIds;
     unlockManager.updateCompleted(goals.completedIds);
     save.unlockedZones = unlockManager.unlockedZones;
-    SaveManager.save(save);
   }
+  save.progress = goals.unfinished;
+  SaveManager.save(save);
   showGoals();
 }
 
 function showGoals(): void {
-  const open = goals.getForZone(zone.id).filter((g) => !goals.isCompleted(g.id)).map((g) => ({ id: g.id, text: g.description, progress: goals.getProgress(g.id), target: g.target, combo: g.type === 'combo_score' }));
+  const open = goals.getForZone(coffee.shift.active ? TOWN : zone.id).filter((g) => !goals.isCompleted(g.id)).map((g) => ({ id: g.id, text: g.description, progress: goals.getProgress(g.id), target: g.target, combo: g.type === 'combo_score' }));
   // One big combo to aim for at a time: the next one up
   const combos = open.filter((g) => g.combo).sort((a, b) => a.target - b.target).slice(1);
   hud.setGoals(open.filter((g) => !combos.includes(g)).sort((a, b) => b.progress / b.target - a.progress / a.target));
@@ -669,6 +752,7 @@ function cashOut(): void {
   runGoals.banked();
   hud.updateCombo([], 0, 0, null);
   if (score <= 0) return;
+  coffee.combo(score);
   sessionScore += score;
   run.onCombo(score, links);
   refreshScore();
@@ -681,7 +765,7 @@ function cashOut(): void {
   cameraShake.trigger(0.08);
   // A daily run pays by its own rules, so its combos stay off the records
   const plain = !(run.active && boards.daily);
-  if (plain) void boards.combo(zone.id, score, links, riderId()).catch(() => {});
+  if (plain && zones.includes(zone)) void boards.combo(zone.id, score, links, riderId()).catch(() => {});
   // The very first score in a zone beats nothing, so it is not announced
   if (plain && stats.record(zone.id, 'bestCombo', score)) hud.tag(`Best combo in ${zone.name}`, 'gold');
   save.highScore = Math.max(save.highScore, sessionScore);
@@ -767,7 +851,11 @@ function ride(delta: number): void {
 
   // --- The street: a tow behind a vehicle, and going close past vehicles and people ---
   const street = cityTricks.ride(delta, { hold: input.isDown('KeyF') && !grindDetector.isGrinding, pop: input.isDown('Space'), left: input.isDown('KeyA'), right: input.isDown('KeyD') }, wasGrounded, population.flatMap((p) => p.people.spots(p.region.offset)));
-  if (street.grabbed) { audio.playCatch(); did.add('skitch'); }
+  if (street.grabbed) {
+    audio.playCatch();
+    did.add('skitch');
+    if (coffee.shift.active) { goals.onTrickLanded('coffee_tow'); checkGoals(); }
+  }
   if (street.slung) { audio.playOlliePop(); did.add('ollie'); }
   // Off a tow counts from where it was let go
   if (skater.towing) gaps.leave(skater.position.x - zone.region.offset.x, skater.position.z - zone.region.offset.z);
@@ -801,7 +889,7 @@ function ride(delta: number): void {
 
   // --- Bails: botched landings, hard wall hits, lost balance ---
   const wallHit = skater.consumeWallHit();
-  const wallBail = wallHit ? judgeWallHit(wallHit.before, wallHit.after, skater.rider) : null;
+  const wallBail = wallHit ? judgeWallHit(wallHit.before, wallHit.after, skater.rider, skater.isAirborne && skater.feet.y - (groundHit(physics.world, skater.feet.x, skater.feet.z, skater.feet.y + 0.1)?.y ?? 0) > OFF_GROUND) : null;
   if (wallHit && !wallBail && wallHit.before > BUMP_HEARD && wallHit.after < wallHit.before * 0.5) audio.playLand(Math.min(1, wallHit.before / 9));
   if (wallHit && wallBail) bail(wallBail, wallHit.before);
   else if (skater.consumeManualFail()) bail('manual');
@@ -919,6 +1007,7 @@ function updateWorld(delta: number, pickUp: boolean): void {
   lamps?.update(_focus);
   followSun(sun, timeOfDay.sunOffset, _focus, followCam.camera);
   sky.position.copy(followCam.camera.position);
+  openWorld.cull(followCam.camera.position);
 }
 
 /** The traffic moves on, looks out for the rider and the loose board, and shoves aside what it still hits */
@@ -952,7 +1041,7 @@ function trackZone(): void {
   const region = openWorld.regionAt(_focus.x, _focus.z);
   if (!region || region === currentRegion) return;
   currentRegion = region;
-  zone = zones.find((z) => z.region === region) ?? zone;
+  zone = places.find((z) => z.region === region) ?? zone;
   goals.zone = zone.id;
   hud.updateZone(region.zone.config.name);
   cityTricks.arrived(region.zone.config.name);
@@ -986,7 +1075,8 @@ function updatePlay(rawDelta: number): void {
     trickList.show();
     return;
   }
-  if (input.justPressed('Tab')) { void travel(zones[(zones.indexOf(zone) + 1) % zones.length]); return; }
+  if (input.justPressed('Tab') && coffee.shift.active) hud.tag('No short cuts with coffee on your back');
+  else if (input.justPressed('Tab')) { void travel(zones[(zones.indexOf(zone) + 1) % zones.length]); return; }
   if (input.justPressed('KeyR')) retry();
   if (input.justPressed('KeyV')) { settings.set('view', nextView(settings.values.view)); hud.tag(`Camera: ${viewName(settings.values.view)}`); }
   if (input.justPressed('KeyC') && riderMode.mode === 'riding') { hud.tag(skater.toggleCruise() ? 'Cruising' : 'Cruise off'); did.add('cruise'); }
@@ -1004,7 +1094,9 @@ function updatePlay(rawDelta: number): void {
     }, followCam.getCameraYaw(), physics.world);
   }
   reportLanded();
-  if (input.justPressed('Enter')) cashOut();
+  const cart = riding && !run.active && !trickSystem.comboActive ? coffee.cartAt(skater.position) : null;
+  if (cart && (input.justPressed('Enter') || (input.justPressed('KeyF') && skater.speed < 4))) startShift(cart);
+  else if (input.justPressed('Enter')) cashOut();
 
   const pose = riderMode.pose();
   drawRider(delta, pose);
@@ -1022,8 +1114,10 @@ function updatePlay(rawDelta: number): void {
   const balance = riding ? rail ?? skater.manualBalance : null;
   hud.setBalance(balance, rail === null ? ['S', 'W'] : ['A', 'D']);
   const bumper = riding && cityTricks.inReach && !did.has('skitch') ? 'Hold [F] to grab the bumper' : null;
-  const hint = settings.values.hints && riding ? bumper ?? hints.update(delta) : null;
-  hud.setPrompt(riderMode.canMount ? '[E] back on the board' : riderMode.mode === 'walking' ? 'Walk to your board to get back on, or [R] to start again' : balance === null && !trickSystem.comboActive ? hint : null);
+  const offer = cart ? touch ? 'Grind starts a coffee shift' : '[F] starts a coffee shift' : null;
+  const hint = offer ?? (settings.values.hints && riding ? bumper ?? hints.update(delta) : null);
+  touch?.setReset(riderMode.mode !== 'riding');
+  hud.setPrompt(riderMode.canMount ? '[E] back on the board' : riderMode.mode === 'walking' ? 'Walk to your board, or [R] to be back on it now' : balance === null && !trickSystem.comboActive ? hint : null);
   style.update(delta, trickSystem.comboActive);
   if (trickSystem.comboActive) hud.updateCombo(trickSystem.comboChain, trickSystem.comboMultiplier, trickSystem.comboScore / trickSystem.comboMultiplier, comboWindow.ratio, style.bonus);
   word.update(delta);
@@ -1038,7 +1132,10 @@ function updatePlay(rawDelta: number): void {
   else shownSpeed = Math.max(shownSpeed, skater.speed);
   hud.setSpeed(shownSpeed, riding && skater.cruising);
   minimap.update(_focus.x, _focus.z, pose.yaw);
-  runGoals.update(delta, _focus, zone.id, riding);
+  runGoals.update(delta, _focus, zone.id, riding && !coffee.shift.active);
+  followCam.camera.getWorldDirection(_gazeAt);
+  coffee.update(rawDelta, pose.feet, Math.atan2(_gazeAt.x, _gazeAt.z), skater.towing);
+  if (coffee.shift.active) hud.setClock(coffee.shift.timeLeft);
 
   // --- Speed and dust ---
   const fast = riding ? skater.speed / skater.maxSpeed : 0;
@@ -1076,6 +1173,7 @@ function updatePlay(rawDelta: number): void {
     if (passed) hud.tag(`Past ${passed}`, 'green');
     if (run.overtime && !trickSystem.comboActive) finishRun();
   } else ghost.hide();
+  if (coffee.shift.over && !trickSystem.comboActive) finishShift();
   hud.setRival(run.active ? boards.rival.line(run.current.score) : null);
 }
 
@@ -1114,6 +1212,7 @@ const pollPad = () => {
 };
 pollPad();
 
+matchMedia?.('(orientation: portrait)').addEventListener('change', (e) => { if (e.matches && touch) pause(); });
 window.addEventListener('blur', () => { input.clear(); pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); music.setHidden(document.hidden); });
 for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, () => { touched = true; music.unlock(); }, { capture: true });
@@ -1142,5 +1241,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
 }

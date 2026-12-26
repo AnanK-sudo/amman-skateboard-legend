@@ -1,6 +1,6 @@
-import type { Challenge } from './ChallengeManager';
+import { TOWN, type Challenge } from './ChallengeManager';
 
-/** Ids start with park_, street_, amman_ or wadi_: deck unlocks count them by that */
+/** Ids start with park_, street_, amman_, wadi_ or town_: deck unlocks count them by that */
 export const CHALLENGES: Challenge[] = [
   { id: 'park_ollie_5',      zone: 'skate_park', name: 'Ollie Master',      type: 'trick_count',    target: 5,     description: 'Land 5 ollies',             trickName: 'ollie' },
   { id: 'park_kickflip_3',   zone: 'skate_park', name: 'Flip It',           type: 'trick_count',    target: 3,     description: 'Land 3 kickflips',          trickName: 'kickflip' },
@@ -37,4 +37,10 @@ export const CHALLENGES: Challenge[] = [
   { id: 'wadi_handplant_3',  zone: 'wadi',       name: 'Lip Service',       type: 'trick_count',    target: 3,     description: 'Land 3 handplants (K going up to the lip)', trickName: 'handplant' },
   { id: 'wadi_revert_3',     zone: 'wadi',       name: 'Turn It Round',     type: 'trick_count',    target: 3,     description: 'Do 3 reverts (Shift landing on a pipe)',    trickName: 'revert' },
   { id: 'wadi_gaps',         zone: 'wadi',       name: 'Bridge Builder',    type: 'gap',            target: 5,     description: 'Clear all 5 gaps in the Wadi' },
+  { id: 'town_first',        zone: TOWN,         name: 'First Order',       type: 'trick_count',    target: 1,     description: 'Deliver a tray of coffee from a cart',      trickName: 'delivery' },
+  { id: 'town_hot_5',        zone: TOWN,         name: 'Still Hot',         type: 'trick_count',    target: 5,     description: 'Deliver 5 trays while they are hot',        trickName: 'delivery_hot' },
+  { id: 'town_shift_6',      zone: TOWN,         name: 'Double Shift',      type: 'trick_count',    target: 1,     description: 'Deliver 6 trays in one shift',              trickName: 'shift_6' },
+  { id: 'town_tow',          zone: TOWN,         name: 'Company Car',       type: 'trick_count',    target: 1,     description: 'Get a tow with coffee on your back',        trickName: 'coffee_tow' },
+  { id: 'town_full_10',      zone: TOWN,         name: 'Steady Hands',      type: 'trick_count',    target: 10,    description: 'Deliver 10 trays without a spill',          trickName: 'delivery_full' },
+  { id: 'town_gaps',         zone: TOWN,         name: 'Valet Parking',     type: 'gap',            target: 2,     description: 'Clear both gaps in the car park' },
 ];

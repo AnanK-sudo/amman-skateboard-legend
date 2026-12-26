@@ -39,6 +39,11 @@ export const SPOTS: SpotDef[] = [
   { id: 'wadi-pocket', zone: 'wadi', name: 'The Pocket', area: [-39, -22, -28, -11.2], holder: 'bear', score: 5000 },
   { id: 'wadi-vert', zone: 'wadi', name: 'The Vert', area: [19, 37, 15, 26], holder: 'bigfoot', score: 9000 },
   { id: 'wadi-bowl', zone: 'wadi', name: 'The Deep End', area: [10, 40, -28, 6], holder: 'teta', score: 12000 },
+
+  { id: 'town-circle', zone: 'connectors', name: 'The Ninth Circle', area: [233.4, 242.6, 23.4, 32.6], holder: 'jiddo', score: 1500 },
+  { id: 'town-kerbs', zone: 'connectors', name: 'The Kerbs', area: [212, 252.4, -15.4, -13.6], holder: 'police', score: 2000 },
+  { id: 'town-touchline', zone: 'connectors', name: 'The Touchline', area: [216, 244, 60.2, 62.6], holder: 'bear', score: 2500 },
+  { id: 'town-aisle', zone: 'connectors', name: 'The Late Shift', area: [216, 246, -25, -21], holder: 'clown', score: 4000 },
 ];
 
 export function spotAt(zone: string, x: number, z: number, spots: SpotDef[] = SPOTS): SpotDef | null {

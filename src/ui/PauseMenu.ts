@@ -8,6 +8,8 @@ export interface PauseMenuCallbacks {
   /** Starts a timed run, or the one under way again */
   onRun: () => void;
   onEndRun: () => void;
+  /** Starts a coffee shift, or ends the one under way */
+  onShift: () => void;
   onBoards: () => void;
   onGoals: () => void;
   onCustomize: () => void;
@@ -21,6 +23,7 @@ export class PauseMenu extends Screen {
   private readonly stats = el('div.stats');
   private readonly run: HTMLButtonElement;
   private readonly endRun: HTMLButtonElement;
+  private readonly shift: HTMLButtonElement;
 
   constructor(zones: ZoneChoice[], cb: PauseMenuCallbacks) {
     super('pause', 'Paused');
@@ -29,10 +32,11 @@ export class PauseMenu extends Screen {
     resume.dataset.first = '';
     this.run = button('', cb.onRun);
     this.endRun = button('End the run', cb.onEndRun);
+    this.shift = button('', cb.onShift);
     this.root.append(el('div.panel', null,
       el('h2', null, 'Paused'),
       this.stats,
-      resume, this.run, this.endRun,
+      resume, this.run, this.endRun, this.shift,
       button('Boards', cb.onBoards),
       button('Goals', cb.onGoals),
       button('Rider and board', cb.onCustomize),
@@ -45,7 +49,7 @@ export class PauseMenu extends Screen {
     ));
   }
 
-  open(stats: SessionStats, running: boolean): void {
+  open(stats: SessionStats, running: boolean, shift = false): void {
     const n = (v: number) => v.toLocaleString('en');
     this.stats.replaceChildren(...([
       ['Time', StatsTracker.formatTime(stats.timePlayedMs)], ['Score', n(stats.totalScore)], ['Best combo', n(stats.bestCombo)],
@@ -53,6 +57,7 @@ export class PauseMenu extends Screen {
     ] as const).map(([label, value]) => el('div', null, el('b', null, value), label)));
     this.run.textContent = running ? 'Restart the run' : 'Two-minute run';
     this.endRun.hidden = !running;
+    this.shift.textContent = shift ? 'End the shift' : 'Coffee shift';
     this.forgetFocus();
     this.show();
   }

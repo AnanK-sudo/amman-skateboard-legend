@@ -130,6 +130,15 @@ export class Rig {
     return { upper: up.restPos.distanceTo(lo.restPos), lower: lo.restPos.distanceTo(ft.restPos) };
   }
 
+  /** Hangs something on a joint, given in metres from it and upright as the rider stands at rest */
+  wear(joint: Joint, thing: THREE.Object3D, x: number, y: number, z: number): void {
+    const { bone, rest } = this.bones.get(boneName(joint, this.stance))!, size = bone.getWorldScale(new THREE.Vector3()).x / this.root.parent!.getWorldScale(new THREE.Vector3()).x;
+    thing.quaternion.copy(rest).invert();
+    thing.scale.setScalar(1 / size);
+    thing.position.set(x, y, z).applyQuaternion(thing.quaternion).divideScalar(size);
+    bone.add(thing);
+  }
+
   hipWorld(limb: Limb, out: THREE.Vector3): THREE.Vector3 {
     const b = this.bones.get(legBoneNames(limb, this.stance).upper)!;
     b.bone.updateWorldMatrix(true, false);

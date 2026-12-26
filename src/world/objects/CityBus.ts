@@ -42,7 +42,7 @@ export class CityBus {
     this.mesh.position.copy(position);
     this.mesh.rotation.y = rotation;
     this.mesh.add(this.sprung);
-    this.sprung.add(bodywork());
+    this.sprung.add(bodywork(plate));
     this.wheels = steelWheels(this.mesh, this.axles, [1.06, 1], { radius: WHEEL, width: 0.3, rim: 0.29, hub: 0.1, dish: -0.01 }, { dish: -0.1 });
     const lights = paintedSign(route, 1.9, 0.3, { back: '#0d0d0e', ink: '#ffb02e', lit: true, size: 0.92 });
     lights.position.set(0, 2.68, FRONT + 0.005);
@@ -137,7 +137,7 @@ function skylineSide(c: Ink): void {
   openArches(c, BACK_AXLE - BACK, FRONT_AXLE - BACK);
 }
 
-function bodywork(): THREE.Mesh {
+function bodywork(who: number): THREE.Mesh {
   const p = new Paintwork(0.3, 0.75, 0.3), { box, slab, bar } = p;
   const arches = AXLES.flatMap((z) => wheelArch(z, 0.62, SILL, 0.66));
   slab([[-5.94, SILL], ...arches, [5.9, SILL], [FRONT, 0.55], [FRONT, 1.15], [5.86, 2.86], [5.72, HEIGHT - 0.04], [-5.86, HEIGHT - 0.04], [-5.98, 2.8], [BACK, 0.55]], WIDTH, 0, CRIMSON, true, 0.09);
@@ -179,7 +179,7 @@ function bodywork(): THREE.Mesh {
   // --- Face: one black sheet of glass from the crown to the badge ---
   const face = (w: number, h: number, y: number, d: number, color: number) => p.add(new THREE.BoxGeometry(w, h, d).rotateX(-0.08).translate(0, y, FRONT - 0.065), color);
   face(WIDTH - 0.12, 1.62, 2.08, 0.11, FRAME);
-  face(WIDTH - 0.3, 1.1, 1.92, 0.13, GLASS);
+  face(WIDTH - 0.3, 1.1, 1.92, 0.17, GLASS);
   box(WIDTH - 0.3, 0.05, 0.03, 0, 0.44, FRONT - 0.01, FRAME);
   for (const s of [-1, 1]) {
     // Slanted lamps, their outer ends riding up
@@ -201,5 +201,7 @@ function bodywork(): THREE.Mesh {
   }
   for (const s of [-1, 1]) { box(0.13, 0.42, 0.05, s * 1.04, 1.14, BACK, RED); box(0.13, 0.13, 0.05, s * 1.04, 1.44, BACK, AMBER); }
 
-  return p.build('city-bus-body');
+  // The driver, then rows of two on both sides, some of them empty
+  const rows = [3.9, 2.6, -0.4, -1.9, -3.4].flatMap((z, i) => [-1, 1].map((s) => ({ x: s * (0.78 - 0.1 * ((i + who) % 2)), y: 1.86, z, who: (i * 3 + s + who * 2) % 4 === 0 ? null : i * 2 + s + who * 5 })));
+  return p.build('city-bus-body', { glass: GLASS, half: WIDTH / 2 - 0.04, back: BACK + 0.05, front: FRONT - 0.05, belt: 1.38, roof: 2.82, lamp: 1.1, seats: [{ x: 0.62, y: 1.88, z: 4.95, who: 3 + who }, ...rows] });
 }

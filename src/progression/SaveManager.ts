@@ -21,6 +21,10 @@ export interface GameSave {
   startZone: string;
   /** Letters, tapes, run scores and spots */
   goals: GoalsSave;
+  /** The best coffee shift in dinars, and every delivery ever made */
+  coffee: { best: number; delivered: number; /** The best few shifts, most first */ top: number[] };
+  /** How far the goals are that are not done yet, by id */
+  progress: Record<string, number>;
 }
 
 const DEFAULT_SAVE: GameSave = {
@@ -38,13 +42,18 @@ const DEFAULT_SAVE: GameSave = {
   skin: 'teta',
   startZone: 'skate_park',
   goals: readGoals(null),
+  coffee: { best: 0, delivered: 0, top: [] },
+  progress: {},
 };
+
+const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 
 export class SaveManager {
   static load(): GameSave {
     let kept: Partial<GameSave> = {};
     try { kept = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}') ?? {}; } catch { /* a broken save starts over */ }
-    return { ...DEFAULT_SAVE, ...kept, goals: readGoals(kept.goals) };
+    return { ...DEFAULT_SAVE, ...kept, goals: readGoals(kept.goals), coffee: { best: count(kept.coffee?.best), delivered: count(kept.coffee?.delivered), top: Array.isArray(kept.coffee?.top) ? kept.coffee.top.map(count).filter((n) => n > 0) : [] },
+      progress: Object.fromEntries(Object.entries(kept.progress ?? {}).map(([id, n]) => [id, count(n)])) };
   }
 
   static save(data: GameSave): void {

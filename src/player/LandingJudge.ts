@@ -23,6 +23,8 @@ const CROOKED_DEG = 30;
 const DROP_SAFE = 4;
 const DROP_CROUCHED = 8;
 const WALL_SPEED = 9;
+/** The same in the air, where there is no rolling back from it */
+const AIR_SPEED = 5.5;
 const WALL_KEPT = 0.3;
 
 export function judgeLanding(s: LandingSnapshot, rider: Pick<RiderTuning, 'flipDone' | 'crooked' | 'drop'> = NEUTRAL): { clean: true } | { clean: false; reason: BailReason } {
@@ -64,6 +66,7 @@ export function landingQuality(s: LandingSnapshot, air: AirShown, rider: Pick<Ri
   return air.halfTurns !== 0 || dropped ? 'perfect' : 'clean';
 }
 
-export function judgeWallHit(speedBefore: number, speedAfter: number, rider: Pick<RiderTuning, 'wallHit'> = NEUTRAL): BailReason | null {
-  return speedBefore > WALL_SPEED * rider.wallHit && speedAfter < speedBefore * WALL_KEPT ? 'wall' : null;
+/** high: well off the ground, with nothing to stand on */
+export function judgeWallHit(speedBefore: number, speedAfter: number, rider: Pick<RiderTuning, 'wallHit'> = NEUTRAL, high = false): BailReason | null {
+  return speedBefore > (high ? AIR_SPEED : WALL_SPEED) * rider.wallHit && speedAfter < speedBefore * WALL_KEPT ? 'wall' : null;
 }

@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { STEEL, createTextured } from '@/shaders/GraffitiMaterial';
 import { FloodMast, type Flood } from '../objects/FloodMast';
+import { LaunchRamp } from '../objects/LaunchRamp';
 import { Ledge } from '../objects/Ledge';
-import { BAY, BAY_ROWS, BAYS, BEDS, BENCHES, PAVED, PLANTER, PITCH, STOPS } from './layouts/connectors';
+import { Platform } from '../objects/Platform';
+import { Rail } from '../objects/Rail';
+import { BAY, BAY_ROWS, BAYS, BEDS, BENCHES, FLATBAR, JUMP, PAD, PAVED, PLANTER, PITCH, STOPS } from './layouts/connectors';
 import { planeWithWorldUVs } from '../geometry/worldUV';
 import type { Rect } from '../assets/place';
 
@@ -56,6 +59,11 @@ export function eastEnd(world: CANNON.World, put: (mesh: THREE.Object3D, body?: 
   // Kerbs between the rows, and benches along the pitch, all of them good to grind
   for (const s of STOPS) own(new Ledge({ position: new THREE.Vector3(s.x, 0, s.z), length: s.length, height: 0.34, width: 0.5 }, world));
   for (const s of BENCHES) own(new Ledge({ position: new THREE.Vector3(s.x, 0, s.z), length: s.length, height: 0.46, width: 0.6 }, world));
+
+  // === The car park at night belongs to whoever skates it: a kicker in front of the beetle, and a pad and a rail in line down the far aisle ===
+  own(new LaunchRamp({ position: new THREE.Vector3(JUMP.x, 0, JUMP.z), width: 2.5, height: JUMP.height, lipAngleDeg: 28, rotation: Math.PI / 2 }, world));
+  own(new Platform({ position: new THREE.Vector3(PAD.x, 0, PAD.z), width: PAD.long, height: 0.2, depth: 2.4 }, world));
+  own(new Rail({ position: new THREE.Vector3(FLATBAR.x, 0, FLATBAR.z), length: FLATBAR.long, height: 0.38 }, world));
 
   // === Goals ===
   const { wide, high, deep } = GOAL, pipe = (from: [number, number, number], to: [number, number, number], r = 0.045) => {

@@ -47,7 +47,7 @@ export class Coaster {
     this.mesh.position.copy(position);
     this.mesh.rotation.y = rotation;
     this.mesh.add(this.sprung);
-    this.sprung.add(bodywork(paint));
+    this.sprung.add(bodywork(paint, plate));
     this.wheels = steelWheels(this.mesh, this.axles, [0.89, 0.85], { radius: WHEEL, width: 0.24, rim: 0.23, hub: 0.075, dish: -0.01 }, { dish: -0.07 });
     if (route) for (const s of [-1, 1]) {
       const board = paintedSign(route, 1.95, 0.42, { back: '#f0cf2c', ink: '#1c1b19', size: 0.9 });
@@ -60,7 +60,7 @@ export class Coaster {
   }
 }
 
-function bodywork(paint: CoasterPaint): THREE.Mesh {
+function bodywork(paint: CoasterPaint, who: number): THREE.Mesh {
   const { body, skirt } = COASTER_PAINTS[paint];
   const seam = new THREE.Color(body).multiplyScalar(0.72).getHex();
   const p = new Paintwork(0.35, 0.8, 0.35), { box, slab, bar } = p;
@@ -122,5 +122,7 @@ function bodywork(paint: CoasterPaint): THREE.Mesh {
   box(WIDTH - 0.48, 0.6, 0.08, 0, 1.82, BACK + 0.05, GLASS);
   for (const s of [-1, 1]) { box(0.15, 0.32, 0.06, s * 0.86, 1.0, BACK, RED); box(0.15, 0.1, 0.066, s * 0.86, 1.0, BACK, AMBER); }
 
-  return p.build('coaster-body');
+  // The driver, somebody next to them, then the rows
+  const rows = [1.0, -0.2, -1.4, -2.6].flatMap((z, i) => [-1, 1].map((s) => ({ x: s * 0.6, y: 1.72, z, who: (i + s + who) % 4 === 0 ? null : i * 2 + s + who * 3 })));
+  return p.build('coaster-body', { glass: GLASS, half: WIDTH / 2 - 0.03, back: BACK + 0.06, front: 3.36, belt: 1.38, roof: 2.42, lamp: 0.8, seats: [{ x: 0.55, y: 1.74, z: 2.3, who: 1 + who }, { x: -0.55, y: 1.72, z: 2.3, who: who % 2 ? 6 + who : null }, ...rows] });
 }

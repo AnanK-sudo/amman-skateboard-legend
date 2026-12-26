@@ -23,6 +23,10 @@ export const BAY_ROWS = [0, -12, -17, -29];
 /** Kerbs where the two middle rows meet, and the benches either side of the pitch */
 export const STOPS = [218, 232.3, 246.6].map((x) => ({ x, z: -14.5, length: 11 }));
 export const BENCHES = [-1, 1].flatMap((s) => [-7, 7].map((dx) => ({ x: PITCH.x + dx, z: PITCH.z + s * 10.6, length: 9 })));
+/** A kicker that throws a rider over the parked beetle, and what stands in the far aisle */
+export const JUMP = { x: 245.35, z: 4.6, height: 0.95 };
+export const PAD = { x: 238, z: -23, long: 6 };
+export const FLATBAR = { x: 224, z: -23, long: 7 };
 /** Paving round the pitch, a square in front of it, and the path from the circle */
 export const PAVED: Rect[] = [
   ...[-1, 1].map((s) => ({ x: PITCH.x, z: PITCH.z + s * (PITCH.d / 2 + 1.4), w: PITCH.w + 5.6, d: 2.8 })),
@@ -78,16 +82,18 @@ add({ id: 'cars/Car_01', x: 118.2, z: 58 });
   if (i % 3 === 1) add({ id: i % 2 ? 'cars/Car_01' : 'cars/Car_04', x: 256.5, z: z + 6 });
 });
 for (const x of [186, 202]) for (const s of [-1, 1]) add({ id: 'cityprops/StreetLight', x: x + s * 3, z: 28 + s * 6.4, rotY: s > 0 ? Math.PI : 0 });
-// None where the road comes in
-for (const i of [0, 1, 2, 3, 5]) { const a = (i + 0.5) * Math.PI / 3; add({ id: 'cityprops/StreetLight', x: EAST_CIRCLE.x + Math.sin(a) * 14, z: EAST_CIRCLE.z + Math.cos(a) * 14, rotY: a + Math.PI }); }
+// None where the road comes in, and the run-up to the kicker is clear
+for (const i of [0, 1, 2.3, 3, 5]) { const a = (i + 0.5) * Math.PI / 3; add({ id: 'cityprops/StreetLight', x: EAST_CIRCLE.x + Math.sin(a) * 14, z: EAST_CIRCLE.z + Math.cos(a) * 14, rotY: a + Math.PI }); }
 add({ id: 'trees/Tree_04_V', x: EAST_CIRCLE.x, y: 0.28, z: EAST_CIRCLE.z, scale: 0.42 });
 
 // The car park, half full. Which bay, which row, which car, nose in or out
-for (const [bay, row, car, out] of [[1, 0, 1, 0], [2, 0, 5, 0], [6, 0, 3, 1], [11, 0, 1, 0], [0, 1, 4, 1], [4, 1, 5, 0], [5, 1, 1, 0], [10, 1, 3, 0], [3, 2, 1, 1], [8, 2, 4, 0], [12, 2, 5, 1], [2, 3, 3, 0], [6, 3, 1, 1], [9, 3, 5, 0]]) {
+for (const [bay, row, car, out] of [[1, 0, 1, 0], [2, 0, 5, 0], [6, 0, 3, 1], [0, 1, 4, 1], [4, 1, 5, 0], [5, 1, 1, 0], [10, 1, 3, 0], [3, 2, 1, 1], [8, 2, 4, 0], [12, 2, 5, 1], [2, 3, 3, 0], [6, 3, 1, 1], [9, 3, 5, 0]]) {
   add({ id: `cars/Car_0${car}`, x: BAYS.x + (bay + 0.5) * BAY.wide, z: BAY_ROWS[row], rotY: out ? Math.PI : 0 });
 }
+// Left across two bays by somebody in a hurry: narrow enough to jump
+add({ id: 'cars/Car_01', x: JUMP.x, z: -0.4, rotY: HALF_PI });
 for (const [x, z, n] of [[225.1, -14.5, 6], [239.4, -14.5, 4], [214, 56, 4], [246, 56, 6], [211.5, 72, 6], [213, 88.5, 4], [230, 88.5, 4], [247, 88.5, 6]]) add({ id: `trees/Tree_0${n}_V`, x, y: z > 50 ? PLANTER.earth : 0, z, scale: 0.34 });
-for (const [x, z, r] of [[224, -6.4, 0], [240, -22.6, 0], [223.6, 59.4, Math.PI], [236.4, 59.4, Math.PI]]) add({ id: 'cityprops/StreetLight', x, z, rotY: r });
+for (const [x, z, r] of [[224, -6.4, 0], [253.8, -23, 0], [223.6, 59.4, Math.PI], [236.4, 59.4, Math.PI]]) add({ id: 'cityprops/StreetLight', x, z, rotY: r });
 add({ id: 'urban-street/metaltrashcan_closed', x: 234, z: 59.6 });
 // The planters: clipped box along the street side, low enough to see over from a board, tufts of grass and low bushes over the rest
 for (const { x, z, w, d } of BEDS) {

@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Blocks this wide, so what is behind the camera or far from the sun's view is still skipped */
 const BLOCK = 48;
+/** Anything with a smaller radius than the first is not drawn from further away than the second: a speck, and mostly behind a house. Left in userData.far */
+const SPECKS = [[1.6, 95], [4.5, 160]] as const;
 
 /** Float copy in the target's space with only what the material uses: kits ship packed integers, which a transform would clip */
 function baked(mesh: THREE.Mesh, toRoot: THREE.Matrix4, colors: boolean, walls: boolean, cars: boolean): THREE.BufferGeometry {
@@ -47,14 +49,15 @@ export function bakeStatic(root: THREE.Object3D): THREE.Mesh[] {
     if (Array.isArray(mesh.material) || mesh.material.transparent || mesh.renderOrder !== 0) return;
     mesh.geometry.computeBoundingSphere();
     centre.copy(mesh.geometry.boundingSphere!.center).applyMatrix4(mesh.matrixWorld);
-    const key = [mesh.material.uuid, mesh.castShadow, mesh.receiveShadow, Math.floor(centre.x / BLOCK), Math.floor(centre.z / BLOCK)].join('|');
+    const radius = mesh.geometry.boundingSphere!.radius * mesh.matrixWorld.getMaxScaleOnAxis(), far = SPECKS.find(([r]) => radius < r)?.[1] ?? 0;
+    const key = [far, mesh.material.uuid, mesh.castShadow, mesh.receiveShadow, Math.floor(centre.x / BLOCK), Math.floor(centre.z / BLOCK)].join('|');
     const list = groups.get(key);
     if (list) list.push(mesh);
     else groups.set(key, [mesh]);
   });
 
   const out: THREE.Mesh[] = [], gone = new Set<THREE.Object3D>();
-  for (const list of groups.values()) {
+  for (const [key, list] of groups) {
     const material = list[0].material as THREE.Material;
     const geo = mergeGeometries(list.map((m) => baked(m, toRoot, material.vertexColors, list.some((n) => !!n.geometry.attributes.wall), !!material.userData.car)));
     if (!geo) continue;
@@ -62,6 +65,7 @@ export function bakeStatic(root: THREE.Object3D): THREE.Mesh[] {
     merged.castShadow = list[0].castShadow;
     merged.receiveShadow = list[0].receiveShadow;
     merged.matrixAutoUpdate = false;
+    merged.userData.far = Number(key.split('|', 1)[0]);
     out.push(merged);
     for (const m of list) gone.add(m);
   }

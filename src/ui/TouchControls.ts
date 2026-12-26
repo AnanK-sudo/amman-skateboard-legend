@@ -17,6 +17,8 @@ export const isTouch = (): boolean => typeof matchMedia === 'function' && matchM
 export class TouchControls {
   private readonly root = el('div.touch');
 
+  private readonly reset = el('button.small', { type: 'button', onclick: () => { setKey('KeyR', true); setKey('KeyR', false); } }, 'Reset');
+
   constructor() {
     const knob = el('i'), stick = el('div.touch-stick', null, knob);
     const aim = (e: PointerEvent) => {
@@ -46,11 +48,17 @@ export class TouchControls {
     });
     const pause = el('button.small', { type: 'button', onclick: () => { setKey('Escape', true); setKey('Escape', false); } }, 'Pause');
     pause.style.cssText = 'left: 50%; translate: -50%; top: 10px;';
-    this.root.append(stick, ...buttons, pause);
+    this.reset.style.cssText = 'left: 50%; translate: 40px; top: 10px;';
+    this.reset.hidden = true;
+    this.root.append(stick, ...buttons, pause, this.reset);
+    document.body.append(el('div.turn-phone', null, el('i'), 'Turn your phone sideways'));
     this.root.hidden = true;
     document.body.append(this.root);
     this.root.addEventListener('contextmenu', (e) => e.preventDefault());
   }
+
+  /** The way back onto the board after a fall */
+  setReset(on: boolean): void { if (this.reset.hidden === on) this.reset.hidden = !on; }
 
   setVisible(on: boolean): void { this.root.hidden = !on; this.root.style.display = on ? '' : 'none'; }
 }

@@ -61,6 +61,7 @@ describe('judgeWallHit', () => {
   it('bails only on fast hits that kill most of the speed', () => {
     expect(judgeWallHit(9.5, 2)).toBe('wall');
     expect(judgeWallHit(8.9, 0)).toBeNull();
+    expect(judgeWallHit(6.8, 0, undefined, true)).toBe('wall');
     expect(judgeWallHit(12, 4)).toBeNull(); // glancing: kept a third
   });
 });

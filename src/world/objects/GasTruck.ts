@@ -156,5 +156,5 @@ function paint(): THREE.Mesh {
   add(new THREE.CylinderGeometry(0.17, 0.045, 0.26, 12, 1, true).rotateX(Math.PI / 2).translate(0.1, 2.0, 1.17), 0xa9a69c);
   add(new THREE.CylinderGeometry(0.035, 0.05, 0.12, 8).rotateX(Math.PI / 2).translate(0.1, 2.0, 1.2), 0xa9a69c);
 
-  return p.build('gas-truck-body');
+  return p.build('gas-truck-body', { glass: GLASS, half: WIDTH / 2 - 0.02, back: CAB, front: 2.05, belt: 1.14, roof: 1.84, seats: [{ x: 0.42, y: 1.4, z: 1.28, who: 5 }, { x: -0.42, y: 1.38, z: 1.28, who: 8 }] });
 }

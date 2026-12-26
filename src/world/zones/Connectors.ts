@@ -6,6 +6,8 @@ import { placeAll, kitsFor } from '@/world/assets/place';
 import { createTextured, ROAD_TINT, STEEL } from '@/shaders/GraffitiMaterial';
 import { EAST_CIRCLE, MOUTH, WEST_CIRCLE } from '../traffic/circuit';
 import { Ledge } from '../objects/Ledge';
+import { CoffeeCart } from '../objects/CoffeeCart';
+import { CARTS } from '../coffeeStops';
 import { paintedSign } from '../objects/PaintedSign';
 import { boxWithWorldUVs, planeWithWorldUVs } from '@/world/geometry/worldUV';
 import { roofGear, roofsOf } from '../objects/RoofGear';
@@ -15,7 +17,7 @@ import { CONNECTORS_PEOPLE } from './layouts/connectors.people';
 
 /** The streets between the zones, plus the ground under the whole world. Loaded at the world origin. */
 export class Connectors implements Zone {
-  readonly config: ZoneConfig = { id: 'connectors', name: 'Downtown', spawnPoint: new THREE.Vector3(86, 1, 28) };
+  readonly config: ZoneConfig = { id: 'connectors', name: 'The East End', spawnPoint: new THREE.Vector3(230, 1, 47) };
   readonly kits = kitsFor(CONNECTORS_LAYOUT.placements);
   readonly layout = CONNECTORS_LAYOUT;
   readonly people = CONNECTORS_PEOPLE;
@@ -56,6 +58,12 @@ export class Connectors implements Zone {
     for (const side of [-1, 1]) lay(38, 3, 208, 0.025, 28 + side * 6, createTextured('sidewalk', 2, 0xf2e8d5));
     this.circle(world);
     eastEnd(world, (mesh, body) => { this.ctx!.add(mesh); if (body) this.ctx!.addBody(body); });
+    for (const c of CARTS) {
+      const cart = new CoffeeCart(new THREE.Vector3(c.x, 0, c.z), c.yaw, world);
+      world.removeBody(cart.body);
+      this.ctx.add(cart.mesh);
+      this.ctx.addBody(cart.body);
+    }
     this.edge(world, lay);
     const plane = new CANNON.Body({ type: CANNON.Body.STATIC, mass: 0 });
     plane.addShape(new CANNON.Plane());

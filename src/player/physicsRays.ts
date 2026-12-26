@@ -130,6 +130,23 @@ export function firstHit(world: CANNON.World, from: { x: number; y: number; z: n
   return res.hasHit ? res.distance : null;
 }
 
+/** Lamp posts, poles and trunks: half as wide as this or less, either way */
+const THIN = 0.3;
+const isThin = (s: CANNON.Shape | null): boolean => (s instanceof CANNON.Box ? Math.max(s.halfExtents.x, s.halfExtents.z) <= THIN && s.halfExtents.y > 1 : s instanceof CANNON.Cylinder && s.radiusTop <= THIN && s.height > 2);
+
+/** Metres to the first thing a camera cannot see past, or null. A pole is no reason to move: it hides nothing for longer than a blink */
+export function sightHit(world: CANNON.World, from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }): number | null {
+  const a = new CANNON.Vec3(from.x, from.y, from.z), b = new CANNON.Vec3(to.x, to.y, to.z), long = a.distanceTo(b), way = b.vsub(a).scale(1 / Math.max(long, 1e-6));
+  for (let gone = 0, i = 0; gone < long && i < 4; i++) {
+    const res = new CANNON.RaycastResult();
+    world.raycastClosest(a.addScaledVector(gone, way), b, { ...RAY, skipBackfaces: true }, res);
+    if (!res.hasHit) return null;
+    if (!isThin(res.shape)) return gone + res.distance;
+    gone += res.distance + 0.05;
+  }
+  return null;
+}
+
 export function groundBelow(world: CANNON.World, x: number, z: number, fromY: number): number | null {
   return groundHit(world, x, z, fromY)?.y ?? null;
 }

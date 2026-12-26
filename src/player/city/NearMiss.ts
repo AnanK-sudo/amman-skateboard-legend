@@ -29,7 +29,7 @@ const OPPOSITE = -0.6;
 /** A knock or a fall this soon after takes the points away */
 const SETTLE = 0.45;
 /** Least points and what closeness adds, before speed */
-const PAY: Record<PassKind, { base: number; close: number }> = { side: { base: 100, close: 250 }, front: { base: 300, close: 300 }, thread: { base: 500, close: 300 } };
+const PAY: Record<PassKind, { base: number; close: number }> = { side: { base: 100, close: 250 }, front: { base: 290, close: 250 }, thread: { base: 390, close: 250 } };
 /** Speed past each other: at PASSING_MIN and at FAST_PASS */
 const SLOW_SHARE = 0.7;
 const FAST_SHARE = 1.4;

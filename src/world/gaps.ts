@@ -38,6 +38,9 @@ export const GAPS: Gap[] = [
   { id: 'wadi-funbox', zone: 'wadi', name: 'Over the Top', points: 450, from: [-20.5, -15.5, -8, -2], to: [-12, -1, -9, -1], both: true },
   { id: 'wadi-volcano', zone: 'wadi', name: 'Lava Flow', points: 600, from: [18, 24, -13.4, -8.6], to: [27, 34, -14, -8] },
   { id: 'wadi-rollers', zone: 'wadi', name: 'Speed Bumps', points: 400, from: [10.8, 15.2, 13.2, 17], to: [10.5, 15.5, 19, 30], both: true },
+
+  { id: 'town-beetle', zone: 'connectors', name: 'Valet Parking', points: 700, from: [243.9, 246.8, 2.4, 6.9], to: [242, 249, -14, -1.4] },
+  { id: 'town-kerb', zone: 'connectors', name: 'No Overnight Parking', points: 250, from: [234, 242, -13.95, -9.5], to: [232, 244, -26, -15.05], both: true },
 ];
 
 const inside = ([x0, x1, z0, z1]: Area, x: number, z: number) => x >= x0 && x <= x1 && z >= z0 && z <= z1;

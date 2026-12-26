@@ -6,6 +6,7 @@ import { SkatePark } from '@/world/zones/SkatePark';
 import { StreetSpot } from '@/world/zones/StreetSpot';
 import { OldAmman } from '@/world/zones/OldAmman';
 import { TheWadi } from '@/world/zones/TheWadi';
+import { Connectors } from '@/world/zones/Connectors';
 import { ZoneContext } from '@/world/assets/ZoneContext';
 import { CATALOG } from '@/world/assets/catalog.gen';
 import { kindOf } from '@/world/assets/kinds';
@@ -26,7 +27,7 @@ const built = new Map<string, Built>();
 export function builtZone(id: string): Built {
   const hit = built.get(id);
   if (hit) return hit;
-  const physics = new PhysicsWorld(), scene = new THREE.Scene(), zone = ZONE_BUILDERS[id]();
+  const physics = new PhysicsWorld(), scene = new THREE.Scene(), zone = (ZONE_BUILDERS[id] ?? (() => new Connectors()))();
   zone.load(scene, physics.world);
   const size = (prop: string) => kindOf(prop).footprint ?? CATALOG[prop].size;
   placeAll(new ZoneContext(scene, physics.world, {

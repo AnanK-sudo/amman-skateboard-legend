@@ -41,7 +41,7 @@ describe.each(VEHICLES)('the wheels of a %s', (_name, make) => {
   it('roll: what touches the road stands still on it', () => {
     const vehicle = make(), traffic = drive(vehicle), car = traffic.vehicles[0];
     expect(vehicle.wheels).toHaveLength(4);
-    let steered = 0;
+    let steered = 0, inner = 0;
     for (let i = 0; i < 25 / DT; i++) {
       vehicle.mesh.updateMatrixWorld(true);
       // The piece of rubber on the road now, and where it is a moment later
@@ -50,14 +50,20 @@ describe.each(VEHICLES)('the wheels of a %s', (_name, make) => {
       traffic.update(DT, []);
       vehicle.mesh.updateMatrixWorld(true);
       if (car.speed < 1) continue;
+      const [right, left] = vehicle.wheels!.filter((w) => w.steers).map((w) => w.hub).sort((a, b) => a.position.x - b.position.x).map((h) => h.rotation.y);
+      // To the left is more than nothing
+      if (Math.abs(left + right) > 0.02) { expect(Math.sign(Math.abs(left) - Math.abs(right))).toBe(Math.sign(left + right)); inner = Math.max(inner, Math.abs(Math.abs(left) - Math.abs(right))); }
       vehicle.wheels!.forEach(({ hub, steers }, k) => {
         const went = hub.localToWorld(down[k].clone()).sub(before[k]), axle = new THREE.Vector3(1, 0, 0).transformDirection(hub.matrixWorld), rolls = new THREE.Vector3(axle.z, 0, -axle.x);
         expect(axle.y).toBeCloseTo(0, 5);
         expect(Math.abs(went.dot(rolls))).toBeLessThan(car.speed * DT * 0.06);
+        // The back wheels of anything short enough follow without sliding sideways
+        if (!steers && vehicle.axles[1] - vehicle.axles[0] < 3.6) expect(Math.abs(went.dot(axle))).toBeLessThan(car.speed * DT * 0.02);
         if (steers) { expect(Math.abs(went.dot(axle))).toBeLessThan(car.speed * DT * 0.12); steered = Math.max(steered, Math.abs(axle.x * Math.cos(car.yaw) - axle.z * Math.sin(car.yaw) - 1)); }
       });
     }
-    // Round a corner the front ones point into it
+    // Round a corner the front ones point into it, the inner one further
+    expect(inner).toBeGreaterThan(0.01);
     expect(steered).toBeGreaterThan(0.005);
   });
 

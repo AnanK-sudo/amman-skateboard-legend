@@ -8,6 +8,9 @@ export interface Challenge {
   trickName?: string;
 }
 
+/** The streets between the parts of town, and its east end. Goals set here count wherever they are done, all but the gaps */
+export const TOWN = 'connectors';
+
 export class ChallengeManager {
   private progress = new Map<string, number>();
   private completed = new Set<string>();
@@ -30,6 +33,13 @@ export class ChallengeManager {
     }
   }
 
+  /** What is begun and not finished, by id */
+  get unfinished(): Record<string, number> { return Object.fromEntries([...this.progress].filter(([id, n]) => n > 0 && !this.completed.has(id))); }
+
+  loadProgress(kept: Record<string, number>): void {
+    for (const c of this.challenges) if (kept[c.id] > 0 && !this.completed.has(c.id)) this.progress.set(c.id, Math.min(kept[c.id], c.target - 1));
+  }
+
   /** Finished since the last call */
   consumeCompleted(): Challenge[] {
     const done = this.fresh;
@@ -45,7 +55,7 @@ export class ChallengeManager {
 
   private advance(type: Challenge['type'], next: (c: Challenge, was: number) => number): void {
     for (const c of this.challenges) {
-      if (c.type !== type || this.completed.has(c.id) || (this.zone !== null && c.zone !== this.zone)) continue;
+      if (c.type !== type || this.completed.has(c.id) || (this.zone !== null && c.zone !== this.zone && (c.zone !== TOWN || type === 'gap'))) continue;
       const value = next(c, this.getProgress(c.id));
       this.progress.set(c.id, value);
       if (value < c.target) continue;

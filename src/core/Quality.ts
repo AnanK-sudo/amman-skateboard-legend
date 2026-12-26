@@ -50,10 +50,14 @@ export class QualityControl {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio * (l.maxRatio < 1 ? l.maxRatio : 1), this.auto ? Math.min(1.5, l.maxRatio) : l.maxRatio));
     this.composer.setSize(window.innerWidth, window.innerHeight);
     this.contact.enabled = l.contact;
-    this.sun.castShadow = l.shadow > 0;
+    // The sun goes on casting, or every material in town would be compiled again, seconds of it on a slow computer. Its shadow is only no longer drawn
+    this.sun.shadow.intensity = l.shadow > 0 ? 1 : 0;
+    this.renderer.shadowMap.autoUpdate = l.shadow > 0;
     this.sun.shadow.normalBias = l.bias;
-    if (l.shadow && this.sun.shadow.mapSize.x !== l.shadow) {
-      this.sun.shadow.mapSize.set(l.shadow, l.shadow);
+    const size = l.shadow || 256;
+    if (this.sun.shadow.mapSize.x !== size) {
+      this.sun.shadow.mapSize.set(size, size);
+      this.renderer.shadowMap.needsUpdate = true;
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;
     }

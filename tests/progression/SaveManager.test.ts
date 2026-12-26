@@ -26,7 +26,7 @@ describe('SaveManager', () => {
       bestCombo: 0,
       collected: [], gaps: [],
       goals: { letters: [], tapes: [], tiers: {}, spots: {} },
-      skin: 'teta', startZone: 'street',
+      skin: 'teta', coffee: { best: 12.5, delivered: 7, top: [12.5, 4] }, progress: { park_ollie: 3 }, startZone: 'street',
     };
     SaveManager.save(save);
     const loaded = SaveManager.load();

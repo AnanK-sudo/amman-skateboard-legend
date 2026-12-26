@@ -92,6 +92,26 @@ export const DECKS: DeckDef[] = [
     },
   },
   {
+    id: 'qahwa', name: 'Qahwa', wheelColor: 0xc79a3f, unlock: { kind: 'challenges', prefix: 'town_', count: 3 }, hint: '3 goals around town',
+    paint(ctx, w, h) {
+      ctx.fillStyle = '#3a221a'; ctx.fillRect(0, 0, w, h);
+      // Beans in rows, and a brass band with the pot on it
+      for (let i = 0; i < 26; i++) {
+        const x = ((i * 0.618) % 1) * w, y = h * (0.12 + ((i * 0.37) % 1) * 0.76);
+        ctx.save(); ctx.translate(x, y); ctx.rotate(i * 1.3);
+        ctx.fillStyle = i % 3 ? '#5e3826' : '#714630';
+        ctx.beginPath(); ctx.arc(-h * 0.03, 0, h * 0.066, 0, Math.PI * 2); ctx.arc(h * 0.03, 0, h * 0.066, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#2a1711'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-h * 0.09, 0); ctx.lineTo(0, h * 0.02); ctx.lineTo(h * 0.09, 0); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#c79a3f'; ctx.fillRect(w * 0.33, 0, w * 0.34, h);
+      ctx.fillStyle = '#3a221a';
+      ctx.beginPath(); ctx.moveTo(w * 0.455, h * 0.24); ctx.lineTo(w * 0.545, h * 0.24); ctx.lineTo(w * 0.53, h * 0.42); ctx.lineTo(w * 0.57, h * 0.8); ctx.lineTo(w * 0.43, h * 0.8); ctx.lineTo(w * 0.47, h * 0.42); ctx.closePath(); ctx.fill();
+      ctx.fillRect(w * 0.54, h * 0.3, w * 0.09, h * 0.09);
+    },
+  },
+  {
     id: 'graffiti', name: 'Graffiti', wheelColor: 0x06d6a0, unlock: { kind: 'zoneComplete' }, hint: 'Every challenge in one zone',
     paint(ctx, w, h) {
       ctx.fillStyle = '#111'; ctx.fillRect(0, 0, w, h);

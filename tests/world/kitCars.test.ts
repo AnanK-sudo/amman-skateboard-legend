@@ -41,10 +41,12 @@ describe('a kit car made ready for the road', () => {
     }
   });
 
-  it('shares one paint between cars of a colour, and leaves the kit its own', () => {
-    const [a, b, c] = [0x123456, 0x123456, undefined].map((paint) => { const model = packed(); fitOut(model, 'Car_04', paint, 0); return model.children[0] as THREE.Mesh; });
+  it('shares one paint between cars of a colour, and never touches the kit\'s', () => {
+    const kit = packed(), own = (kit.children[0] as THREE.Mesh).material as THREE.Material;
+    const [a, b, c] = [0x123456, 0x123456, undefined].map((paint) => { const model = kit.clone(); fitOut(model, 'Car_04', paint, 0); return model.children[0] as THREE.Mesh; });
+    expect(a.material).toBe(b.material);
     expect(a.material).not.toBe(c.material);
-    expect((c.material as THREE.Material).userData.car).toBeUndefined();
+    expect(own.userData.car).toBeUndefined();
     const again = a.clone();
     expect(again.material).toBe(a.material);
     expect(b.geometry.attributes.car).toBeDefined();

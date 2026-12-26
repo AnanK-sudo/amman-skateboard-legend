@@ -504,6 +504,21 @@ export class AudioManager {
     source.start(t);
   }
 
+  /** Paid: the drawer of a till, and its bell */
+  playTill(): void {
+    if (this.muted) return;
+    this.hit('highpass', 2600, 0.8, 0.05, 0.5);
+    this.hit('bandpass', 900, 3, 0.07, 0.8, 0.06);
+    [1319, 1760, 2093].forEach((pitch, i) => this.bell(pitch, 0.1 + i * 0.06, 0.6, 0.13));
+  }
+
+  /** Coffee on the road: a wet slap and a lid rolling off */
+  playSpill(): void {
+    if (this.muted) return;
+    this.hit('lowpass', 700, 0.7, 0.16, 0.9, 0.12);
+    [0.3, 0.38, 0.44, 0.48].forEach((delay, i) => this.hit('bandpass', 2300 + i * 160, 9, 0.03, 0.7 - i * 0.13, delay));
+  }
+
   /** Points banked: two notes going up */
   playScoreDing(): void {
     if (this.muted) return;

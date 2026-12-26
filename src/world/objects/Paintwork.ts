@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { glazed, type Cabin } from './cabin';
 
 const DUST = 0xa8957c;
 
@@ -12,6 +13,7 @@ type Point = [z: number, y: number];
 /** Builds a vehicle out of simple solids, coloured by vertex, into one mesh. It faces +Z, its right side is -X */
 export class Paintwork {
   private readonly parts: THREE.BufferGeometry[] = [];
+  private readonly colors: number[] = [];
 
   /** Road dust climbs dusty paint from dustLow, where it is thickest, to dustHigh */
   constructor(private readonly dustLow: number, private readonly dustHigh: number, private readonly dustiness = 0.55) {}
@@ -29,6 +31,7 @@ export class Paintwork {
     }
     flat.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     this.parts.push(flat);
+    this.colors.push(color);
   };
 
   readonly box = (w: number, h: number, d: number, x: number, y: number, z: number, color: number, dusty = false): void =>
@@ -48,8 +51,10 @@ export class Paintwork {
     this.add(geo.translate(...a.clone().add(b).multiplyScalar(0.5).toArray()), color);
   };
 
-  build(name: string): THREE.Mesh {
-    const mesh = new THREE.Mesh(mergeGeometries(this.parts)!, material);
+  /** With a cabin, everything of the glass's colour is looked through */
+  build(name: string, cabin?: Cabin & { glass: number }): THREE.Mesh {
+    if (cabin) this.parts.forEach((g, i) => g.setAttribute('pane', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(this.colors[i] === cabin.glass ? 1 : 0), 1)));
+    const mesh = new THREE.Mesh(mergeGeometries(this.parts)!, cabin ? glazed(material, cabin) : material);
     mesh.name = name;
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;

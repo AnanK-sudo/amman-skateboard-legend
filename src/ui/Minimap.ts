@@ -21,6 +21,8 @@ export class Minimap implements MapView {
   private originZ = 0;
   /** Framed on the map, in one colour when the player holds them and another when not */
   spots: MapSpot[] = [];
+  /** A way to go, from the rider on; its end is marked, at the edge when it is further than the map */
+  way: { x: number; z: number }[] = [];
 
   /** shapes are drawn in order, lines (rails and ledges) on top */
   setWorld(bounds: { x0: number; x1: number; z0: number; z1: number }, shapes: MapShape[], lines: MapLine[]): void {
@@ -79,6 +81,25 @@ export class Minimap implements MapView {
       c.fillRect(...at);
       c.strokeStyle = owned ? '#7bd66f' : 'rgba(247, 238, 220, 0.55)';
       c.strokeRect(...at);
+    }
+    if (this.way.length > 1) {
+      const pts = [{ x, z }, ...this.way.slice(1)].map((p) => [s / 2 + (p.x - x) * k, s / 2 + (p.z - z) * k]);
+      c.lineJoin = c.lineCap = 'round';
+      for (const [color, wide] of [['#17130f', 13], ['#ff6b35', 7]] as const) {
+        c.strokeStyle = color;
+        c.lineWidth = wide;
+        c.beginPath();
+        pts.forEach(([px, pz], i) => (i ? c.lineTo(px, pz) : c.moveTo(px, pz)));
+        c.stroke();
+      }
+      const [ex, ez] = pts[pts.length - 1], out = Math.max(1, Math.max(Math.abs(ex - s / 2), Math.abs(ez - s / 2)) / (s / 2 - 16));
+      c.fillStyle = '#ff6b35';
+      c.strokeStyle = '#17130f';
+      c.lineWidth = 5;
+      c.beginPath();
+      c.arc(s / 2 + (ex - s / 2) / out, s / 2 + (ez - s / 2) / out, 11, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
     }
     c.fillStyle = '#ffc83d';
     for (const p of pickups) {

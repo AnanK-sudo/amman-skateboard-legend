@@ -42,7 +42,7 @@ describe('the street in the combo', () => {
     step({ hold: true });
     tricks.consumeLanded();
     city.arrived('Skate Park');
-    expect(tricks.consumeLanded().map((t) => [t.name, t.points])).toEqual([['Lift to Skate Park', 1000]]);
+    expect(tricks.consumeLanded().map((t) => [t.name, t.points])).toEqual([['Lift to Skate Park', 400]]);
   });
 
   it('a tow is a trick that keeps earning, at the speed of the vehicle', () => {

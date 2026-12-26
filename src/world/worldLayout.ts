@@ -15,10 +15,11 @@ export { WORLD_LIMITS };
 
 export function buildOpenWorld(scene: THREE.Scene, world: CANNON.World): OpenWorld {
   const ow = new OpenWorld(scene, world);
-  ow.add(new SkatePark(), [150, 0, -7.5], { x0: 80, x1: 225, z0: -85, z1: 70 });
+  ow.add(new SkatePark(), [150, 0, -7.5], { x0: 80, x1: 225, z0: -85, z1: 70 }, { x0: 80, x1: 204, z0: -85, z1: 70 });
   ow.add(new StreetSpot(), [0, 0, 0], { x0: -70, x1: 70, z0: -60, z1: 60 });
   ow.add(new OldAmman(), [-160, 0, -26], { x0: -235, x1: -90, z0: -100, z1: 48 });
   ow.add(new TheWadi(), [121, 0, 112], { x0: 50, x1: 195, z0: 70, z1: 178 });
-  ow.add(new Connectors(), [0, 0, 0], null);
+  // The streets belong to nobody, but the end of the road in the east has the car park and the pitch
+  ow.add(new Connectors(), [0, 0, 0], null, { x0: 204, x1: 270, z0: -70, z1: 115 });
   return ow;
 }

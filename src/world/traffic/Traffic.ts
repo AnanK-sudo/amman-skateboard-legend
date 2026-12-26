@@ -107,6 +107,8 @@ const SPRING = 70;
 const DAMPING = 6;
 const DIP = 0.008;
 const LEAN = 0.01;
+/** Longer than this between the axles and the back wheels are put on the line as well: a bus that let them cut the corner would mount the pavement */
+const TRAILS = 3.6;
 /** As far as the front wheels turn */
 const FULL_LOCK = 0.7;
 
@@ -194,7 +196,7 @@ export class Traffic {
       c.speed = Math.max(0, was - BRAKE_MOST * step, Math.min(this.pedals(c, soft, hard, step), hard));
       if (c.speed < was - 1e-6) c.push = Math.min(c.push, Math.max(-BRAKE_MOST, (c.speed - was) / step));
       c.s = this.loop.wrap(c.s + c.speed * step);
-      this.place(c);
+      this.place(c, true);
       if (c.speed > 0) this.roll(c, x, z, yaw);
       this.ride(c, step > 0 ? (c.speed - was) / step : 0, turn(c.yaw - yaw) * c.speed / (step || 1), step);
       this.complain(c, held < CLEAR + 0.5 && c.speed < 0.3, step);
@@ -231,11 +233,12 @@ export class Traffic {
   /** Where a place on a vehicle will be dt from now, and the way and how fast it moves: a tail swings out in a corner */
   spot(v: VehicleState, across: number, along: number, dt: number): { x: number; z: number; yaw: number; speed: number } {
     const s = v.s + v.speed * Math.min(dt, LONGEST_STEP);
-    const [a, b] = [s, s - SPOT_STEP].map((at) => {
-      const c = this.stand(v as Car, at), sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
+    const next = this.trail(v as Car, s, v);
+    const [a, b] = [next, this.trail(v as Car, s + SPOT_STEP, next)].map((c) => {
+      const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
       return { x: c.x + across * cos + along * sin, z: c.z - across * sin + along * cos };
     });
-    const dx = a.x - b.x, dz = a.z - b.z;
+    const dx = b.x - a.x, dz = b.z - a.z;
     return { ...a, yaw: Math.atan2(dx, dz), speed: v.speed * Math.hypot(dx, dz) / SPOT_STEP };
   }
 
@@ -432,11 +435,12 @@ export class Traffic {
     if (!wheels?.length) return;
     const a = this.path(c, c.s + axles[1] + SPOT_STEP / 2), b = this.path(c, c.s + axles[1] - SPOT_STEP / 2);
     const steer = Math.max(-FULL_LOCK, Math.min(FULL_LOCK, turn(Math.atan2(a.x - b.x, a.z - b.z) - c.yaw)));
-    const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), sinWas = Math.sin(wasYaw), cosWas = Math.cos(wasYaw);
+    const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), sinWas = Math.sin(wasYaw), cosWas = Math.cos(wasYaw), bend = Math.tan(steer) / (axles[1] - axles[0]);
     for (const { hub, radius, steers } of wheels) {
       const { x, z } = hub.position;
       const wentX = c.x + x * cos + z * sin - (wasX + x * cosWas + z * sinWas), wentZ = c.z - x * sin + z * cos - (wasZ - x * sinWas + z * cosWas);
-      const way = c.yaw + (steers ? steer : 0);
+      // Both front wheels go round the same middle, so the inner one turns further
+      const way = c.yaw + (steers ? Math.atan(bend * (axles[1] - axles[0]) / (1 - bend * x)) : 0);
       hub.rotation.y = way - c.yaw;
       hub.rotation.x = (hub.rotation.x + (wentX * Math.sin(way) + wentZ * Math.cos(way)) / radius) % (Math.PI * 2);
     }
@@ -448,14 +452,22 @@ export class Traffic {
     return { x: x + Math.cos(yaw) * left, z: z - Math.sin(yaw) * left };
   }
 
-  /** Both axles on the line, so the body cuts the corner as a real one does */
+  /** Both axles on the line */
   private stand(c: Car, s: number): { x: number; z: number; yaw: number } {
     const [back, front] = c.vehicle.axles, a = this.path(c, s + front), b = this.path(c, s + back), yaw = Math.atan2(a.x - b.x, a.z - b.z);
     return { x: a.x - Math.sin(yaw) * front, z: a.z - Math.cos(yaw) * front, yaw };
   }
 
-  private place(c: Car): void {
-    Object.assign(c, this.stand(c, c.s));
+  /** From where it was to s. The front axle is on the line and pulls the back one after it, which never slides sideways */
+  private trail(c: Car, s: number, was: { x: number; z: number; yaw: number }): { x: number; z: number; yaw: number } {
+    const [back, front] = c.vehicle.axles;
+    if (front - back > TRAILS) return this.stand(c, s);
+    const nose = this.path(c, s + front), yaw = Math.atan2(nose.x - was.x - Math.sin(was.yaw) * back, nose.z - was.z - Math.cos(was.yaw) * back);
+    return { x: nose.x - Math.sin(yaw) * front, z: nose.z - Math.cos(yaw) * front, yaw };
+  }
+
+  private place(c: Car, driven = false): void {
+    Object.assign(c, driven ? this.trail(c, c.s, c) : this.stand(c, c.s));
     const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
     c.vehicle.mesh.position.set(c.x, 0, c.z);
     c.vehicle.mesh.rotation.y = c.yaw;

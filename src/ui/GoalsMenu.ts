@@ -1,6 +1,6 @@
 import { Screen } from './Screen';
 import { button, el } from './dom';
-import type { ChallengeManager } from '@/progression/ChallengeManager';
+import { TOWN, type ChallengeManager } from '@/progression/ChallengeManager';
 import type { GoalsSave } from '@/progression/runGoals/goalsSave';
 import { WORD } from '@/progression/runGoals/LetterHunt';
 import { RUN_TIERS } from '@/progression/runGoals/tiers';
@@ -32,7 +32,7 @@ export class GoalsMenu extends Screen {
 
   /** Opens on the part of town the player is in */
   override show(): void {
-    this.open(this.goals.zone ?? this.zone);
+    this.open(this.zones.some((z) => z.id === this.goals.zone) ? this.goals.zone! : this.zone);
     this.forgetFocus();
     super.show();
   }
@@ -47,16 +47,16 @@ export class GoalsMenu extends Screen {
     });
     const run = RUN_TIERS[zone] ?? [], tier = this.save.tiers[zone] ?? 0, tape = ZONE_GOALS[zone]?.tape;
     const word = this.save.letters.includes(zone), found = this.save.tapes.includes(zone);
-    this.note.textContent = 'Goals count in their own part of town, and unlock boards.';
+    this.note.textContent = zone === TOWN ? 'These count wherever you are in town, and unlock boards.' : 'Goals count in their own part of town, and unlock boards.';
     this.body.replaceChildren(
       el('section', null, el('h3', null, 'Tricks'), ...this.goals.getForZone(zone).map((c) => {
         const done = this.goals.isCompleted(c.id);
         return this.line(c.description, done ? 'Done' : `${n(this.goals.getProgress(c.id))} / ${n(c.target)}`, done);
       }), this.tags('Gaps', this.gaps.ofZone(zone).map(({ gap, found: cleared }) => [gap.name, cleared]))),
-      el('section', null, el('h3', null, 'In a two-minute run'),
-        this.line(`Collect ${WORD.join('-')}`, word ? 'Done' : 'Open', word),
+      el('section', null, zone === TOWN ? null : el('h3', null, 'In a two-minute run'),
+        zone === TOWN ? null : this.line(`Collect ${WORD.join('-')}`, word ? 'Done' : 'Open', word),
         tape ? this.line(found ? `Lost tape: ${tape.title}` : `Lost tape. ${tape.hint}`, found ? 'Found' : 'Open', found) : null,
-        this.tags('Medals', run.map((t, i) => [n(t), i < tier])),
+        run.length ? this.tags('Medals', run.map((t, i) => [n(t), i < tier])) : null,
         el('h3', null, 'Spots to hold'),
         ...SPOTS.filter((s) => s.zone === zone).map((s) => {
           const mine = this.spots.owned(s);
@@ -69,7 +69,7 @@ export class GoalsMenu extends Screen {
     const tricks = this.goals.getForZone(zone), spots = SPOTS.filter((s) => s.zone === zone);
     const done = tricks.filter((c) => this.goals.isCompleted(c.id)).length + spots.filter((s) => this.spots.owned(s)).length
       + Number(this.save.letters.includes(zone)) + Number(this.save.tapes.includes(zone)) + (this.save.tiers[zone] ?? 0);
-    return [done, tricks.length + spots.length + 2 + (RUN_TIERS[zone]?.length ?? 0)];
+    return [done, tricks.length + spots.length + (zone === TOWN ? 0 : 2) + (RUN_TIERS[zone]?.length ?? 0)];
   }
 
   private line(text: string, state: string, done: boolean): HTMLElement {

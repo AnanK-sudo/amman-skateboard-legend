@@ -42,8 +42,8 @@ const GROUPS: [string, Row[]][] = [
     ['', 'Next Stop: still there when it pulls away again', 150],
     ['', 'Round the Block: hold on through a corner', 400],
     ['', 'Mirror Check: fast and close past a moving vehicle', '70 to 490'],
-    ['', 'Right of Way: across its nose', '210 to 840'],
-    ['', 'Third Lane: between two of them', '350 to 1,120'],
+    ['', 'Right of Way: across its nose', '200 to 760'],
+    ['', 'Third Lane: between two of them', '270 to 900'],
     ['', 'Afwan: fast and close past a person', 60],
   ]],
   ['On foot and the rest', [

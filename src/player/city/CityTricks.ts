@@ -16,7 +16,7 @@ const TOW = { id: 'skitch', name: 'Fare Dodge', points: 250 };
 /** The same ride, on from a stop */
 const NEXT_STOP = { id: 'skitch_on', name: 'Next Stop', points: 150 };
 /** Held on all the way into another part of town */
-const LIFT = { id: 'skitch_lift', points: 1000 };
+const LIFT = { id: 'skitch_lift', points: 400 };
 const CORNER = { id: 'skitch_corner', name: 'Round the Block', points: 400 };
 
 /** What happened this step, for sounds, words and falls */

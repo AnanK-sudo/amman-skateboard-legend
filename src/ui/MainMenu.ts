@@ -11,6 +11,7 @@ export interface MainMenuCallbacks {
   onPlay: () => void;
   onRun: () => void;
   onDaily: () => void;
+  onShift: () => void;
   onBoards: () => void;
   onGoals: () => void;
   onCustomize: () => void;
@@ -29,6 +30,7 @@ export interface MenuRecords {
 export class MainMenu extends Screen {
   private readonly play: HTMLButtonElement;
   private readonly run: HTMLButtonElement;
+  private readonly shift: HTMLButtonElement;
   private readonly bar = el('i');
   private readonly chips: HTMLButtonElement[];
   private readonly record = el('p');
@@ -42,6 +44,7 @@ export class MainMenu extends Screen {
     this.play = button('Loading', cb.onPlay, 'main');
     this.play.dataset.first = '';
     this.run = button('Two-minute run', cb.onRun);
+    this.shift = button('Coffee shift', cb.onShift);
     this.daily = el('button.daily-card', { type: 'button', onclick: cb.onDaily }, el('strong', null, 'Daily run'), this.dailyBest, this.dailyRule);
     this.chips = zones.map((z) => {
       const chip = el('button.chip', { type: 'button' }, z.name, el('i'));
@@ -59,6 +62,7 @@ export class MainMenu extends Screen {
       this.play,
       el('div.load', null, this.bar),
       this.run,
+      this.shift,
       this.daily,
       button('Boards', cb.onBoards),
       button('Goals', cb.onGoals),
@@ -84,7 +88,7 @@ export class MainMenu extends Screen {
   setLoading(done: number, total: number): void {
     const ready = done >= total;
     const lostFocus = this.isVisible && !this.root.contains(document.activeElement);
-    this.play.disabled = this.run.disabled = this.daily.disabled = !ready;
+    this.play.disabled = this.run.disabled = this.shift.disabled = this.daily.disabled = !ready;
     this.play.textContent = ready ? 'Skate' : 'Loading';
     this.bar.style.scale = `${done / Math.max(1, total)} 1`;
     this.root.classList.toggle('ready', ready);
