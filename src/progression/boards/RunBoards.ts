@@ -17,7 +17,7 @@ const newId = (): string => Math.random().toString(36).slice(2, 10) + Date.now()
 export interface ZoneRecord extends MedalStanding { run: number; combo: number }
 
 export interface RunPlace {
-  /** The widest board it made, or null */
+  /** The widest board it made, or null. Below the first ten: the one where it stands best */
   made: { period: Period; rank: number } | null;
   /** The score just above it there */
   ahead: { name: string; mine: boolean; points: number } | null;
@@ -62,12 +62,10 @@ export class RunBoards {
     this.daily = daily;
     this.startedAt = daily?.at ?? this.now().getTime();
     this.rival.set([]);
+    this.store.start(zone, daily ? 'daily' : 'run');
     const key = daily ? boardKey(zone, 'daily', 'day') : boardKey(zone, 'run', 'all'), started = this.startedAt;
-    this.before = (async () => {
-      const [rows, combo] = await Promise.all([this.store.top(key, BOARD_SIZE), this.ownBest(boardKey(zone, 'combo', 'all'))]);
-      if (started === this.startedAt) this.rival.set(rows);
-      return { run: rows.find((r) => r.mine)?.score ?? 0, combo };
-    })().catch(() => ({ run: 0, combo: 0 }));
+    this.store.top(key, BOARD_SIZE).then((rows) => { if (started === this.startedAt) this.rival.set(rows); }).catch(() => {});
+    this.before = Promise.all([this.store.mine(key), this.store.mine(boardKey(zone, 'combo', 'all'))]).then(([run, combo]) => ({ run, combo })).catch(() => ({ run: 0, combo: 0 }));
   }
 
   /** The run is over: onto the boards with it. A score of 0 goes on none */
@@ -80,7 +78,9 @@ export class RunBoards {
     const keys = daily ? [boardKey(zone, 'daily', 'day')] : PERIODS.map((p) => boardKey(zone, 'run', p));
     this.last = { entry, keys };
     const placed = await Promise.all(keys.map((k) => this.store.submit(k, entry)));
-    const at = placed.findIndex((p) => p.rank <= BOARD_SIZE);
+    let at = placed.findIndex((p) => p.rank > 0 && p.rank <= BOARD_SIZE);
+    // Further down on a board that keeps everyone: the day's, or else the week's, is where it stands best
+    if (at < 0) for (let i = placed.length - 1; i >= 0 && at < 0; i--) if (placed[i].kept) at = i;
     if (at < 0) return { made: null, ahead: null, before };
     const rows = await this.store.around(keys[at], entry.id, 3), above = rows.find((x) => x.rank === placed[at].rank - 1);
     return {
@@ -110,6 +110,9 @@ export class RunBoards {
     await Promise.all(PERIODS.map((p) => this.store.submit(boardKey(zone, 'combo', p), entry)));
   }
 
+  /** A coffee shift begins */
+  startShift(): void { this.store.start(SHIFT_ZONE, 'shift'); }
+
   /** A coffee shift is over. dinars: what it earned. date 0: from before there was a board for it */
   async shift(dinars: number, deliveries: number, spilled: number, rider: string, date = this.now().getTime()): Promise<void> {
     if (dinars <= 0) return;
@@ -135,7 +138,5 @@ export class RunBoards {
     return { plan, best: await this.ownBest(boardKey(plan.zone, 'daily', 'day')), streak: this.streak.on(plan.day) };
   }
 
-  private async ownBest(key: BoardKey): Promise<number> {
-    return (await this.store.top(key, BOARD_SIZE)).find((r) => r.mine)?.score ?? 0;
-  }
+  private ownBest(key: BoardKey): Promise<number> { return this.store.mine(key); }
 }

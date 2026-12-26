@@ -73,6 +73,7 @@ import { StatsTracker } from '@/progression/StatsTracker';
 import { ScoreRun } from '@/progression/ScoreRun';
 import { RunBoards } from '@/progression/boards/RunBoards';
 import { LocalLeaderboardStore } from '@/progression/boards/LocalLeaderboardStore';
+import { SharedLeaderboardStore } from '@/progression/boards/SharedLeaderboardStore';
 import { houseScores } from '@/progression/boards/house';
 import { standing } from '@/progression/boards/medals';
 import type { DailyPlan } from '@/progression/boards/daily';
@@ -240,7 +241,8 @@ const word = new SignatureWord();
 const stats = new StatsTracker();
 const run = new ScoreRun();
 // Names only: the house scores need none of the models, which GitHub Pages lacks
-const boards = new RunBoards(new LocalLeaderboardStore(houseScores(SKINS.filter((s) => s.character))));
+const house = houseScores(SKINS.filter((s) => s.character)), ownScores = new LocalLeaderboardStore(house);
+const boards = new RunBoards(import.meta.env.VITE_BOARDS === 'off' ? ownScores : new SharedLeaderboardStore(ownScores, house, `${import.meta.env.BASE_URL}api/boards`));
 trickSystem.worth = (id) => run.pay(id);
 const goals = new ChallengeManager(CHALLENGES);
 goals.loadCompleted(save.completedChallenges);
@@ -489,6 +491,7 @@ function startShift(here: Cart | null): void {
     runGoals.endRun();
     freshStart();
     coffee.start(at.stand);
+    boards.startShift();
     // Facing the first customer, not whatever the cart faces
     if (!here) placeAt({ x: at.stand.x, y: groundHit(physics.world, at.stand.x, at.stand.z, 3)?.y ?? 0, z: at.stand.z, yaw: coffee.heading(at.stand) });
     showGoals();

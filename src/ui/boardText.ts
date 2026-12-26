@@ -28,7 +28,7 @@ export function recordText(zone: string, r: ZoneRecord): string {
 export const dailyText = (zone: string, plan: DailyPlan): string => `${zone} ${TIME_WORDS[plan.time]}. ${plan.twist.rule}.`;
 
 export function placeText(p: RunPlace): string {
-  if (!p.made) return 'Not on the board.';
+  if (!p.made) return 'No new place on the board.';
   const place = `${ordinal(p.made.rank)} ${PERIOD_WORDS[p.made.period]}.`;
   if (!p.ahead) return place;
   const by = num(p.ahead.points);

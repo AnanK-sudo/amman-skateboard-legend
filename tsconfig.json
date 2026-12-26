@@ -17,6 +17,6 @@
       "@/*": ["src/*"]
     }
   },
-  "include": ["src", "tests"],
+  "include": ["src", "tests", "api", "server"],
   "exclude": ["node_modules", "dist"]
 }

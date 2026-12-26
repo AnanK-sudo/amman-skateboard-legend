@@ -39,11 +39,18 @@ const nameOf = (b: BoardKey): string => [b.zone, b.mode, b.period, b.rules].join
  * House scores are worked out, never saved, so they can be tuned.
  */
 export class LocalLeaderboardStore implements LeaderboardStore {
+  readonly shared = false;
   private pages = new Map<string, Page>();
   /** The text the pages were read from, to notice another tab writing */
   private raw: string | null = null;
 
   constructor(private readonly house: (board: BoardKey, stamp: string) => Entry[] = () => [], private readonly now: () => Date = () => new Date()) {}
+
+  start(): void { /* nobody to tell */ }
+
+  async mine(board: BoardKey): Promise<number> {
+    return this.rows(board).find((r) => r.mine)?.score ?? 0;
+  }
 
   async submit(board: BoardKey, entry: Entry): Promise<Placed> {
     this.read();

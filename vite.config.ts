@@ -4,7 +4,8 @@ import { resolve } from 'path'
 export default defineConfig({
   base: process.env.GITHUB_PAGES ? '/amman-skateboard-legend/' : '/',
   // Characters PSX may not be re-uploaded, so Pages builds ship without people and never request them
-  define: { 'import.meta.env.VITE_PEOPLE': JSON.stringify(process.env.GITHUB_PAGES ? 'off' : 'on') },
+  // and there is no server behind them to keep shared scores
+  define: { 'import.meta.env.VITE_PEOPLE': JSON.stringify(process.env.GITHUB_PAGES ? 'off' : 'on'), 'import.meta.env.VITE_BOARDS': JSON.stringify(process.env.GITHUB_PAGES ? 'off' : 'on') },
   build: {
     rollupOptions: {
       output: {

@@ -25,6 +25,7 @@ src/effects/      visual effects, particles
 src/shaders/      custom GLSL shaders
 src/ui/           HUD, menus
 src/progression/  scoring, unlocks, boards and medals, run goals
+api/, server/     the shared leaderboards on Vercel (Neon Postgres)
 tests/            unit and integration tests
 ```
 

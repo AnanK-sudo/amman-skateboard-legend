@@ -1,5 +1,5 @@
-// Mock canvas getContext
-HTMLCanvasElement.prototype.getContext = function () {
+// Mock canvas getContext. The score server's tests run without a browser
+if (typeof HTMLCanvasElement !== 'undefined') HTMLCanvasElement.prototype.getContext = function () {
   return {
     fillRect: () => {},
     clearRect: () => {},

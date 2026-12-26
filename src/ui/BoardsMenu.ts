@@ -25,7 +25,9 @@ const PERIODS: [Period, string][] = [['day', 'Today'], ['week', 'This week'], ['
 export class BoardsMenu extends Screen {
   private readonly picks: { zone: string; mode: Mode; period: Period } = { zone: '', mode: 'run', period: 'all' };
   private readonly rows: { zone: HTMLElement; mode: HTMLElement; period: HTMLElement };
-  private readonly note = el('p.board-note');
+  private readonly note = el('span');
+  /** Whose scores these are */
+  private readonly whose = el('span');
   private readonly body = el('tbody');
   /** Counts the boards asked for, so a slow answer does not replace a newer one */
   private asked = 0;
@@ -41,7 +43,7 @@ export class BoardsMenu extends Screen {
     const heads = ['', 'Tag', 'Rider', 'Score', 'Date'].map((h, i) => el('th', { scope: 'col' }, h || el('span', { ariaLabel: 'Rank' }, i === 0 ? '#' : '')));
     this.root.append(el('div.panel.wide', null,
       el('div.board-picks', null, el('h2', null, 'Boards'), this.rows.mode, this.rows.zone, this.rows.period),
-      el('div.board-list', null, this.note, el('table.board', null, el('thead', null, el('tr', null, ...heads)), this.body)),
+      el('div.board-list', null, el('p.board-note', null, this.note, ' ', this.whose), el('table.board', null, el('thead', null, el('tr', null, ...heads)), this.body)),
       el('div.spacer'),
       button('Done', onDone),
     ));
@@ -73,20 +75,26 @@ export class BoardsMenu extends Screen {
     this.rows.zone.hidden = daily || shift;
     this.rows.period.hidden = daily;
     this.note.textContent = plan ? dailyText(this.zones.find((z) => z.id === zone)?.name ?? zone, plan)
-      : shift ? MEDALS.map((m, i) => `${MEDAL_NAMES[m]} JD ${WAGES[i]}`).join(', ')
-      : mode === 'run' ? MEDALS.map((m, i) => `${MEDAL_NAMES[m]} ${num(targetsOf(zone)[i])}`).join(', ')
-      : 'The best single combo of each time you skated.';
+      : shift ? `${MEDALS.map((m, i) => `${MEDAL_NAMES[m]} JD ${WAGES[i]}`).join(', ')}.`
+      : mode === 'run' ? `${MEDALS.map((m, i) => `${MEDAL_NAMES[m]} ${num(targetsOf(zone)[i])}`).join(', ')}.`
+      : 'The best single combo.';
     const mine = ++this.asked;
+    // Another board's rows must not stand under this one's name for long
+    const slow = setTimeout(() => { if (mine === this.asked) { this.whose.textContent = ''; this.body.replaceChildren(this.line('Asking the board.')); } }, 200);
     const rows = await this.source.store.top(boardKey(zone, mode, period), BOARD_SIZE).catch(() => null);
+    clearTimeout(slow);
     if (mine !== this.asked) return;
-    this.body.replaceChildren(...(rows?.length ? rows.map((r) => this.row(r, shift ? (v) => jd(v / 100) : num)) : [el('tr', null, el('td', { colSpan: 5 }, rows ? 'Nobody yet.' : 'The board did not answer.'))]));
+    this.whose.textContent = this.source.store.shared ? 'Everyone who plays is on it.' : 'These are from this browser only.';
+    this.body.replaceChildren(...(rows?.length ? rows.map((r) => this.row(r, shift ? (v) => jd(v / 100) : num)) : [this.line(rows ? 'Nobody yet.' : 'The board did not answer.')]));
   }
+
+  private line(text: string): HTMLElement { return el('tr', null, el('td', { colSpan: 5 }, text)); }
 
   private row(r: Row, say: (v: number) => string): HTMLElement {
     const tr = el('tr', null,
       el('td', null, String(r.rank)), el('td', null, el('bdi', null, r.name)), el('td', null, r.house ? 'House score' : this.source.riderName(r.rider)),
       el('td', null, say(r.score)), el('td', null, r.house ? '' : r.date ? dayOf(r.date) : 'Earlier'));
-    tr.className = r.mine ? 'mine' : r.house ? 'house' : '';
+    tr.className = r.mine ? (r.rank > BOARD_SIZE ? 'mine further' : 'mine') : r.house ? 'house' : '';
     return tr;
   }
 }

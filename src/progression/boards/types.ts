@@ -34,8 +34,10 @@ export interface Row extends Entry {
 }
 
 export interface Placed {
-  /** Beyond BOARD_SIZE it did not make the board */
+  /** Beyond BOARD_SIZE it did not make the board, unless kept says so. 0: a better one of the player's stays there instead */
   rank: number;
+  /** Set by a store that keeps everyone, however far down */
+  kept?: boolean;
   total: number;
   /** The player's best on this board before this entry, 0 for none */
   best: number;
@@ -43,8 +45,15 @@ export interface Placed {
 
 /** Where scores are kept. Async so that a store on a server can take the place of the local one */
 export interface LeaderboardStore {
+  /** Whether the last answer came from the boards everyone shares */
+  readonly shared: boolean;
+  /** A run or a shift begins there; its score is handed in when it is over */
+  start(zone: string, mode: Mode): void;
+  /** The player's best score there, 0 for none */
+  mine(board: BoardKey): Promise<number>;
   /** An id already on the board is replaced when the score is at least as good, which is also how an entry is renamed */
   submit(board: BoardKey, entry: Entry): Promise<Placed>;
+  /** May end with one row more: the player's own, when it is further down */
   top(board: BoardKey, n: number): Promise<Row[]>;
   /** Up to n rows with that entry in the middle, or as near to it as the ends allow; none when it is not on the board */
   around(board: BoardKey, id: string, n: number): Promise<Row[]>;

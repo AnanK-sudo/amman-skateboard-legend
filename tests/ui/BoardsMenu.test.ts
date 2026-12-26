@@ -10,7 +10,7 @@ const PLAN = dailyPlan(new Date('2026-12-25T12:00:00Z'));
 
 describe('BoardsMenu', () => {
   let asked: BoardKey[], answer: (b: BoardKey) => Promise<Row[]>;
-  const store: LeaderboardStore = { submit: async () => ({ rank: 1, total: 1, best: 0 }), around: async () => [], top: (b) => { asked.push(b); return answer(b); } };
+  const store: LeaderboardStore = { shared: true, start: () => {}, mine: async () => 0, submit: async () => ({ rank: 1, total: 1, best: 0 }), around: async () => [], top: (b) => { asked.push(b); return answer(b); } };
   const chip = (text: string) => [...document.querySelectorAll<HTMLElement>('.chip')].find((c) => c.textContent === text)!;
   const cells = () => [...document.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent));
   beforeEach(() => {
@@ -29,6 +29,14 @@ describe('BoardsMenu', () => {
       ['3', 'ANAN', '', '5', 'Earlier'],
     ]);
     expect([...document.querySelectorAll('tbody tr')].map((r) => r.className)).toEqual(['mine', 'house', 'mine']);
+  });
+
+  it('says whose scores they are, and sets a place further down apart', async () => {
+    answer = async () => [row({ name: 'TETA', mine: false }), row({ rank: 34 })];
+    chip('Combo').click();
+    await settle();
+    expect(document.querySelector('.board-note')!.textContent).toBe('The best single combo. Everyone who plays is on it.');
+    expect([...document.querySelectorAll('tbody tr')].map((r) => r.className)).toEqual(['', 'mine further']);
   });
 
   it('changes zone, kind and period one at a time', () => {

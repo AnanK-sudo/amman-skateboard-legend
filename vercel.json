@@ -1,5 +1,7 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "framework": null
+  "framework": null,
+  "regions": ["fra1"],
+  "functions": { "api/boards.ts": { "maxDuration": 10 } }
 }

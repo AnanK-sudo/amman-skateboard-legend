@@ -1,4 +1,5 @@
-import { pick } from './random';
+import { pick } from './random.js';
+import { isRude } from './rude.js';
 
 export const TAG_LENGTH = 8;
 const KEY = 'anan_skate_tag';
@@ -19,6 +20,12 @@ export function randomTag(random: () => number = Math.random): string {
   return `${pick(PLACES, random)}${10 + Math.floor(random() * 90)}`;
 }
 
+/** A tag fit for a board that everyone sees: a random one when nothing usable is left of it */
+export function cleanTag(text: unknown): string {
+  const tag = typeof text === 'string' ? normaliseTag(text) : '';
+  return tag && !isRude(tag) ? tag : randomTag();
+}
+
 /** The player's tag, remembered. There always is one, so nobody has to type */
 export class TagMemory {
   private tag = '';
@@ -26,17 +33,17 @@ export class TagMemory {
   get value(): string {
     if (!this.tag) {
       try { this.tag = normaliseTag(localStorage.getItem(KEY) ?? ''); } catch { /* none kept */ }
-      if (!this.tag) this.set(randomTag());
+      if (!this.tag || isRude(this.tag)) this.set(randomTag());
     }
     return this.tag;
   }
 
-  /** Returns the tag as kept; text with nothing usable in it changes nothing */
+  /** Returns the tag as kept; text with nothing usable in it changes nothing, and a rude one becomes a part of town */
   set(text: string): string {
     const tag = normaliseTag(text);
     if (!tag) return this.value;
-    this.tag = tag;
-    try { localStorage.setItem(KEY, tag); } catch { /* it lasts until the page closes */ }
-    return tag;
+    this.tag = cleanTag(tag);
+    try { localStorage.setItem(KEY, this.tag); } catch { /* it lasts until the page closes */ }
+    return this.tag;
   }
 }

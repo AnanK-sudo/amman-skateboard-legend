@@ -91,6 +91,6 @@ describe('ResultScreen', () => {
     screen.setPlace({ made: null, ahead: null, before: { run: 0, combo: 0 } }, 'ANAN');
     expect(document.querySelector<HTMLElement>('.tag-row')!.hidden).toBe(true);
     expect(document.querySelector<HTMLElement>('.result-medal')!.hidden).toBe(true);
-    expect(screen.root.textContent).toContain('Not on the board.');
+    expect(screen.root.textContent).toContain('No new place on the board.');
   });
 });

@@ -274,6 +274,8 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
 .board td:nth-child(3), .board td:nth-child(5), .board .house td { color: var(--stone); }
 .board th:nth-child(5), .board td:nth-child(5) { text-align: right; width: 120px; font-variant-numeric: tabular-nums; }
 .board .mine td { background: var(--paper); color: var(--ink); border-top-color: var(--ink); }
+/* Not the eleventh: there are others in between */
+.board .further td { border-top: 8px solid var(--ink); background-clip: padding-box; }
 
 .result-medal { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 22px; margin: 14px 0 16px; }
 .panel .result-place { font-weight: 700; font-size: 24px; line-height: 1.2; color: var(--paper); }

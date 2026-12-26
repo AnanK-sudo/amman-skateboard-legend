@@ -110,7 +110,7 @@ describe('RunBoards', () => {
 
   it('a store that fails does not take the run down with it', async () => {
     const down = () => Promise.reject(new Error('down'));
-    const b = new RunBoards({ submit: down, top: down, around: down });
+    const b = new RunBoards({ shared: false, start: () => {}, mine: () => Promise.reject(new Error()), submit: down, top: down, around: down });
     b.begin('street');
     await settle();
     expect(b.rival.line(0)).toBeNull();

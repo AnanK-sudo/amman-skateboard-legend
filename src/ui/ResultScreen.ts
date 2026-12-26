@@ -59,7 +59,9 @@ export class ResultScreen extends Screen {
     this.score.textContent = num(r.score);
     this.medal.hidden = !medal;
     if (medal) this.medal.replaceChildren(...(medal.medal ? [medalBadge(medal.medal)] : []), toNextMedal(medal));
-    this.place.textContent = this.beat.textContent = '';
+    // It has to reach the board first
+    this.place.textContent = 'Handing it in.';
+    this.beat.textContent = '';
     this.tagRow.hidden = true;
     this.stats.replaceChildren(...([['Best combo', r.bestCombo], ['Tricks', r.tricks], ['Bails', r.bails]] as const).map(([label, v]) => el('div', null, el('b', null, num(v)), label)));
     this.forgetFocus();
