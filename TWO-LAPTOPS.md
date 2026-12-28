@@ -12,8 +12,8 @@ Claude: read this whole file at the start of every session, on either laptop. Fo
 Overwrite this section at the end of every session. It stands in for Claude's memory, which stays on the laptop where it was written.
 
 - **Updated:** 2026-12-28, laptop B
-- **Branch with the latest work:** `claude/project-thread-i2itd1` (phones). Everything else is on `main`
-- **Live:** https://skate.var.it.com, at `5ceb92e` (the visual upgrade, The Wadi, the grind fix, then traffic through the whole town and the east end, then the wheels, plates and the square round the pitch, then coffee shifts and The East End, then the shop and the fast lifts, then the sky, hills, water and lens round; deployed 2026-12-26). Run `npm ci` after pulling: `n8ao` is a new package.
+- **Branch with the latest work:** `main`
+- **Live:** https://skate.var.it.com, same as `main` (the visual upgrade, The Wadi, the grind fix, then traffic through the whole town and the east end, then the wheels, plates and the square round the pitch, then coffee shifts and The East End, then the shop and the fast lifts, then the sky, hills, water and lens round, then the phone version; deployed 2026-12-29). Run `npm ci` after pulling: `n8ao` is a new package.
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done. Deploying from it needs the two Windows fixes under "Deploy".
 - **Feel-check fixes, five pieces.** Designs and plans are in `docs/superpowers/`:
   1. Ramps: merged (PR #2), live.
@@ -59,7 +59,7 @@ Overwrite this section at the end of every session. It stands in for Claude's me
 - **The East End (2026-12-26):** the car park and the pitch are a place of their own (`here` on a region in `worldLayout.ts`), with goals, spots and three gaps but no two-minute run.
 - **People in vehicles (2026-12-26):** `objects/cabin.ts` draws the inside of a car in its window, by ray, so parked cars merged into the scenery have it too. Seats are data. Buses are lit at night.
 - **Small things** are merged apart and left out past 95 and 160 m (`SPECKS` in `bakeStatic.ts`, `OpenWorld.cull`), about a third fewer draws in Old Amman. The camera looks past poles (`sightHit`). Quality Low keeps the sun casting with its shadow at zero: switching `castShadow` recompiled every material.
-- **Phones (2026-12-28), on the branch `claude/project-thread-i2itd1`, not merged or deployed yet:** upright shows "Turn your phone sideways"; Anan does not want a portrait layout.
+- **Phones (2026-12-28), merged (PR #14):** upright shows "Turn your phone sideways"; Anan does not want a portrait layout.
   - Touch: `TouchControls.ts` is one layer over the picture that takes every finger (floating stick on the left 38%, six pads, drag to look, tap the points to bank). It presses the same keys a keyboard would. `tricks(keys)` and `brakes` decide when up and down mean a trick and not pushing or braking.
   - Rules that hold on touch only, in `main.ts`: one push up cruises, spins settle on half turns (`Skater.easySpin`), no falls from walls or late flips until the first four hints are done (`hints.early`), a combo on a ramp banks after 4 s with no trick.
   - Look: all phone styles are under `.has-touch` at the end of `ui.css`. The HUD keeps to the edges; one small line for tricks. Menus are cut in parts by `partChips`.
