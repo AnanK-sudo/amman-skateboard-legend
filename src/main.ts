@@ -105,7 +105,7 @@ import { jd } from '@/ui/CoffeeHud';
 import type { ShiftResult } from '@/progression/coffee/CoffeeShift';
 import { BoardsMenu } from '@/ui/BoardsMenu';
 import { TouchControls, isTouch } from '@/ui/TouchControls';
-import { fillScreen, keepAwake } from '@/ui/phone';
+import { catchBack, fillScreen, keepAwake } from '@/ui/phone';
 import { keyNames } from '@/ui/dom';
 
 // --- Renderer and scene ---
@@ -323,10 +323,13 @@ const hints = touch ? new Hints([
   { text: 'Slide it sideways to steer', done: () => did.has('steer') },
   { text: 'Hold [Space], let go to jump', done: () => did.has('ollie') },
   { text: 'Tap [J] for a kickflip', done: () => did.has('flip') },
+  { text: 'Slide it down to brake', done: () => did.has('brake') },
   { text: 'Two tricks in a row multiply', done: () => did.has('combo') },
+  { text: 'Tap the points to bank them', done: () => did.has('bank') },
   { text: 'Hold [F] near a rail', done: () => did.has('grind') },
   { text: 'In the air, slide sideways to spin', done: () => did.has('spin') },
   { text: '[Shift] rolls on two wheels', done: () => did.has('manual') },
+  { text: 'Off a ramp, tap [K] in the air', done: () => did.has('move') },
   { text: 'Pause to try a two-minute run', done: () => did.has('run') },
 ], true, 'anan_skate_hints_touch') : new Hints([
   { text: '[W] to push, [A] [D] to steer', done: () => did.has('push') },
@@ -384,6 +387,7 @@ function play(): void {
   hud.setVisible(true);
   if (touch) {
     touch.setVisible(true);
+    catchBack(pause);
     void fillScreen();
     void keepAwake(true);
   }
@@ -466,6 +470,8 @@ async function travel(to: (typeof zones)[number], then?: () => void, note = then
   }
   // Nobody rides a tray of coffee through a wall. What was earned so far is kept
   handIn();
+  // A run belongs to the part of town it started in
+  if (!then && run.active) { dropRun(); hud.tag('Run ended'); }
   hud.setClock(null);
   engine.pause();
   await cover.play(to.name, note, () => {
@@ -475,6 +481,15 @@ async function travel(to: (typeof zones)[number], then?: () => void, note = then
     then?.();
   });
   if (state === 'play') { input.clear(); engine.resume(); }
+}
+
+function dropRun(): void {
+  run.cancel();
+  runGoals.endRun();
+  word.reset();
+  hud.setClock(null);
+  setLight();
+  refreshScore();
 }
 
 function startRun(daily: DailyPlan | null = null): void {
@@ -544,10 +559,10 @@ function finishShift(): void {
 }
 
 const zoneChoices = zones.map(({ id, name }) => ({ id, name }));
-const pauseMenu = new PauseMenu(zoneChoices, {
+const pauseMenu = new PauseMenu(places.map(({ id, name }) => ({ id, name })), {
   onResume: play,
   onRun: () => { if (run.active) runAgain(); else startRun(); },
-  onEndRun: () => { dropCombo(); run.cancel(); runGoals.endRun(); word.reset(); hud.setClock(null); refreshScore(); play(); },
+  onEndRun: () => { dropCombo(); dropRun(); play(); },
   onShift: () => { if (!coffee.shift.active) { startShift(null); return; } dropCombo(); play(); finishShift(); },
   onBoards: () => openFrom(pauseMenu, boardsMenu),
   onGoals: () => openFrom(pauseMenu, goalsMenu),
@@ -555,7 +570,7 @@ const pauseMenu = new PauseMenu(zoneChoices, {
   onShop: () => openFrom(pauseMenu, shopMenu, 'rider'),
   onTricks: () => openFrom(pauseMenu, trickList),
   onSettings: () => openFrom(pauseMenu, settingsMenu),
-  onTravel: (id) => void travel(zones.find((z) => z.id === id)!),
+  onTravel: (id) => void travel(places.find((z) => z.id === id)!),
   onQuit: () => { pauseMenu.hide(); toTitle(); },
 });
 const mainMenu = new MainMenu(zoneChoices, zone.id, {
@@ -609,6 +624,7 @@ customizeMenu.addStanceToggle(save.stance, (stance) => {
   SaveManager.save(save);
   skaterModel.setStance(stance);
 });
+if (onPhone) customizeMenu.splitParts();
 const shopMenu: ShopMenu = new ShopMenu(wallet, {
   show: dressUp,
   board: () => save.equippedBoard,
@@ -619,7 +635,7 @@ const shopMenu: ShopMenu = new ShopMenu(wallet, {
     customizeMenu.refreshDecks(save.equippedBoard);
     showMoney();
   },
-}, () => closeTo(shopMenu));
+}, () => closeTo(shopMenu), onPhone);
 showMoney();
 let portraitsMade = false;
 async function makePortraits(): Promise<void> {
@@ -706,7 +722,8 @@ function readInput(flipHeld: string | null, stall: string | null): SkaterInput {
   return {
     flipHeld, stall,
     wallHeld: input.isDown('KeyF'),
-    forward: input.isDown('KeyW'), backward: input.isDown('KeyS'), left: input.isDown('KeyA'), right: input.isDown('KeyD'),
+    // Balancing and landings read down as it is; rolling along it may only be the way to a trick
+    forward: input.isDown('KeyW'), backward: input.isDown('KeyS') && (!touch || touch.brakes || skater.isAirborne || skater.manualTrick !== null), left: input.isDown('KeyA'), right: input.isDown('KeyD'),
     ollieHeld: input.isDown('Space'), spinLeft: input.isDown('KeyQ'), spinRight: input.isDown('KeyE'),
   };
 }
@@ -726,15 +743,17 @@ function dropCombo(): void {
   hud.updateCombo([], 0, 0, null);
 }
 
+const BAIL_WORDS: Record<BailReason, string> = { unfinished: 'Trick not finished', grab: 'Still holding the grab', crooked: 'Landed crooked', drop: 'Too big a drop', wall: 'Hit too hard', manual: 'Lost balance' };
+
 /** Rider and board separate; the combo is lost. A wall hit passes the speed it was hit at */
-function bail(reason: BailReason, impactSpeed?: number): void {
+function bail(reason: BailReason, impactSpeed?: number, why = BAIL_WORDS[reason]): void {
   riderMode.bail(reason, impactSpeed);
   cityTricks.forget();
   endGrind();
   dropCombo();
   special.bail(skater.rider.meterKept);
   style.bail();
-  hud.say('Bail', { tone: 'bail' });
+  hud.say(touch ? why : 'Bail', { tone: 'bail' });
   audio.playBail();
   cameraShake.trigger(0.4);
   timeWarp.cancel();
@@ -819,7 +838,9 @@ function showGoals(): void {
   const open = goals.getForZone(coffee.shift.active ? TOWN : zone.id).filter((g) => !goals.isCompleted(g.id)).map((g) => ({ id: g.id, text: g.description, progress: goals.getProgress(g.id), target: g.target, combo: g.type === 'combo_score' }));
   // One big combo to aim for at a time: the next one up
   const combos = open.filter((g) => g.combo).sort((a, b) => a.target - b.target).slice(1);
-  hud.setGoals(open.filter((g) => !combos.includes(g)).sort((a, b) => b.progress / b.target - a.progress / a.target));
+  // One far above the best so far waits behind what is in reach
+  const far = (g: (typeof open)[number]) => Number(g.combo && g.target > Math.max(2000, save.bestCombo * 3));
+  hud.setGoals(open.filter((g) => !combos.includes(g)).sort((a, b) => far(a) - far(b) || b.progress / b.target - a.progress / a.target));
 }
 
 function refreshScore(): void { hud.updateScore(run.active ? run.current.score : sessionScore); }
@@ -886,6 +907,11 @@ function finishRun(): void {
 /** The rider on screen, for the boards */
 function riderId(): string { return skinById(save.skin, skins).id; }
 
+const TRICK_KEYS = ['Space', 'KeyJ', 'KeyL', 'KeyF', 'KeyK', 'ShiftLeft'];
+/** Seconds since one of those was down, and when a phone's rider counts as only rolling */
+let idle = 0;
+const IDLE_RAMP = 4;
+
 /** One step on the board: tricks, grinds, landings, bails */
 function ride(delta: number): void {
   const presses = readTricks(touch?.tricks(input) ?? input);
@@ -919,6 +945,7 @@ function ride(delta: number): void {
     if (skater.speed > 3 && (input.isDown('KeyA') || input.isDown('KeyD'))) did.add('steer');
     if (skater.isAirborne && (input.isDown('KeyQ') || input.isDown('KeyE'))) did.add('spin');
     if (run.active) did.add('run');
+    if (skater.braking && skater.speed > 1) did.add('brake');
   }
   if (skater.manualTrick !== null) did.add('manual');
   airTime = skater.isAirborne ? airTime + delta : airTime;
@@ -986,16 +1013,19 @@ function ride(delta: number): void {
   // --- Bails: botched landings, hard wall hits, lost balance ---
   const wallHit = skater.consumeWallHit();
   // Whoever is still finding the stick only stops at a wall
-  const wallBail = wallHit && !(touch && settings.values.hints && hints.early) ? judgeWallHit(wallHit.before, wallHit.after, skater.rider, skater.isAirborne && skater.feet.y - (groundHit(physics.world, skater.feet.x, skater.feet.z, skater.feet.y + 0.1)?.y ?? 0) > OFF_GROUND) : null;
+  const learning = touch !== null && settings.values.hints && hints.early;
+  const wallBail = wallHit && !learning ? judgeWallHit(wallHit.before, wallHit.after, skater.rider, skater.isAirborne && skater.feet.y - (groundHit(physics.world, skater.feet.x, skater.feet.z, skater.feet.y + 0.1)?.y ?? 0) > OFF_GROUND) : null;
   if (wallHit && !wallBail && wallHit.before > BUMP_HEARD && wallHit.after < wallHit.before * 0.5) audio.playLand(Math.min(1, wallHit.before / 9));
   if (wallHit && wallBail) bail(wallBail, wallHit.before);
   else if (skater.consumeManualFail()) bail('manual');
-  else if (skater.consumeGrindFail() || street.lost) bail('crooked');
+  else if (skater.consumeGrindFail() || street.lost) bail('crooked', undefined, BAIL_WORDS.manual);
   else {
     const landing = skater.consumeLanding();
     if (landing) {
       const verdict = judgeLanding(landing.snapshot, skater.rider);
-      if (!verdict.clean) bail(verdict.reason);
+      // A first flip pressed too late is let off, and says so
+      if (!verdict.clean && learning && verdict.reason === 'unfinished') { skater.landClean(0); hud.say('Flip sooner'); }
+      else if (!verdict.clean) bail(verdict.reason);
       else land(landing);
     }
     if (skater.wallRiding) trickSystem.extend(skater.speed * delta * GRIND_METRE);
@@ -1010,7 +1040,9 @@ function ride(delta: number): void {
     if (skater.stallTrick !== null) trickSystem.extend(delta * STALL_SECOND);
   }
   // Only plain riding runs the combo down, and then it is banked
-  const linking = skater.isAirborne || skater.grindType !== null || skater.manualTrick !== null || skater.onRamp || skater.stallTrick !== null || cityTricks.linking || street.passed;
+  // With thumbs only, a half-pipe rolls on by itself: up and down it with no trick for a while is plain riding too
+  idle = TRICK_KEYS.some((k) => input.isDown(k)) ? 0 : idle + delta;
+  const linking = ((skater.isAirborne || skater.onRamp) && !(touch && idle > IDLE_RAMP)) || skater.grindType !== null || skater.manualTrick !== null || skater.stallTrick !== null || cityTricks.linking || street.passed;
   if (comboWindow.update(delta, trickSystem.comboActive, linking, skater.rider.flow)) cashOut();
   special.update(delta, trickSystem.comboActive);
   safeSpot.update(delta, skater);
@@ -1196,7 +1228,7 @@ function updatePlay(rawDelta: number): void {
   reportLanded();
   const cart = riding && !run.active && !trickSystem.comboActive ? coffee.cartAt(skater.position) : null;
   if (cart && (input.justPressed('Enter') || (input.justPressed('KeyF') && skater.speed < 4))) startShift(cart);
-  else if (input.justPressed('Enter')) cashOut();
+  else if (input.justPressed('Enter')) { if (trickSystem.comboActive) did.add('bank'); cashOut(); }
 
   const pose = riderMode.pose();
   drawRider(delta, pose);
@@ -1215,7 +1247,7 @@ function updatePlay(rawDelta: number): void {
   hud.setBalance(balance, rail === null ? ['S', 'W'] : ['A', 'D']);
   const bumper = riding && cityTricks.inReach && !did.has('skitch') ? 'Hold [F] to grab the bumper' : null;
   const offer = cart ? touch ? 'Start a coffee shift' : '[F] starts a coffee shift' : null;
-  const hint = offer ?? (settings.values.hints && riding && !(touch && (run.active || coffee.shift.active)) ? bumper ?? hints.update(delta) : null);
+  const hint = offer ?? (settings.values.hints && riding && !(touch && (run.active || coffee.shift.active || skater.isAirborne)) ? bumper ?? hints.update(delta) : null);
   touch?.update({ riding, walking: riderMode.mode === 'walking', airborne: riding && skater.isAirborne && skater.grindType === null, special: special.ready });
   if (touch) hud.setPrompt(riding && balance === null && !trickSystem.comboActive ? hint : null, offer !== null);
   else hud.setPrompt(riderMode.canMount ? '[E] back on the board' : riderMode.mode === 'walking' ? 'Walk to your board, or [R] to be back on it now' : balance === null && !trickSystem.comboActive ? hint : null);

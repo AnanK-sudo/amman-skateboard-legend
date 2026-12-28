@@ -20,6 +20,8 @@ const FLICK = 350;
 const SPIN_AFTER = 90;
 /** Milliseconds from letting go of jump until the board is off the ground */
 const POP = 60;
+/** Down has to be held this long with no button before it brakes: shorter, it picks a trick */
+const BRAKE_AFTER = 200;
 /** A finger that moved less than this, for less time than this, tapped */
 const TAP_MOVE = 10, TAP_TIME = 300;
 
@@ -86,6 +88,8 @@ export class TouchControls {
   private middle = { x: 0, y: 0 };
   private stickHeld = new Set<string>();
   private upSince = -Infinity;
+  /** Down with nothing else going on since then */
+  private downSince = Infinity;
   private sideSince = 0;
   private airborne = false;
   /** Up, and sideways, were let go or pressed anew since the wheels left the ground */
@@ -253,9 +257,14 @@ export class TouchControls {
     const spin = s.riding && s.airborne && this.airSide && performance.now() - this.sideSince > SPIN_AFTER;
     setKey('KeyQ', spin && this.stickHeld.has('KeyA'));
     setKey('KeyE', spin && this.stickHeld.has('KeyD'));
+    if (!this.stickHeld.has('KeyS') || s.airborne || [...this.fingers.values()].some((f) => f.on === 'pad')) this.downSince = Infinity;
+    else this.downSince = Math.min(this.downSince, performance.now());
     this.setWalking(!s.riding, s.walking);
     this.move.node.classList.toggle('ready', s.special);
   }
+
+  /** Down is the brake, not the way to a trick */
+  get brakes(): boolean { return performance.now() - this.downSince > BRAKE_AFTER; }
 
   /** On foot there is one thing to do: get back on */
   private setWalking(on: boolean, can = false): void {

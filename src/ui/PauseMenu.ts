@@ -26,6 +26,9 @@ export class PauseMenu extends Screen {
   private readonly endRun: HTMLButtonElement;
   private readonly shift: HTMLButtonElement;
 
+  /** Another part of town would end the run, so it is offered after it */
+  private readonly go: HTMLElement[];
+
   constructor(zones: ZoneChoice[], cb: PauseMenuCallbacks) {
     super('pause', 'Paused');
     this.setOnBack(cb.onResume);
@@ -34,6 +37,7 @@ export class PauseMenu extends Screen {
     this.run = button('', cb.onRun);
     this.endRun = button('End the run', cb.onEndRun);
     this.shift = button('', cb.onShift);
+    this.go = [el('h3', null, 'Go to'), el('div.row', null, ...zones.map((z) => el('button.chip', { type: 'button', onclick: () => cb.onTravel(z.id) }, z.name)))];
     this.root.append(el('div.panel', null,
       el('h2', null, 'Paused'),
       this.stats,
@@ -46,8 +50,7 @@ export class PauseMenu extends Screen {
       button('Settings', cb.onSettings),
       button('Main menu', cb.onQuit),
       el('div.spacer'),
-      el('h3', null, 'Go to'),
-      el('div.row', null, ...zones.map((z) => el('button.chip', { type: 'button', onclick: () => cb.onTravel(z.id) }, z.name))),
+      ...this.go,
     ));
   }
 
@@ -59,6 +62,8 @@ export class PauseMenu extends Screen {
     ] as const).map(([label, value]) => el('div', null, el('b', null, value), label)));
     this.run.textContent = running ? 'Restart the run' : 'Two-minute run';
     this.endRun.hidden = !running;
+    this.shift.hidden = running;
+    for (const n of this.go) n.hidden = running;
     this.shift.textContent = shift ? 'End the shift' : 'Coffee shift';
     this.forgetFocus();
     this.show();

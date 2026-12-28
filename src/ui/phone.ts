@@ -12,6 +12,17 @@ export async function fillScreen(): Promise<void> {
   } catch { /* played in the page instead */ }
 }
 
+let caught = false, back = (): void => {};
+
+/** The phone's back button does this once instead of leaving the game */
+export function catchBack(does: () => void): void {
+  back = does;
+  if (caught) return;
+  caught = true;
+  history.pushState({ playing: true }, '');
+  window.addEventListener('popstate', () => { caught = false; back(); }, { once: true });
+}
+
 /** The screen stays on while riding: a thumb resting on the glass does not always count as use */
 export async function keepAwake(on: boolean): Promise<void> {
   try {
