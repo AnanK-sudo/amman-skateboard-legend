@@ -52,21 +52,46 @@ const GROUPS: [string, Row[]][] = [
   ]],
 ];
 
+/** What thumbs do otherwise than fingers on keys. Null: that part is not on a phone */
+const PHONE_GROUPS: Record<string, Row[]> = {
+  Ride: [
+    ['[W]', 'Push. You keep rolling after', ''], ['[S]', 'Brake', ''], ['[A] [D]', 'Steer', ''],
+    ['[Space]', 'Hold, then let go: ollie', 50], ['[Space] [J]', 'Slide the thumb across: jump into a flip', ''],
+    ['[A] [D]', 'Pushed in the air: spin, 180 to 900', 'x1.5 to x5'],
+    ['[W]', 'As a direction for a trick: flick it', ''],
+    ['The score', 'Tap it to bank the combo now', ''], ['The street', 'Drag it to look around', ''],
+  ],
+  'On foot and the rest': [
+    ['The stick', 'Walk. All the way is running', ''], ['Get on', 'Back on the board, from anywhere', ''],
+    ['Pause', 'Other parts of town, camera, this list', ''],
+  ],
+};
+
 export class TrickList extends Screen {
-  constructor(onDone: () => void) {
+  /** phone: names what thumbs do, one part at a time */
+  constructor(onDone: () => void, phone = false) {
     super('tricks', 'Tricks and controls');
     this.setOnBack(onDone);
     this.backKeys = ['KeyT'];
     const done = button('Done', onDone);
     done.dataset.first = '';
-    const columns = el('div.columns', null, ...GROUPS.map(([title, rows]) => el('section', null, el('h3', null, title),
+    const columns = el('div.columns', null, ...GROUPS.map(([title, rows]) => [title, (phone && PHONE_GROUPS[title]) || rows] as const).map(([title, rows]) => el('section', null, el('h3', null, title),
       el('div.keys', null, ...rows.flatMap(([keys, name, pts]) => [
         el('span', null, ...withKeys(keys)), el('span', null, name), el('span', null, typeof pts === 'number' ? pts.toLocaleString('en') : pts),
       ])))));
     columns.style.marginTop = '22px';
+    let picks: HTMLElement | null = null;
+    if (phone) {
+      const parts = [...columns.children] as HTMLElement[];
+      const chips = parts.map((_, i) => el('button.chip', { type: 'button', onclick: () => open(i) }, GROUPS[i][0].split(',')[0]));
+      const open = (at: number) => parts.forEach((p, i) => { p.hidden = i !== at; chips[i].setAttribute('aria-pressed', String(i === at)); });
+      open(0);
+      picks = el('div.row.picks', null, ...chips);
+    }
     this.root.append(el('div.panel', null,
       el('h2', null, 'Tricks and controls'),
       el('p', null, 'Link tricks before the bar runs out. Every different trick adds one to the multiplier, and repeats are worth half. A trick you lean on goes stale until you land others.'),
+      picks,
       columns,
       done,
     ));

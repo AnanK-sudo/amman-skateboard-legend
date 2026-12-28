@@ -1,64 +1,298 @@
 import { setKey } from '@/core/Gamepad';
+import type { Keys } from '@/player/tricks/TrickInput';
 import { el } from './dom';
 
-const STICK_REACH = 46;
-const STICK_ON = 0.4;
+/** Pixels from the middle of the stick to full tilt */
+const STICK_REACH = 40;
+/** Tilt at which it starts to count, and under which it stops */
+const STICK_ON = 0.35, STICK_OFF = 0.25;
+/** Edges between straight up, up and to the side, to the side, down and to the side, straight down. Degrees from up */
+const SECTORS = [34, 62, 118, 148] as const;
+/** The tilt must go this far past an edge to change its mind */
+const SECTOR_KEEP = 5;
+/** The left part of the screen belongs to the stick */
+const STICK_ZONE = 0.38;
+/** A thumb this near a button, in pixels, means it */
+const NEAR = 11;
+/** A push up this recent is a direction for a trick. Held longer it is only pushing along */
+const FLICK = 350;
+/** Held to the side this long in the air it spins; shorter, it only picks a trick */
+const SPIN_AFTER = 90;
+/** Milliseconds from letting go of jump until the board is off the ground */
+const POP = 60;
+/** A finger that moved less than this, for less time than this, tapped */
+const TAP_MOVE = 10, TAP_TIME = 300;
 
-/** label, key, right and bottom offsets in px, small */
-const BUTTONS: [string, string, number, number, boolean][] = [
-  ['Jump', 'Space', 24, 30, false], ['Flip', 'KeyJ', 104, 22, false], ['Grab', 'KeyL', 34, 110, false], ['Grind', 'KeyF', 112, 102, false],
-  ['Move', 'KeyK', 190, 66, false], ['Manual', 'ShiftLeft', 188, 4, true], ['Spin L', 'KeyQ', 120, 186, true], ['Spin R', 'KeyE', 50, 192, true],
-  ['Cruise', 'KeyC', 196, 150, true],
+interface Pad { label: string; code: string; /** Middle, from the bottom right corner */ right: number; bottom: number; r: number }
+
+/** The four that every trick needs in a ring round the thumb, the other two further in */
+const PADS: Pad[] = [
+  { label: 'Jump', code: 'Space', right: 46, bottom: 46, r: 31 },
+  { label: 'Flip', code: 'KeyJ', right: 114, bottom: 36, r: 27 },
+  { label: 'Grab', code: 'KeyL', right: 36, bottom: 116, r: 27 },
+  { label: 'Grind', code: 'KeyF', right: 100, bottom: 100, r: 27 },
+  { label: 'Manual', code: 'ShiftLeft', right: 173, bottom: 40, r: 22 },
+  { label: 'Move', code: 'KeyK', right: 160, bottom: 98, r: 22 },
 ];
+
+const STICK_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+
+type Button = { node: HTMLButtonElement; code: string | null; r: number; tap?: () => void };
+type Finger =
+  | { on: 'stick' }
+  | { on: 'pad'; button: Button }
+  | { on: 'tap'; button: Button }
+  | { on: 'view'; x: number; y: number; fromX: number; fromY: number; at: number };
 
 export const isTouch = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0;
 
-/** Stick and buttons for phones. They press the same keys a keyboard would */
+/** What the stick says, x to the right and y down, both -1 to 1, as the keys it holds. was: what it held before */
+export function stickKeys(x: number, y: number, was: ReadonlySet<string>): Set<string> {
+  const tilt = Math.hypot(x, y), keys = new Set<string>();
+  if (tilt < (was.size ? STICK_OFF : STICK_ON)) return keys;
+  const angle = Math.atan2(Math.abs(x), -y) * 180 / Math.PI;
+  const up = was.has('KeyW'), down = was.has('KeyS'), side = was.has('KeyA') || was.has('KeyD');
+  const old = !was.size ? -1 : up ? (side ? 1 : 0) : down ? (side ? 3 : 4) : 2;
+  let now = SECTORS.findIndex((edge) => angle < edge);
+  if (now < 0) now = SECTORS.length;
+  if (old >= 0 && now !== old && Math.abs(angle - SECTORS[Math.min(now, old)]) < SECTOR_KEEP && Math.abs(now - old) === 1) now = old;
+  if (now < 2) keys.add('KeyW');
+  if (now > 2) keys.add('KeyS');
+  if (now > 0 && now < 4) keys.add(x < 0 ? 'KeyA' : 'KeyD');
+  return keys;
+}
+
+export interface TouchState {
+  riding: boolean;
+  walking: boolean;
+  airborne: boolean;
+  /** A signature move is waiting */
+  special: boolean;
+}
+
+/**
+ * Stick and buttons for phones. They press the same keys a keyboard would.
+ * One layer takes every finger, so none reaches the page: it cannot zoom, scroll or select while playing.
+ */
 export class TouchControls {
   private readonly root = el('div.touch');
+  private readonly knob = el('i');
+  private readonly stick = el('div.touch-stick', null, this.knob);
+  private readonly buttons: Button[];
+  private readonly move: Button;
+  private readonly board: Button;
+  private readonly fingers = new Map<number, Finger>();
+  /** Middle of the stick under the thumb */
+  private middle = { x: 0, y: 0 };
+  private stickHeld = new Set<string>();
+  private upSince = -Infinity;
+  private sideSince = 0;
+  private airborne = false;
+  /** Up, and sideways, were let go or pressed anew since the wheels left the ground */
+  private airUp = false;
+  private airSide = false;
+  private look = { x: 0, y: 0 };
+  private late = 0;
+  /** Full tilt: on foot that is running */
+  far = false;
 
-  private readonly reset = el('button.small', { type: 'button', onclick: () => { setKey('KeyR', true); setKey('KeyR', false); } }, 'Reset');
-
-  constructor() {
-    const knob = el('i'), stick = el('div.touch-stick', null, knob);
-    const aim = (e: PointerEvent) => {
-      const r = stick.getBoundingClientRect();
-      let x = (e.clientX - r.left - r.width / 2) / STICK_REACH, y = (e.clientY - r.top - r.height / 2) / STICK_REACH;
-      const len = Math.max(1, Math.hypot(x, y));
-      x /= len; y /= len;
-      knob.style.translate = `${x * STICK_REACH}px ${y * STICK_REACH}px`;
-      setKey('KeyA', x < -STICK_ON); setKey('KeyD', x > STICK_ON); setKey('KeyW', y < -STICK_ON); setKey('KeyS', y > STICK_ON);
-    };
-    stick.addEventListener('pointerdown', (e) => { stick.setPointerCapture(e.pointerId); aim(e); });
-    stick.addEventListener('pointermove', (e) => { if (stick.hasPointerCapture(e.pointerId)) aim(e); });
-    const rest = () => { knob.style.translate = ''; for (const k of ['KeyA', 'KeyD', 'KeyW', 'KeyS']) setKey(k, false); };
-    stick.addEventListener('pointerup', rest);
-    stick.addEventListener('pointercancel', rest);
-
-    const buttons = BUTTONS.map(([label, code, right, bottom, small]) => {
-      const b = el('button', { type: 'button' }, label);
-      if (small) b.classList.add('small');
-      b.style.right = `calc(2vw + ${right}px)`;
-      b.style.bottom = `calc(4vh + ${bottom}px)`;
-      const set = (down: boolean) => { setKey(code, down); b.classList.toggle('on', down); };
-      b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); set(true); });
-      b.addEventListener('pointerup', () => set(false));
-      b.addEventListener('pointercancel', () => set(false));
-      return b;
+  constructor(cb: { onBoard: () => void }) {
+    const pads = PADS.map((p): Button => {
+      const node = this.button(p.label, 'pad', p.r);
+      node.style.right = `calc(var(--safe-r) + ${p.right - p.r}px)`;
+      node.style.bottom = `calc(var(--safe-b) + ${p.bottom - p.r}px)`;
+      return { node, code: p.code, r: p.r };
     });
-    const pause = el('button.small', { type: 'button', onclick: () => { setKey('Escape', true); setKey('Escape', false); } }, 'Pause');
-    pause.style.cssText = 'left: 50%; translate: -50%; top: 10px;';
-    this.reset.style.cssText = 'left: 50%; translate: 40px; top: 10px;';
-    this.reset.hidden = true;
-    this.root.append(stick, ...buttons, pause, this.reset);
-    document.body.append(el('div.turn-phone', null, el('i'), 'Turn your phone sideways'));
-    this.root.hidden = true;
-    document.body.append(this.root);
+    this.move = pads.find((p) => p.code === 'KeyK')!;
+    const pause = this.button('', 'pause', 18);
+    pause.setAttribute('aria-label', 'Pause');
+    this.board = { node: this.button('Get on', 'board', 38), code: null, r: 38, tap: cb.onBoard };
+    this.buttons = [...pads, this.board, { node: pause, code: null, r: 18, tap: () => { setKey('Escape', true); setKey('Escape', false); } }];
+    this.root.append(this.stick, ...this.buttons.map((b) => b.node));
+    document.body.append(el('div.turn-phone', null, el('i'), 'Turn your phone sideways'), this.root);
+
+    this.root.addEventListener('pointerdown', this.onDown);
+    this.root.addEventListener('pointermove', this.onMove);
+    for (const kind of ['pointerup', 'pointercancel'] as const) this.root.addEventListener(kind, this.onUp);
+    // No made-up click after a touch: it would press whatever menu has just opened under the finger
+    this.root.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
     this.root.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.setVisible(false);
+    this.setWalking(false);
   }
 
-  /** The way back onto the board after a fall */
-  setReset(on: boolean): void { if (this.reset.hidden === on) this.reset.hidden = !on; }
+  private button(label: string, kind: string, r: number): HTMLButtonElement {
+    const node = el(`button.touch-${kind}` as 'button', { type: 'button', tabIndex: -1 }, label);
+    node.style.width = node.style.height = `${r * 2}px`;
+    return node;
+  }
 
-  setVisible(on: boolean): void { this.root.hidden = !on; this.root.style.display = on ? '' : 'none'; }
+  /** The button under a finger, or the closest one it nearly hit */
+  private hit(x: number, y: number): Button | null {
+    let best: Button | null = null, least = NEAR;
+    for (const b of this.buttons) {
+      const r = b.node.getBoundingClientRect();
+      if (r.width === 0) continue;
+      const d = Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) - r.width / 2;
+      if (d < least) { best = b; least = d; }
+    }
+    return best;
+  }
+
+  private onDown = (e: PointerEvent): void => {
+    try { this.root.setPointerCapture(e.pointerId); } catch { /* already up again */ }
+    const { clientX: x, clientY: y } = e, button = this.hit(x, y);
+    if (button?.tap) {
+      this.fingers.set(e.pointerId, { on: 'tap', button });
+      button.node.classList.add('on');
+    } else if (button) {
+      this.fingers.set(e.pointerId, { on: 'pad', button });
+      this.press(button, true);
+    } else if (x < window.innerWidth * STICK_ZONE && ![...this.fingers.values()].some((f) => f.on === 'stick')) {
+      this.fingers.set(e.pointerId, { on: 'stick' });
+      this.middle = { x, y };
+      this.stick.classList.add('on');
+      this.stick.style.left = `${x}px`;
+      this.stick.style.top = `${y}px`;
+      this.aim(x, y);
+    } else this.fingers.set(e.pointerId, { on: 'view', x, y, fromX: x, fromY: y, at: e.timeStamp });
+  };
+
+  private onMove = (e: PointerEvent): void => {
+    const f = this.fingers.get(e.pointerId), { clientX: x, clientY: y } = e;
+    if (!f) return;
+    if (f.on === 'stick') this.aim(x, y);
+    else if (f.on === 'pad') {
+      // A thumb slides from one button to the next: jump into flip is one stroke
+      const next = this.hit(x, y);
+      if (!next || next === f.button || next.tap) return;
+      const popped = f.button.code === 'Space';
+      this.press(f.button, false);
+      f.button = next;
+      next.node.classList.add('on');
+      // Letting go of jump is the jump: the trick counts once the wheels are up
+      if (popped) this.late = window.setTimeout(() => this.press(next, f.button === next && this.fingers.get(e.pointerId) === f, true), POP);
+      else this.press(next, true);
+    } else if (f.on === 'view') {
+      this.look.x += x - f.x;
+      this.look.y += y - f.y;
+      f.x = x;
+      f.y = y;
+    }
+  };
+
+  private onUp = (e: PointerEvent): void => {
+    const f = this.fingers.get(e.pointerId);
+    this.fingers.delete(e.pointerId);
+    if (!f) return;
+    if (f.on === 'stick') this.rest();
+    else if (f.on === 'pad') this.press(f.button, false);
+    else if (f.on === 'tap') {
+      f.button.node.classList.remove('on');
+      if (e.type === 'pointerup' && this.hit(e.clientX, e.clientY) === f.button) f.button.tap!();
+    } else if (e.type === 'pointerup' && e.timeStamp - f.at < TAP_TIME && Math.hypot(e.clientX - f.fromX, e.clientY - f.fromY) < TAP_MOVE) this.tapHud(e.clientX, e.clientY);
+  };
+
+  /** The combo banks when tapped, and an offer is taken */
+  private tapHud(x: number, y: number): void {
+    const on = [...document.querySelectorAll('#hud .hud-combo:not([hidden]), #hud .hud-prompt.offer:not([hidden])')].some((n) => {
+      const r = n.getBoundingClientRect();
+      return x > r.left - NEAR && x < r.right + NEAR && y > r.top - NEAR && y < r.bottom + NEAR;
+    });
+    if (on) { setKey('Enter', true); setKey('Enter', false); }
+  }
+
+  /** tap: with the finger gone already, the key still goes down for a moment */
+  private press(b: Button, down: boolean, tap = false): void {
+    b.node.classList.toggle('on', down);
+    if (tap && !down) { setKey(b.code!, true); window.setTimeout(() => setKey(b.code!, false), POP); return; }
+    setKey(b.code!, down);
+  }
+
+  private aim(px: number, py: number): void {
+    let x = (px - this.middle.x) / STICK_REACH, y = (py - this.middle.y) / STICK_REACH;
+    const len = Math.hypot(x, y);
+    if (len > 1) {
+      x /= len;
+      y /= len;
+      // The stick comes along with a thumb that wanders off, so the way back is never long
+      if (len > 1.5) {
+        this.middle = { x: px - x * STICK_REACH * 1.5, y: py - y * STICK_REACH * 1.5 };
+        this.stick.style.left = `${this.middle.x}px`;
+        this.stick.style.top = `${this.middle.y}px`;
+      }
+    }
+    this.knob.style.translate = `${x * STICK_REACH}px ${y * STICK_REACH}px`;
+    this.far = len > 0.85;
+    this.hold(stickKeys(x, y, this.stickHeld));
+  }
+
+  private hold(keys: Set<string>): void {
+    const now = performance.now(), side = (k: Set<string>) => (k.has('KeyA') ? 1 : k.has('KeyD') ? -1 : 0);
+    if (keys.has('KeyW') && !this.stickHeld.has('KeyW')) { this.upSince = now; this.airUp = this.airborne; }
+    if (side(keys) !== side(this.stickHeld)) { this.sideSince = now; this.airSide = this.airborne; }
+    this.stickHeld = keys;
+    for (const k of STICK_KEYS) setKey(k, keys.has(k));
+  }
+
+  private rest(): void {
+    this.knob.style.translate = '';
+    this.stick.classList.remove('on');
+    this.stick.style.left = this.stick.style.top = '';
+    this.far = false;
+    this.hold(new Set());
+  }
+
+  /** Every frame while playing */
+  update(s: TouchState): void {
+    if (s.airborne !== this.airborne) {
+      this.airborne = s.airborne;
+      this.airUp = this.airSide = false;
+    }
+    // A push to the side made in the air turns the rider. One held since before is only steering
+    const spin = s.riding && s.airborne && this.airSide && performance.now() - this.sideSince > SPIN_AFTER;
+    setKey('KeyQ', spin && this.stickHeld.has('KeyA'));
+    setKey('KeyE', spin && this.stickHeld.has('KeyD'));
+    this.setWalking(!s.riding, s.walking);
+    this.move.node.classList.toggle('ready', s.special);
+  }
+
+  /** On foot there is one thing to do: get back on */
+  private setWalking(on: boolean, can = false): void {
+    this.root.classList.toggle('on-foot', on);
+    this.root.classList.toggle('can-board', can);
+  }
+
+  /** The keys as tricks should read them: up only counts as a direction when it was flicked, not while pushing along */
+  tricks(k: Keys): Keys {
+    const flicked = this.airUp || performance.now() - this.upSince < FLICK;
+    return {
+      isDown: (code) => k.isDown(code) && (code !== 'KeyW' || flicked),
+      justPressed: (code) => k.justPressed(code),
+      justReleased: (code) => k.justReleased(code),
+    };
+  }
+
+  /** Pixels a finger dragged over the open picture since the last call; null when none is there */
+  takeLook(): { x: number; y: number } | null {
+    const { look } = this;
+    this.look = { x: 0, y: 0 };
+    return [...this.fingers.values()].some((f) => f.on === 'view') ? look : null;
+  }
+
+  setVisible(on: boolean): void {
+    this.root.hidden = !on;
+    this.root.style.display = on ? '' : 'none';
+    if (on) return;
+    // Fingers still down when a menu opens let go here
+    for (const f of this.fingers.values()) {
+      if (f.on === 'pad') this.press(f.button, false);
+      if (f.on === 'tap') f.button.node.classList.remove('on');
+    }
+    this.fingers.clear();
+    clearTimeout(this.late);
+    this.rest();
+    setKey('KeyQ', false);
+    setKey('KeyE', false);
+  }
 }

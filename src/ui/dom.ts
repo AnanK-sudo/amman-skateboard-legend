@@ -16,6 +16,9 @@ export const button = (label: string, onclick: () => void, cls = ''): HTMLButton
 /** What to call a key on the player's device, when it is not the keyboard name */
 export const keyNames = new Map<string, string>();
 
+/** "(K)" in a sentence becomes what that key is called here */
+export const sayKeys = (text: string): string => text.replace(/\(([KFJ])(?=[ )])/g, (_, k: string) => `(${keyNames.get(k) ?? k}`);
+
 /** "[J] flip" becomes a key cap and text */
 export function withKeys(text: string): (Node | string)[] {
   return text.split(/(\[[^\]]+\])/).filter(Boolean).map((part) => part.startsWith('[') ? el('kbd', null, keyNames.get(part.slice(1, -1)) ?? part.slice(1, -1)) : part);

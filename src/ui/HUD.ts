@@ -1,4 +1,4 @@
-import { el, withKeys } from './dom';
+import { el, keyNames, sayKeys, withKeys } from './dom';
 import type { MapView } from './Minimap';
 import { WORD } from '@/player/SignatureWord';
 
@@ -11,6 +11,10 @@ type TagTone = 'plain' | 'gold' | 'green';
 
 /** Space on screen for this many lines under the trick name */
 const MAX_TAGS = 3;
+/** On a phone one line at a time, each this many seconds at most, and no more than this many waiting */
+const PHONE_TAG = 1.5, PHONE_WAITING = 4;
+/** Milliseconds a goal stays up on a phone after something happened to it */
+const PHONE_GOAL = 3500;
 
 /** Everything drawn over the game while riding. Each kind of message has its own place, so none covers another */
 export class HUD {
@@ -44,18 +48,21 @@ export class HUD {
   /** Last values written, so an unchanged frame never touches the page */
   private readonly last = new Map<string, string>();
   private sayTimer = 0;
+  private goalTimer = 0;
+  private readonly waiting: [string, TagTone, number][] = [];
 
-  constructor(map: MapView | null = null) {
+  /** phone: the middle is kept free. Lines and goals go to the left column one at a time, the combo is one line at the bottom */
+  constructor(map: MapView | null = null, private readonly phone = false) {
     const hud = document.getElementById('hud');
     if (!hud) throw new Error('HUD container #hud not found in DOM');
     this.root = hud;
     this.balance.style.margin = '0';
     this.balanceRow.style.alignItems = 'center';
     hud.append(
-      el('div.hud-tl', null, this.score, this.money, this.rival, this.special, this.rank),
-      el('div.hud-tr', null, this.zone, map?.canvas ?? null, this.found, this.goals),
+      el('div.hud-tl', null, this.score, this.money, this.rival, this.special, this.rank, phone ? this.goals : null, phone ? this.tagBox : null),
+      el('div.hud-tr', null, this.zone, map?.canvas ?? null, this.found, phone ? null : this.goals),
       el('div.hud-top', null, this.clock),
-      el('div.hud-mid', null, this.sayBox, this.tagBox),
+      el('div.hud-mid', null, this.sayBox, phone ? null : this.tagBox),
       el('div.hud-low', null, this.prompt, this.balanceRow, this.combo),
       el('div.hud-bl', null, this.speed),
     );
@@ -118,13 +125,19 @@ export class HUD {
       const bar = el('i');
       bar.style.setProperty('--p', String(Math.min(1, g.progress / g.target)));
       const count = g.target === 1 ? null : `${Math.floor(g.progress).toLocaleString('en')} / ${g.target.toLocaleString('en')}`;
-      const row = el('div.hud-goal', null, g.text, el('b', null, count), bar);
+      const row = el('div.hud-goal', null, sayKeys(g.text), el('b', null, count), bar);
       row.dataset.id = g.id;
       row.dataset.progress = String(g.progress);
       const was = before.get(g.id);
       if (was !== undefined && was !== row.dataset.progress) row.classList.add('moved');
       return row;
     }));
+    if (this.phone) {
+      this.goals.classList.add('show');
+      clearTimeout(this.goalTimer);
+      this.goalTimer = window.setTimeout(() => this.goals.classList.remove('show'), PHONE_GOAL);
+      return;
+    }
     // Back to full strength; the stylesheet lets it fade again
     for (const a of this.goals.getAnimations?.() ?? []) { a.currentTime = 0; a.play(); }
   }
@@ -162,22 +175,37 @@ export class HUD {
     this.sayTimer = window.setTimeout(() => {
       node.classList.add('gone');
       this.sayTimer = window.setTimeout(() => node.remove(), 350);
-    }, opts.big ? 1700 : 1000);
+    }, (opts.big ? 1700 : 1000) * (this.phone ? 0.65 : 1));
   }
 
   /** A line under it: stance, records, goals, unlocks. These stack */
   tag(text: string, tone: TagTone = 'plain', seconds = 1.8): void {
+    if (this.phone) {
+      if (this.waiting.length < PHONE_WAITING) this.waiting.push([text, tone, Math.min(seconds, PHONE_TAG)]);
+      if (!this.tagBox.firstElementChild) this.nextTag();
+      return;
+    }
+    this.showTag(text, tone, seconds);
+  }
+
+  private nextTag(): void {
+    const next = this.waiting.shift();
+    if (next) this.showTag(...next);
+  }
+
+  private showTag(text: string, tone: TagTone, seconds: number): void {
     const node = el('div', null, el('div.hud-tag', null, text));
     if (tone !== 'plain') node.firstElementChild!.classList.add(tone);
     while (this.tagBox.children.length >= MAX_TAGS) this.tagBox.firstElementChild!.remove();
     this.tagBox.append(node);
     setTimeout(() => node.firstElementChild!.classList.add('gone'), seconds * 1000);
-    setTimeout(() => node.remove(), seconds * 1000 + 400);
+    setTimeout(() => { node.remove(); if (this.phone) this.nextTag(); }, seconds * 1000 + (this.phone ? 150 : 400));
   }
 
-  /** Line near the bottom, with [K] for a key; null hides it */
-  setPrompt(text: string | null): void {
-    if (!this.changed('prompt', text ?? '')) return;
+  /** Line near the bottom, with [K] for a key; null hides it. offer: it can be tapped */
+  setPrompt(text: string | null, offer = false): void {
+    if (!this.changed('prompt', text === null ? '' : text + offer)) return;
+    this.prompt.classList.toggle('offer', offer);
     this.toggle(this.prompt, text !== null);
     this.prompt.replaceChildren(...withKeys(text ?? ''));
   }
@@ -188,14 +216,14 @@ export class HUD {
       this.toggle(this.balanceRow, value !== null);
       this.balanceKeys.forEach((k, i) => { k.textContent = keys[i]; });
     }
-    if (value !== null) this.needle.style.translate = `${Math.max(-1, Math.min(1, value)) * 130}px`;
+    if (value !== null) this.needle.style.translate = `${Math.max(-1, Math.min(1, value)) * (this.phone ? 75 : 130)}px`;
   }
 
   /** Special meter, 0 to 1; ready: a signature move is waiting on K */
   setSpecial(value: number, ready: boolean): void {
     if (!this.changed('special', `${value.toFixed(2)}${ready}`)) return;
     this.special.classList.toggle('ready', ready);
-    this.specialLabel.textContent = ready ? 'Special: press K' : 'Special';
+    this.specialLabel.textContent = ready ? `Special: ${this.phone ? '' : 'press '}${keyNames.get('K') ?? 'K'}` : 'Special';
     this.specialFill.style.scale = `${value.toFixed(2)} 1`;
   }
 

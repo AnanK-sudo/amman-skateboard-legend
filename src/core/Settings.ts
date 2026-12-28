@@ -32,7 +32,7 @@ export class Settings {
     let saved: Partial<SettingsData> = {};
     try { saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<SettingsData>; } catch { /* a broken save means defaults */ }
     const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.data = { ...DEFAULTS, ...(calm ? { shake: false, blur: false, slowMotion: false } : {}), ...saved };
+    this.data = { ...DEFAULTS, ...(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? { blur: false } : {}), ...(calm ? { shake: false, blur: false, slowMotion: false } : {}), ...saved };
   }
 
   get values(): Readonly<SettingsData> { return this.data; }

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { HUD } from '@/ui/HUD';
 
 const q = (s: string) => document.querySelector<HTMLElement>(s)!;
@@ -42,5 +42,27 @@ describe('HUD style parts', () => {
     expect(q('.hud-say small').textContent).toBe('+60 stale');
     hud.say('Kickflip', { points: 200 });
     expect(q('.hud-say small').textContent).toBe('+200');
+  });
+});
+
+describe('HUD on a phone', () => {
+  beforeEach(() => { vi.useFakeTimers(); document.body.innerHTML = '<div id="hud"></div>'; hud = new HUD(null, true); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('shows lines one at a time, in the left column, and drops what piles up', () => {
+    for (const t of ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']) hud.tag(t, 'gold', 5);
+    const shown = () => [...document.querySelectorAll('.hud-tl .hud-tag')].map((n) => n.textContent);
+    expect(shown()).toEqual(['One']);
+    vi.advanceTimersByTime(1700);
+    expect(shown()).toEqual(['Two']);
+    vi.advanceTimersByTime(20_000);
+    expect(shown()).toEqual([]);
+  });
+
+  it('puts a goal away again after it moved', () => {
+    hud.setGoals([{ id: 'a', text: 'Land 5 ollies', progress: 1, target: 5 }]);
+    expect(q('.hud-goals').classList.contains('show')).toBe(true);
+    vi.advanceTimersByTime(4000);
+    expect(q('.hud-goals').classList.contains('show')).toBe(false);
   });
 });

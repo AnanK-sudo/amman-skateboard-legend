@@ -64,6 +64,7 @@ export class MainMenu extends Screen {
     this.root.append(el('div.panel', null,
       el('h1', null, el('span', null, 'Amman'), el('span', null, 'Skateboard'), el('span', null, 'Legend')),
       el('div.arabic', { lang: 'ar' }, 'أسطورة سكيت عمّان'),
+      el('p.pitch', null, 'Skate Amman. Link tricks to score, carry coffee for money, take the spots.'),
       this.play,
       el('div.load', null, this.bar),
       this.run,

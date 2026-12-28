@@ -79,6 +79,7 @@ const PIPE_SPIN_RATE = THREE.MathUtils.degToRad(750);
 /** With Q and E up, a spin this close to a half turn eases onto it, this fast */
 const SPIN_SETTLE = THREE.MathUtils.degToRad(50);
 const SETTLE_RATE = THREE.MathUtils.degToRad(260);
+const EASY_SETTLE_RATE = THREE.MathUtils.degToRad(540);
 /** Air above a quarter pipe floats */
 const PIPE_GRAVITY = 0.65;
 /** Releasing Space or J on a quarter pipe adds up to this much, however steep it is there */
@@ -206,6 +207,8 @@ export class Skater {
   private isPushing = false;
   /** Rolling out from top speed */
   private rollingOut = false;
+  /** For thumbs: spins stop at the last half turn there is still time for, and always ease onto one when let go */
+  easySpin = false;
   /** The speed cruising holds, or null when it is off */
   private cruiseSpeed: number | null = null;
   private cruisePush = false;
@@ -1353,12 +1356,18 @@ export class Skater {
         return;
       }
     }
-    if (dir !== 0 && !this.moveId) {
+    if (dir !== 0 && !this.moveId && !(this.easySpin && !this.timeToSpin(dir))) {
       this._spinAngle += dir * (this.offPipe ? PIPE_SPIN_RATE : SPIN_RATE) * this.rider.spin * delta;
       return;
     }
     const off = Math.round(this._spinAngle / Math.PI) * Math.PI - this._spinAngle;
-    if (this.moveId || Math.abs(off) < SPIN_SETTLE) this._spinAngle += Math.sign(off) * Math.min(Math.abs(off), SETTLE_RATE * delta);
+    if (this.moveId || this.easySpin || Math.abs(off) < SPIN_SETTLE) this._spinAngle += Math.sign(off) * Math.min(Math.abs(off), (this.easySpin ? EASY_SETTLE_RATE : SETTLE_RATE) * delta);
+  }
+
+  /** Whether the next half turn that way can still be finished before the ground */
+  private timeToSpin(dir: number): boolean {
+    const turned = this._spinAngle * dir / Math.PI, left = Math.ceil(turned + 0.02) - turned;
+    return left * Math.PI < (this.offPipe ? PIPE_SPIN_RATE : SPIN_RATE) * this.rider.spin * (this.flightLeft - 0.05);
   }
 
   /** A short ollie rises about 0.6 m, a full one 1.4 m */
