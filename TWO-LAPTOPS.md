@@ -66,6 +66,7 @@ Overwrite this section at the end of every session. It stands in for Claude's me
   - `phone.ts`: full screen, screen kept awake, Back pauses. Quality starts at Medium on phones.
   - Every material is compiled before the title opens (`compileAsync` in `main.ts`): arriving downtown used to freeze for over 4 s.
   - Checked by touch in Chrome on a laptop only. Not on a real phone, an iPhone or a slow one.
+  - What is left and eight ideas to build next: `docs/superpowers/plans/2026-12-29-phone-next.md`.
 - **Wheels (2026-12-26):** the pack's tyres have their own X axis pointing at the ground, so turning them about it spun them like turntables. Now every wheel hangs on a hub (`objects/wheels.ts`): `Traffic.roll` turns the hub by the road that passed under it and steers the front ones. Hubs are empty after `createDowntownTraffic`: `WheelFleet` draws all wheels, one draw per kind, and blurs a hubcap over twice what it turned since the last picture, or it would seem to run backwards from about 20 km/h. Call `city.follow()` after every `traffic.update`.
 - **Kit cars:** what is where on each car (windows, lamps, grille, plates) is measured data in `SHAPES` in `KitCar.ts`; a repaint leaves those alone. Tyres are rebuilt round by `roundTyre`. `plates.ts` hangs the number plates, `groundShade.ts` the dark under each car. Parked cars go through `parkedCar`. Taxi plates are white like the rest: their real colour is not confirmed.
 - **Square round the pitch:** `PAVED`, `BEDS` and `PLANTER` in `layouts/connectors.ts`; the planters' walls are ledges to grind.
