@@ -269,6 +269,22 @@ describe('Spins and fakie', () => {
   });
 });
 
+describe('Spins for thumbs', () => {
+  // Whatever the thumb does, the rider comes down on a half turn
+  it.each([4, 10, 16, 24, 60])('held for %i frames lands square', (held) => {
+    const world = makeWorld();
+    const skater = new Skater(world, { x: 0, y: 1, z: 0 });
+    skater.easySpin = true;
+    ride(world, skater, 30);
+    ride(world, skater, 40, { forward: true });
+    ride(world, skater, 26, { ollieHeld: true });
+    ride(world, skater, 2);
+    let last = skater.spinAngle;
+    for (let i = 0; i < 120 && skater.isAirborne; i++) { last = skater.spinAngle; ride(world, skater, 1, { spinLeft: i < held }); }
+    expect(Math.abs(last / Math.PI - Math.round(last / Math.PI)) * 180).toBeLessThan(12);
+  });
+});
+
 describe('Landing snapshot', () => {
   it('flags a flip thrown too late to finish turning', () => {
     const world = makeWorld();

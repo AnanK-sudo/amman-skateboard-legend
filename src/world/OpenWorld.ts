@@ -99,8 +99,8 @@ export class OpenWorld {
     }
   }
 
-  /** Leaves out the small things far from the eye */
-  cull(eye: THREE.Vector3): void { for (const s of this.small) s.mesh.visible = s.at.distanceToSquared(eye) < s.until * s.until; }
+  /** Leaves out the small things far from the eye. near: how much of the usual distance they are kept for */
+  cull(eye: THREE.Vector3, near = 1): void { for (const s of this.small) s.mesh.visible = s.at.distanceToSquared(eye) < (s.until * near) ** 2; }
 
   grindPaths(): GrindPath[] {
     if (this.paths) return this.paths;

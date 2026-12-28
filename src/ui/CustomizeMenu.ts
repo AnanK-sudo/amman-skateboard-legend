@@ -1,5 +1,5 @@
 import { Screen } from './Screen';
-import { button, el } from './dom';
+import { button, el, partChips } from './dom';
 import { Customization, PRESET_STYLES } from '@/player/Customization';
 import type { Stance } from '@/player/anim/mirror';
 import type { DeckDef } from '@/world/decks';
@@ -27,6 +27,16 @@ export class CustomizeMenu extends Screen {
     this.outfits.dataset.presets = '';
     this.body.append(this.outfits);
     this.root.append(el('div.panel.wide', null, el('h2', null, 'Rider and board'), this.body, el('div.spacer'), button('Done', close)));
+  }
+
+  /** Phones: rider, board and stance one at a time. Once every row is in */
+  splitParts(): void {
+    const parts: { name: string; nodes: Element[] }[] = [{ name: 'Rider', nodes: [] }];
+    for (const n of [...this.body.children]) {
+      if (n.tagName === 'H3') parts.push({ name: n.textContent ?? '', nodes: [] });
+      parts[parts.length - 1].nodes.push(n);
+    }
+    this.body.before(partChips(parts.filter((p) => p.nodes.length)));
   }
 
   setOnClose(cb: () => void): void { this.onClose = cb; }

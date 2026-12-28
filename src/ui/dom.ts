@@ -16,6 +16,20 @@ export const button = (label: string, onclick: () => void, cls = ''): HTMLButton
 /** What to call a key on the player's device, when it is not the keyboard name */
 export const keyNames = new Map<string, string>();
 
+/** "(K)" and "(S + J)" in a sentence become what those keys are called here */
+export const sayKeys = (text: string): string => text.replace(/\([^)]*\)/g, (part) => part.replace(/\b(?:[KFJWASD]|Shift)\b/g, (k) => keyNames.get(k) ?? k));
+
+/** Chips that show one part of a long panel at a time. A part is a heading and everything up to the next one */
+export function partChips(parts: { name: string; nodes: Element[] }[]): HTMLDivElement {
+  const chips = parts.map((p, i) => el('button.chip', { type: 'button', onclick: () => pick(i) }, p.name));
+  const pick = (at: number) => parts.forEach((p, i) => {
+    chips[i].setAttribute('aria-pressed', String(i === at));
+    for (const n of p.nodes) n.classList.toggle('other-part', i !== at);
+  });
+  pick(0);
+  return el('div.row.parts', null, ...chips);
+}
+
 /** "[J] flip" becomes a key cap and text */
 export function withKeys(text: string): (Node | string)[] {
   return text.split(/(\[[^\]]+\])/).filter(Boolean).map((part) => part.startsWith('[') ? el('kbd', null, keyNames.get(part.slice(1, -1)) ?? part.slice(1, -1)) : part);

@@ -11,9 +11,9 @@ Claude: read this whole file at the start of every session, on either laptop. Fo
 
 Overwrite this section at the end of every session. It stands in for Claude's memory, which stays on the laptop where it was written.
 
-- **Updated:** 2026-12-26, laptop B
+- **Updated:** 2026-12-28, laptop B
 - **Branch with the latest work:** `main`
-- **Live:** https://skate.var.it.com, same as `main` (the visual upgrade, The Wadi, the grind fix, then traffic through the whole town and the east end, then the wheels, plates and the square round the pitch, then coffee shifts and The East End, then the shop and the fast lifts, then the sky, hills, water and lens round; deployed 2026-12-26). Run `npm ci` after pulling: `n8ao` is a new package.
+- **Live:** https://skate.var.it.com, same as `main` (the visual upgrade, The Wadi, the grind fix, then traffic through the whole town and the east end, then the wheels, plates and the square round the pitch, then coffee shifts and The East End, then the shop and the fast lifts, then the sky, hills, water and lens round, then the phone version; deployed 2026-12-29). Run `npm ci` after pulling: `n8ao` is a new package.
 - **Laptop B:** set up (Windows 11, Node 24, people models, Vercel linked). Steps 1 to 7 done. Deploying from it needs the two Windows fixes under "Deploy".
 - **Feel-check fixes, five pieces.** Designs and plans are in `docs/superpowers/`:
   1. Ramps: merged (PR #2), live.
@@ -59,7 +59,13 @@ Overwrite this section at the end of every session. It stands in for Claude's me
 - **The East End (2026-12-26):** the car park and the pitch are a place of their own (`here` on a region in `worldLayout.ts`), with goals, spots and three gaps but no two-minute run.
 - **People in vehicles (2026-12-26):** `objects/cabin.ts` draws the inside of a car in its window, by ray, so parked cars merged into the scenery have it too. Seats are data. Buses are lit at night.
 - **Small things** are merged apart and left out past 95 and 160 m (`SPECKS` in `bakeStatic.ts`, `OpenWorld.cull`), about a third fewer draws in Old Amman. The camera looks past poles (`sightHit`). Quality Low keeps the sun casting with its shadow at zero: switching `castShadow` recompiled every material.
-- **Phones:** upright shows "Turn your phone sideways"; Anan does not want a portrait layout. The game is slow and hard to follow on a real phone (his words, 2026-12-26); desktop comes first.
+- **Phones (2026-12-28), merged (PR #14):** upright shows "Turn your phone sideways"; Anan does not want a portrait layout.
+  - Touch: `TouchControls.ts` is one layer over the picture that takes every finger (floating stick on the left 38%, six pads, drag to look, tap the points to bank). It presses the same keys a keyboard would. `tricks(keys)` and `brakes` decide when up and down mean a trick and not pushing or braking.
+  - Rules that hold on touch only, in `main.ts`: one push up cruises, spins settle on half turns (`Skater.easySpin`), no falls from walls or late flips until the first four hints are done (`hints.early`), a combo on a ramp banks after 4 s with no trick.
+  - Look: all phone styles are under `.has-touch` at the end of `ui.css`. The HUD keeps to the edges; one small line for tricks. Menus are cut in parts by `partChips`.
+  - `phone.ts`: full screen, screen kept awake, Back pauses. Quality starts at Medium on phones.
+  - Every material is compiled before the title opens (`compileAsync` in `main.ts`): arriving downtown used to freeze for over 4 s.
+  - Checked by touch in Chrome on a laptop only. Not on a real phone, an iPhone or a slow one.
 - **Wheels (2026-12-26):** the pack's tyres have their own X axis pointing at the ground, so turning them about it spun them like turntables. Now every wheel hangs on a hub (`objects/wheels.ts`): `Traffic.roll` turns the hub by the road that passed under it and steers the front ones. Hubs are empty after `createDowntownTraffic`: `WheelFleet` draws all wheels, one draw per kind, and blurs a hubcap over twice what it turned since the last picture, or it would seem to run backwards from about 20 km/h. Call `city.follow()` after every `traffic.update`.
 - **Kit cars:** what is where on each car (windows, lamps, grille, plates) is measured data in `SHAPES` in `KitCar.ts`; a repaint leaves those alone. Tyres are rebuilt round by `roundTyre`. `plates.ts` hangs the number plates, `groundShade.ts` the dark under each car. Parked cars go through `parkedCar`. Taxi plates are white like the rest: their real colour is not confirmed.
 - **Square round the pitch:** `PAVED`, `BEDS` and `PLANTER` in `layouts/connectors.ts`; the planters' walls are ledges to grind.

@@ -1,6 +1,6 @@
 import { Screen } from './Screen';
 import { jd } from './CoffeeHud';
-import { button, el } from './dom';
+import { button, el, partChips } from './dom';
 import { DECKS } from '@/world/decks';
 import { GEAR, PLACES, gearById, priceOf, type Place, type Worn } from '@/progression/shop/items';
 import type { Wallet } from '@/progression/shop/Wallet';
@@ -29,7 +29,7 @@ export class ShopMenu extends Screen {
   /** Tried on and not owned yet */
   private trying: string | null = null;
 
-  constructor(private readonly wallet: Wallet, private readonly hooks: ShopHooks, onDone: () => void) {
+  constructor(private readonly wallet: Wallet, private readonly hooks: ShopHooks, onDone: () => void, phone = false) {
     super('shop', 'Shop');
     this.setOnBack(onDone);
     const boards = DECKS.filter((d) => d.unlock.kind === 'price').map((d) => {
@@ -42,11 +42,13 @@ export class ShopMenu extends Screen {
       swatch?.style.setProperty('--trail', `#${g.color!.toString(16).padStart(6, '0')}`);
       return this.tile(g.id, g.name, swatch);
     }))));
+    const shelf = [el('h3', null, 'Boards'), el('div.decks', null, ...boards)];
     this.root.append(el('div.panel', null,
       el('div.shop-head', null, el('h2', null, 'Shop'), this.money),
       this.say,
+      phone ? partChips([{ name: 'To wear', nodes: kinds }, { name: 'Boards', nodes: shelf }]) : null,
       ...kinds,
-      el('h3', null, 'Boards'), el('div.decks', null, ...boards),
+      ...shelf,
       el('div.spacer'),
       el('div.shop-go', null, this.buy, button('Done', onDone)),
     ));

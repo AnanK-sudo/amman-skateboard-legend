@@ -1,5 +1,5 @@
 import { Screen } from './Screen';
-import { button, el } from './dom';
+import { button, el, sayKeys } from './dom';
 import { TOWN, type ChallengeManager } from '@/progression/ChallengeManager';
 import type { GoalsSave } from '@/progression/runGoals/goalsSave';
 import { WORD } from '@/progression/runGoals/LetterHunt';
@@ -51,7 +51,7 @@ export class GoalsMenu extends Screen {
     this.body.replaceChildren(
       el('section', null, el('h3', null, 'Tricks'), ...this.goals.getForZone(zone).map((c) => {
         const done = this.goals.isCompleted(c.id);
-        return this.line(c.description, done ? 'Done' : `${n(this.goals.getProgress(c.id))} / ${n(c.target)}`, done);
+        return this.line(sayKeys(c.description), done ? 'Done' : `${n(this.goals.getProgress(c.id))} / ${n(c.target)}`, done);
       }), this.tags('Gaps', this.gaps.ofZone(zone).map(({ gap, found: cleared }) => [gap.name, cleared]))),
       el('section', null, zone === TOWN ? null : el('h3', null, 'In a two-minute run'),
         zone === TOWN ? null : this.line(`Collect ${WORD.join('-')}`, word ? 'Done' : 'Open', word),

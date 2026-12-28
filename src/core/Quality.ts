@@ -18,13 +18,28 @@ const LEVELS: Level[] = [
 const SLOW_FRAME = 0.023;
 const PATIENCE = 2.5;
 
+/**
+ * Phones start halfway, and remember how far down they had to go. Their pixels are tiny and their screens small, so each level is drawn sharper.
+ * Many hold 30 frames a second to save the battery, which is not slow.
+ */
+const PHONE = { from: 2, sharper: 1.5, slowFrame: 0.038 };
+const PHONE_KEY = 'anan_skate_phone_level';
+
 /** Sharpness and shadows. Auto starts high and gives way only when frames run slow */
 export class QualityControl {
   private level = 0;
   private auto = true;
   private slowFor = 0;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly composer: EffectComposer, private readonly sun: THREE.DirectionalLight, private readonly passes: Partial<Record<Extra, Pass>>) {}
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly composer: EffectComposer, private readonly sun: THREE.DirectionalLight, private readonly passes: Partial<Record<Extra, Pass>>, private readonly phone = false) {}
+
+  /** Where auto begins */
+  private get first(): number {
+    if (!this.phone) return 0;
+    let kept = 0;
+    try { kept = Number(localStorage.getItem(PHONE_KEY)) || 0; } catch { /* nothing kept */ }
+    return Math.min(LEVELS.length - 1, Math.max(PHONE.from, kept));
+  }
 
   get current(): string { return LEVELS[this.level].name; }
 
@@ -36,7 +51,7 @@ export class QualityControl {
     if (q === 'auto' && this.auto && this.level > 0) return;
     this.auto = q === 'auto';
     this.slowFor = 0;
-    this.apply(q === 'auto' ? 0 : LEVELS.findIndex((l) => l.name === q));
+    this.apply(q === 'auto' ? this.first : LEVELS.findIndex((l) => l.name === q));
   }
 
   resize(): void { this.apply(this.level); }
@@ -45,17 +60,18 @@ export class QualityControl {
   frame(dt: number): void {
     if (!this.auto || this.level === LEVELS.length - 1 || dt > 0.25) return;
     // One good frame does not clear it; a good stretch does
-    this.slowFor = Math.max(0, this.slowFor + (dt > SLOW_FRAME ? dt : -dt * 2));
+    this.slowFor = Math.max(0, this.slowFor + (dt > (this.phone ? PHONE.slowFrame : SLOW_FRAME) ? dt : -dt * 2));
     if (this.slowFor < PATIENCE) return;
     this.slowFor = 0;
     this.apply(this.level + 1);
+    if (this.phone) try { localStorage.setItem(PHONE_KEY, String(this.level)); } catch { /* found out again next time */ }
   }
 
   private apply(level: number): void {
     this.level = level;
-    const l = LEVELS[level];
+    const l = LEVELS[level], sharper = this.phone && level >= PHONE.from ? PHONE.sharper : 1, ratio = window.devicePixelRatio * (l.maxRatio < 1 ? l.maxRatio : 1);
     // Auto holds dense screens to 1.5: the last bit of sharpness costs the most
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio * (l.maxRatio < 1 ? l.maxRatio : 1), this.auto ? Math.min(1.5, l.maxRatio) : l.maxRatio));
+    this.renderer.setPixelRatio(Math.min(ratio, sharper * (this.auto ? Math.min(1.5, l.maxRatio) : l.maxRatio)));
     this.composer.setSize(window.innerWidth, window.innerHeight);
     for (const [extra, pass] of Object.entries(this.passes)) pass.enabled = l.with.includes(extra as Extra);
     mirrors.value = this.has('reflections') ? 1 : 0;
