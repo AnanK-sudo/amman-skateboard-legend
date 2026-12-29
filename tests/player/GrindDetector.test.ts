@@ -33,6 +33,14 @@ describe('GrindDetector', () => {
     expect(Math.sin(next.yaw)).toBeCloseTo(way);
   });
 
+  it('sees the line a rider is making for, and to which side it is', () => {
+    detector.register(makeRail(5, 0, 11, 0));
+    expect(detector.ahead(v(0, 0, 1), EAST)).toMatchObject({ yaw: EAST, aside: 1 });
+    expect(detector.ahead(v(0, 0, -1), EAST + 0.2)!.aside).toBeCloseTo(-1);
+    expect(detector.ahead(v(14, 0, 0), -EAST)!.yaw).toBeCloseTo(-EAST);
+    for (const [at, yaw] of [[v(0, 0, 3), EAST], [v(-6, 0, 0), EAST], [v(12, 0, 0), EAST], [v(0, 0, 0), EAST + 0.6], [v(0, 3, 0), EAST]] as const) expect(detector.ahead(at, yaw)).toBeNull();
+  });
+
   it('goes the longer way when met square on', () => {
     detector.register(makeRail(-3, 0, 3, 0));
     expect(Math.sin(detector.update(v(1, 0.5, 0.3), true, DT, rider({ yaw: 0 }))!.yaw)).toBeCloseTo(-1);

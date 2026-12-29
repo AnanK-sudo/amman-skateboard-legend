@@ -31,6 +31,9 @@ const SQUARE = 0.1;
 const JOINED = 0.08;
 const BEND = Math.cos(THREE.MathUtils.degToRad(25));
 
+/** `ahead`: how far off a line begins, how far to the side, how crooked to it in radians, and how much higher or lower */
+const AHEAD = 9, ASIDE = 2, CROOKED = 0.4, ABOVE = 1.4, BELOW = 0.4;
+
 /** Finds the line to grind and moves along it. Speed, balance and popping off belong to the Skater */
 export class GrindDetector {
   private grindables: GrindableObject[] = [];
@@ -102,6 +105,26 @@ export class GrindDetector {
       closest = d;
       const { start, end } = obj.grindPath;
       best = { x: at.x, y: at.y, z: at.z, yaw: Math.atan2(end.x - start.x, end.z - start.z) };
+    }
+    return best;
+  }
+
+  /** The line a rider is making for, nearly in front and nearly straight: which way it runs, and how far aside it is, above 0 towards a growing yaw */
+  ahead(feet: { x: number; y: number; z: number }, yaw: number): { yaw: number; aside: number } | null {
+    const hx = Math.sin(yaw), hz = Math.cos(yaw);
+    let best: { yaw: number; aside: number } | null = null, least = ASIDE;
+    for (const { grindPath: { start, end } } of this.grindables) {
+      const length = Math.hypot(end.x - start.x, end.z - start.z);
+      if (length < 1) continue;
+      const way = (end.x - start.x) * hx + (end.z - start.z) * hz < 0 ? -1 : 1, from = way > 0 ? start : end;
+      const dx = (end.x - start.x) * way / length, dz = (end.z - start.z) * way / length;
+      if (dx * hx + dz * hz < Math.cos(CROOKED)) continue;
+      const px = from.x - feet.x, pz = from.z - feet.z, begins = px * dx + pz * dz, aside = px * dz - pz * dx;
+      if (begins > AHEAD || begins + length < 1 || Math.abs(aside) >= least) continue;
+      const t = Math.min(1, Math.max(0, -begins / length)), to = way > 0 ? end : start, up = from.y + (to.y - from.y) * t - feet.y;
+      if (up > ABOVE || up < -BELOW) continue;
+      least = Math.abs(aside);
+      best = { yaw: Math.atan2(dx, dz), aside };
     }
     return best;
   }

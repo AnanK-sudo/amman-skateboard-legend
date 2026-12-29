@@ -37,6 +37,9 @@ const STEER_LAG = 0.03;
 /** Turning less than this is going straight, as far as walls care */
 const STRAIGHT = 0.05;
 
+/** Steering help: only while turning less than this and faster than this. It turns this fast, and is happy this far beside the line, close enough to catch it */
+const HELP = { under: 0.35, from: 3, rate: 0.45, beside: 0.7, look: 6 };
+
 /** A trick id from the catalog, or none */
 export type TrickAnim = string;
 
@@ -292,6 +295,8 @@ export class Skater {
   // Ramps
   /** Finds the coping near a point; set by main */
   findCoping: ((p: { x: number; y: number; z: number }, reach: number) => { x: number; y: number; z: number; yaw: number } | null) | null = null;
+  /** With `steer`: finds the rail a rider is making for, to line them up with it. Null helps nobody; set by main */
+  findLine: ((p: { x: number; y: number; z: number }, yaw: number) => { yaw: number; aside: number } | null) | null = null;
   /** The side of travel the chest is on, 1 right (regular): it decides which turn is the natural one. Set by main */
   chest: 1 | -1 = 1;
   /** Which way this pipe air turns round by itself, 0 when it does not */
@@ -862,6 +867,8 @@ export class Skater {
     // With a stick, down in the air is on the way to a trick
     this._braking = input.backward && !input.forward && !inManual && !onRail && !(this.airborne && input.steer !== undefined);
     this._yaw += turnInput * this.turnSpeed * delta;
+    const helped = input.steer !== undefined && this.findLine !== null && Math.abs(turnInput) < HELP.under;
+    if (helped && !this.airborne && !onRail && !inManual && !this._braking && this._speed > HELP.from) this.lineUp(turnInput, delta);
     if (onRail) {
       const off = Math.atan2(Math.sin(this.railYaw - this._yaw), Math.cos(this.railYaw - this._yaw));
       this._yaw += off * Math.min(1, RAIL_TURN_RATE * delta);
@@ -929,7 +936,7 @@ export class Skater {
         this.bumpZ = (-nz / into) * back;
         this.landingShock = Math.max(this.landingShock, Math.min(0.8, before / 9));
       }
-      if (into > 0.05 && onSurface && input.forward && !input.backward && Math.abs(turnInput) < STRAIGHT) this.shyFrom(Math.atan2(nx, nz), delta);
+      if (into > 0.05 && onSurface && input.forward && !input.backward && (helped || Math.abs(turnInput) < STRAIGHT)) this.shyFrom(Math.atan2(nx, nz), delta);
     }
     this.body.position.x += dx;
     this.body.position.z += dz;
@@ -1137,6 +1144,16 @@ export class Skater {
   private shyFrom(wall: number, delta: number): void {
     const off = Math.atan2(Math.sin(this._yaw - wall), Math.cos(this._yaw - wall)), side = off < 0 ? -1 : 1;
     this._yaw += side * Math.min(SHY_RATE * delta, Math.max(0, Math.PI / 2 + SHY_PAST - Math.abs(off)));
+  }
+
+  /** Towards the rail ahead, unless they are steering away from it */
+  private lineUp(turnInput: number, delta: number): void {
+    const line = this.findLine!(this.feet, this._yaw);
+    if (!line) return;
+    const want = line.yaw + Math.atan2(Math.sign(line.aside) * Math.max(0, Math.abs(line.aside) - HELP.beside), HELP.look);
+    const off = Math.atan2(Math.sin(want - this._yaw), Math.cos(want - this._yaw));
+    if (off * turnInput < 0) return;
+    this._yaw += Math.sign(off) * Math.min(Math.abs(off), HELP.rate * delta);
   }
 
   /** Rolling slowly off the deck of a ramp: down the face with it, not out over it */

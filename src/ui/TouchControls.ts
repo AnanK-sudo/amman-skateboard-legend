@@ -1,4 +1,5 @@
 import { setKey } from '@/core/Gamepad';
+import type { Turning } from '@/core/Settings';
 import type { Keys } from '@/player/tricks/TrickInput';
 import { el } from './dom';
 
@@ -6,8 +7,10 @@ import { el } from './dom';
 const STICK_REACH = 48;
 /** The middle comes along with a thumb this many times further out, sideways and up apart, so the way back is never long */
 const FOLLOW = 1.2;
-/** Steering: pixels to the side that do nothing, how much wider that gets for each pixel up, and how gently it starts */
-const STEER_DEAD = 5, STEER_CONE = 0.2, STEER_CURVE = 1.3;
+/** Steering: pixels to the side that do nothing, and how much wider that gets for each pixel up */
+const STEER_DEAD = 5, STEER_CONE = 0.2;
+/** How gently turning starts, and how much of it full tilt gives */
+const TURNING: Record<Turning, { curve: number; most: number }> = { calm: { curve: 1.6, most: 0.8 }, normal: { curve: 1.3, most: 1 }, sharp: { curve: 1.1, most: 1.25 } };
 /** Pixels up that push, and under which it stops */
 const PUSH_ON = 13, PUSH_OFF = 9;
 /** Down counts as the brake this far out, and this near straight down in degrees; once braking it may wander */
@@ -109,6 +112,9 @@ export class TouchControls {
   /** Up, and sideways, were let go or pressed anew since the wheels left the ground */
   private airUp = false;
   private airSide = false;
+  /** From the settings */
+  turning: Turning = 'normal';
+  fixed = false;
   private look = { x: 0, y: 0 };
   private late = 0;
   /** Full tilt: on foot that is running */
@@ -176,10 +182,13 @@ export class TouchControls {
       this.press(button, true);
     } else if (x < window.innerWidth * STICK_ZONE && ![...this.fingers.values()].some((f) => f.on === 'stick')) {
       this.fingers.set(e.pointerId, { on: 'stick' });
-      this.middle = { x, y };
+      const home = this.stick.getBoundingClientRect();
+      this.middle = this.fixed ? { x: home.left + home.width / 2, y: home.top + home.height / 2 } : { x, y };
       this.stick.classList.add('on');
-      this.stick.style.left = `${x}px`;
-      this.stick.style.top = `${y}px`;
+      if (!this.fixed) {
+        this.stick.style.left = `${x}px`;
+        this.stick.style.top = `${y}px`;
+      }
       this.aim(x, y);
     } else this.fingers.set(e.pointerId, { on: 'view', x, y, fromX: x, fromY: y, at: e.timeStamp });
   };
@@ -238,12 +247,12 @@ export class TouchControls {
   private aim(px: number, py: number): void {
     const far = STICK_REACH * FOLLOW, m = this.middle;
     const mx = Math.min(Math.max(m.x, px - far), px + far), my = Math.min(Math.max(m.y, py - far), py + far);
-    if (mx !== m.x || my !== m.y) {
+    if (!this.fixed && (mx !== m.x || my !== m.y)) {
       this.middle = { x: mx, y: my };
       this.stick.style.left = `${mx}px`;
       this.stick.style.top = `${my}px`;
     }
-    const dx = px - mx, dy = py - my;
+    const dx = px - this.middle.x, dy = py - this.middle.y;
     this.lean(dx, dy);
     let x = dx / STICK_REACH, y = dy / STICK_REACH;
     const len = Math.hypot(x, y);
@@ -260,7 +269,8 @@ export class TouchControls {
   private lean(dx: number, dy: number): void {
     const room = (space: number) => Math.max(LEAST_REACH, Math.min(STICK_REACH, space));
     const reach = dx < 0 ? room(this.middle.x - 6) : STICK_REACH, dead = STEER_DEAD + STEER_CONE * Math.max(0, -dy);
-    this.tilt = Math.sign(dx) * Math.min(1, Math.max(0, (Math.abs(dx) - dead) / (reach - dead))) ** STEER_CURVE;
+    const { curve, most } = TURNING[this.turning];
+    this.tilt = Math.sign(dx) * most * Math.min(1, Math.max(0, (Math.abs(dx) - dead) / (reach - dead))) ** curve;
     this.sideways = Math.abs(dx) / reach;
     this.pushes = dy < -(this.pushes ? PUSH_OFF : PUSH_ON);
     const fromDown = Math.abs(Math.atan2(dx, dy)) * 180 / Math.PI;
@@ -269,7 +279,7 @@ export class TouchControls {
     this.walk = len < WALK_DEAD ? null : { x: dx / len, y: -dy / len };
   }
 
-  /** How hard to turn, -1 left to 1 right. A push that spins the rider in the air does not bend the way they fly */
+  /** How hard to turn, 1 or so at full tilt, left below 0. A push that spins the rider in the air does not bend the way they fly */
   get steer(): number { return this.airborne && this.airSide ? 0 : this.tilt; }
 
   private hold(keys: Set<string>): void {

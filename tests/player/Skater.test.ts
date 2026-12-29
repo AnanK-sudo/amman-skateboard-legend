@@ -308,6 +308,21 @@ describe('Steering by how much', () => {
     expect(skater.isAirborne).toBe(true);
     expect(skater.speed).toBeGreaterThan(before * 0.97);
   });
+  it('lines up with a rail ahead, but not against the thumb', () => {
+    const off = (steer: number | undefined, help = true) => {
+      const world = makeWorld(), skater = new Skater(world, { x: 0, y: 1, z: 0 });
+      ride(world, skater, 90, { forward: true, steer: 0 });
+      const from = skater.yaw;
+      if (help) skater.findLine = () => ({ yaw: from + 0.2, aside: 0 });
+      ride(world, skater, 60, { steer });
+      return skater.yaw - from;
+    };
+    expect(off(0)).toBeCloseTo(0.2);
+    expect(off(0, false)).toBe(0);
+    expect(off(undefined)).toBe(0);
+    expect(off(0.2)).toBeCloseTo(off(0.2, false));
+    expect(off(1)).toBeCloseTo(off(1, false));
+  });
   it('is calmer at speed', () => {
     expect(turned(-1, true, 600)).toBeLessThan(turned(-1, true, 10) * 0.95);
   });

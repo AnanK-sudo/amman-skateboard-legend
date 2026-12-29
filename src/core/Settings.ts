@@ -3,6 +3,9 @@ import type { CameraView } from '@/player/cameraViews';
 
 export type Quality = 'auto' | 'high' | 'medium' | 'low';
 
+/** How sharply the stick on a phone turns */
+export type Turning = 'calm' | 'normal' | 'sharp';
+
 export interface SettingsData {
   time: TimeChoice;
   /** 0 to 1 */
@@ -18,10 +21,15 @@ export interface SettingsData {
   hints: boolean;
   /** Ride against the best run of the zone */
   ghost: boolean;
+  turning: Turning;
+  /** The stick stays in its corner. Off: it comes up under the thumb */
+  stickFixed: boolean;
+  /** Phones: a nudge towards the rail ahead, and along walls */
+  steerHelp: boolean;
 }
 
 const KEY = 'anan_skate_settings';
-const DEFAULTS: SettingsData = { time: 'auto', sound: 0.8, music: 0.5, quality: 'auto', view: 'close', shake: true, blur: true, slowMotion: true, hints: true, ghost: true };
+const DEFAULTS: SettingsData = { time: 'auto', sound: 0.8, music: 0.5, quality: 'auto', view: 'close', shake: true, blur: true, slowMotion: true, hints: true, ghost: true, turning: 'normal', stickFixed: false, steerHelp: true };
 
 /** Player preferences, saved as they change */
 export class Settings {
