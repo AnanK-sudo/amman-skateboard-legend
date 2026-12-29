@@ -1,5 +1,6 @@
 import { Screen } from './Screen';
 import { button, el } from './dom';
+import { isTouch } from './TouchControls';
 import { VIEW_NAMES } from '@/player/cameraViews';
 import type { Quality, Settings, SettingsData } from '@/core/Settings';
 
@@ -28,12 +29,17 @@ export class SettingsMenu extends Screen {
       });
       return el('div.set', null, label, el('div.row', null, ...chips));
     };
-    const onOff = (label: string, key: 'shake' | 'blur' | 'slowMotion' | 'hints' | 'ghost') => choice(label, key, [[true, 'On'], [false, 'Off']]);
+    const onOff = (label: string, key: 'shake' | 'blur' | 'slowMotion' | 'hints' | 'ghost' | 'steerHelp') => choice(label, key, [[true, 'On'], [false, 'Off']]);
 
     this.root.append(el('div.panel', null,
       el('h2', null, 'Settings'),
       slider('Sound', 'sound'),
       slider('Music', 'music'),
+      ...(isTouch() ? [
+        choice('Turning', 'turning', [['calm', 'Calm'], ['normal', 'Normal'], ['sharp', 'Sharp']]),
+        choice('Stick', 'stickFixed', [[false, 'Under your thumb'], [true, 'Fixed']]),
+        onOff('Steering help', 'steerHelp'),
+      ] : []),
       choice('Light', 'time', [['auto', 'Amman now'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']]),
       choice('Camera', 'view', VIEW_NAMES),
       choice('Picture', 'quality', QUALITIES),

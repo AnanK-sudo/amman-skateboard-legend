@@ -1402,6 +1402,11 @@ settings.onChange((s) => {
   if (s.sound <= 0) stopLoops();
   quality.choose(s.quality);
   followCam.view = s.view;
+  if (touch) {
+    touch.turning = s.turning;
+    touch.fixed = s.stickFixed;
+    skater.findLine = s.steerHelp ? (at, yaw) => grindDetector.ahead(at, yaw) : null;
+  }
   if (lamps) setLight();
 });
 goals.zone = zone.id;
@@ -1413,5 +1418,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, vapour, reflections, water, particles, motionBlur, lens, clouds, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, grindDetector, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, vapour, reflections, water, particles, motionBlur, lens, clouds, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
 }
