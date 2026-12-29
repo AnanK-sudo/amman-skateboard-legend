@@ -185,3 +185,32 @@ describe('TouchControls', () => {
     expect(document.querySelectorAll('.touch .on')).toHaveLength(0);
   });
 });
+
+describe('Stick settings', () => {
+  const steer = (turning: 'calm' | 'normal' | 'sharp', x: number) => {
+    touch.turning = turning;
+    finger('pointerdown', 1, 150, 200);
+    finger('pointermove', 1, 150 + x, 200);
+    const s = touch.steer;
+    finger('pointerup', 1, 150 + x, 200);
+    return s;
+  };
+  it('turns less when calm and more when sharp, and straight on stays straight', () => {
+    for (const x of [20, 48]) {
+      expect(steer('calm', x)).toBeLessThan(steer('normal', x));
+      expect(steer('normal', x)).toBeLessThan(steer('sharp', x));
+    }
+    expect(steer('sharp', 4)).toBe(0);
+  });
+  it('stays where it is when fixed, and counts from its own middle', () => {
+    const stick = document.querySelector<HTMLElement>('.touch-stick')!;
+    stick.getBoundingClientRect = () => ({ left: 30, top: 200, width: 96, height: 96, right: 126, bottom: 296, x: 30, y: 200, toJSON: () => ({}) });
+    touch.fixed = true;
+    finger('pointerdown', 1, 118, 248);
+    expect(touch.steer).toBeGreaterThan(0.7);
+    finger('pointermove', 1, 300, 248);
+    expect(stick.style.left).toBe('');
+    finger('pointermove', 1, 78, 248);
+    expect(touch.steer).toBe(0);
+  });
+});
