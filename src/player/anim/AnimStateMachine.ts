@@ -105,6 +105,13 @@ function addInto(out: Record<Joint, Vec3>, pose: JointPose, weight = 1): void {
 /** Metres the board and feet come up toward the hips at the top of a big air */
 const TUCK_LIFT = 0.16;
 
+/** Folded down for speed: chest on the knees, front hand low by the board, back arm trailing. From the first speed to the second */
+const TUCK = {
+  from: 15.5, full: 19, hipDrop: 0.2,
+  joints: { hips: [8, 0, 0], spine: [20, 0, 0], spine1: [10, 0, 0], neck: [-10, 0, 0], head: [-16, 0, 0], frontArm: [0, 34, -30], backArm: [0, -34, 6] } as JointPose,
+};
+const clamp01 = (t: number): number => Math.min(Math.max(t, 0), 1);
+
 function zeroPose(): Record<Joint, Vec3> {
   const p = {} as Record<Joint, Vec3>;
   for (const j of JOINTS) p[j] = [0, 0, 0];
@@ -131,6 +138,7 @@ export class AnimStateMachine {
   /** Seconds of just rolling along */
   private rolling = 0;
   private dark = 0;
+  private tuck = 0;
   private hipShift = 0;
   /** Pitch, roll, lift and slide of a board on the coping, easing in and out */
   private stallBoard: [number, number, number, number] = [0, 0, 0, 0];
@@ -179,6 +187,13 @@ export class AnimStateMachine {
       // Crouched for a pop the legs stay folded; a landing stays as low as it hit
       if (state !== 'charge') hipDrop = hipDrop + ((state === 'land' ? Math.max(r.hipDrop, hipDrop * 0.8) : r.hipDrop) - hipDrop) * ramp;
       addInto(target, r.joints, ramp * (state === 'charge' ? 0.4 : 1));
+    }
+    // Faster than anyone pushes: folded down out of the wind, the front hand by the board
+    const tuck = state === 'ride' || state === 'carve' ? clamp01((inp.speed - TUCK.from) / (TUCK.full - TUCK.from)) : 0;
+    this.tuck = approach(this.tuck, tuck, 5, dt);
+    if (riding && inp.grounded && this.tuck > 0.01) {
+      addInto(target, TUCK.joints, this.tuck);
+      hipDrop = Math.max(hipDrop, POSES.ride.hipDrop + 0.08) + TUCK.hipDrop * this.tuck;
     }
     const vert = !inp.grounded && riding && (state === 'pop' || state === 'air') ? inp.vertAir ?? null : null;
     if (vert) {

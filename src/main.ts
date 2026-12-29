@@ -145,8 +145,8 @@ const zones = ['skate_park', 'street', 'old_amman', 'wadi'].map((id) => {
   const region = openWorld.regions.find((r) => r.zone.config.id === id)!;
   return { id, name: region.zone.config.name, region };
 });
-/** With the end of the road, which has goals and spots, but no run and no start of its own */
-const places = [...zones, ...openWorld.regions.filter((r) => r.zone.config.id === TOWN).map((region) => ({ id: TOWN, name: region.zone.config.name, region }))];
+/** With the places that have no two-minute run: the ride down from the Citadel, and the end of the road */
+const places = [...zones, ...['citadel', TOWN].flatMap((id) => openWorld.regions.filter((r) => r.zone.config.id === id).map((region) => ({ id, name: region.zone.config.name, region })))];
 let zone = zones.find((z) => z.id === save.startZone) ?? zones[0];
 /** The part of town that a run or the title screen would be in */
 const runZone = () => (zones.includes(zone) ? zone : zones[0]);
@@ -155,7 +155,7 @@ let currentRegion: Region | null = null;
 // --- Rider ---
 const homeOf = (region: Region) => {
   const s = openWorld.spawnOf(region);
-  return { x: s.x, y: groundHit(physics.world, s.x, s.z, s.y + 0.5)?.y ?? s.y - 1, z: s.z, yaw: Math.PI };
+  return { x: s.x, y: groundHit(physics.world, s.x, s.z, s.y + 0.5)?.y ?? s.y - 1, z: s.z, yaw: region.zone.facing ?? Math.PI };
 };
 const skater = new Skater(physics.world, openWorld.spawnOf(zone.region));
 const board = new Board();
@@ -969,11 +969,13 @@ function ride(delta: number): void {
     hardCatch = settings.values.slowMotion && trickSystem.multiplierWith(caught) >= HARD_COMBO;
     if (hardCatch) timeWarp.freeze();
   }
-  if (skater.consumeBigMoment() && settings.values.slowMotion && timeWarp.slow()) {
+  if (skater.consumeBigMoment() && !skater.floats && settings.values.slowMotion && timeWarp.slow()) {
     followCam.hero = true;
     crowd('watch');
   }
   if (skater.isGrounded) followCam.hero = false;
+  // Off something huge the way down matters more than the pose
+  followCam.dive = skater.floats;
 
   // --- The street: a tow behind a vehicle, and going close past vehicles and people ---
   const street = cityTricks.ride(delta, { hold: input.isDown('KeyF') && !grindDetector.isGrinding, pop: input.isDown('Space'), left: input.isDown('KeyA'), right: input.isDown('KeyD') }, wasGrounded, population.flatMap((p) => p.people.spots(p.region.offset)));
@@ -1101,7 +1103,7 @@ function drawRider(delta: number, pose: ReturnType<RiderMode['pose']>): void {
   look = {
     mode: riderMode.mode, feet: pose.feet, yaw: pose.yaw,
     speed: skater.speed, maxSpeed: skater.maxSpeed, isGrounded: skater.isGrounded, shock: skater.shock,
-    trick: skater.trick, trickProgress: skater.trickProgress, pushState: skater.pushState,
+    trick: skater.trick, trickProgress: skater.trickProgress, somersault: skater.somersault, pushState: skater.pushState,
     turn: skater.turnInput, braking: skater.braking,
     grinding: riding && (skater.stallTrick !== null || grindDetector.isGrinding || skater.towing), grindType: skater.stallTrick ?? skater.grindType, vertAir: skater.vertAir, powerslide: skater.powerslide,
     crouch: skater.crouch, airTuck: skater.airTuck, manualBalance: skater.manualBalance, grindBalance: skater.grindBalance ?? skater.stallBalance ?? cityTricks.needle, spinAngle: skater.spinAngle, fakie: skater.fakie,

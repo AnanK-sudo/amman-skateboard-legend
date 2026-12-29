@@ -54,6 +54,7 @@ function stateFor(): SkaterAnimState {
   };
   if (s in pushPhases) Object.assign(st, { speed: 4, pushState: { phase: pushPhases[s], phaseT: t, contactTravel: t * 0.7, stride: 0.7 } });
   if (s === 'ride') st.speed = 10;
+  if (s === 'fast') st.speed = 22;
   if (s === 'charge') Object.assign(st, { crouch: 1 });
   if (s === 'carve') Object.assign(st, { speed: 10, turn: Number(q.get('turn') ?? 1) });
   if (s === 'brake') Object.assign(st, { speed: 10, braking: true });

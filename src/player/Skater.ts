@@ -142,6 +142,17 @@ const ROLL_DRAG = 0.05;
 const ROLL_LOSS = 0.12;
 /** The same on slopes and in manuals */
 const SLOPE_DRAG = 0.3;
+/** Faster than anyone can push, the rider folds down out of the wind: from the first speed to the second the slope takes less, down to this */
+const TUCK_FROM = 15, TUCK_AT = 18.5;
+const TUCK_DRAG = 0.17;
+/** And past this the wind takes this much more a second for every metre a second over, so a long hill has a top speed */
+const WIND_FROM = 20, WIND = 0.045;
+/** Thrown off a ramp this fast and this steeply the air floats, as it does over a quarter pipe: room for more than one trick */
+const FLOAT_SPEED = 17, FLOAT_UP = 7.5;
+/** The ramp does the throwing: a pop at its lip adds this share, or the rider would fly past the landing */
+const FLOAT_POP = 0.65;
+/** And it goes where it was aimed: steering up there does this share of what it does on the ground */
+const FLOAT_STEER = 0.2;
 /** At top speed the rider rolls until this share of it is left, then pushes again */
 const PUSH_AGAIN = 0.82;
 /** Cruising holds the speed it was switched on at, between these; it pushes again once this share is left */
@@ -278,6 +289,7 @@ export class Skater {
 
   // K moves
   private moveId: string | null = null;
+  private floating = false;
   private moveTimer = 0;
   private moveDuration = 1;
   /** 1 turns left, -1 right */
@@ -411,7 +423,11 @@ export class Skater {
     if (!this.airborne || !this.offPipe || this.moveId) return null;
     return { t: this.airTime / Math.max(0.01, this.airTime + this.flightLeft), turn: this.airTurn * this.chest };
   }
-  private get gravity(): number { return this.offPipe ? GRAVITY * PIPE_GRAVITY * this.rider.pipeGravity : GRAVITY; }
+  private get gravity(): number { return this.offPipe || this.floating ? GRAVITY * PIPE_GRAVITY * this.rider.pipeGravity : GRAVITY; }
+  /** 0 to 1: how far the rider is folded down for speed */
+  get speedTuck(): number { return this.airborne ? 0 : THREE.MathUtils.smoothstep(this._speed, TUCK_FROM, TUCK_AT); }
+  /** In the air off something fast and big, so the camera shows the way down */
+  get floats(): boolean { return this.airborne && this.floating; }
   /** Seconds until the board is back at the height of the ground below */
   private get flightLeft(): number {
     const height = Math.max(0, this.body.position.y - HALF_HEIGHT - this.groundY);
@@ -458,7 +474,7 @@ export class Skater {
   /** The trick the animation should show */
   get trick(): TrickAnim {
     if (this.manualId) return this.manualId;
-    if (this.moveId) return this.moveId;
+    if (this.moveId && !this.flipId) return this.moveId;
     if (this.grabId) return this.grabId;
     if (this.flipId) return this.flipId;
     if (this.ollieTimer >= 0) return 'ollie';
@@ -467,7 +483,7 @@ export class Skater {
 
   get trickProgress(): number {
     if (this.manualId) return 0.5;
-    if (this.moveId) return Math.min(this.moveTimer / this.moveDuration, 1);
+    if (this.moveId && !this.flipId) return Math.min(this.moveTimer / this.moveDuration, 1);
     if (this.grabId) {
       if (this.grabReleaseTimer >= 0) return 0.75 + 0.25 * Math.min(this.grabReleaseTimer / GRAB_IN, 1);
       return Math.min(this.grabTimer / GRAB_IN, 1) * 0.25 + (this.grabTimer > GRAB_IN ? 0.25 : 0);
@@ -475,6 +491,11 @@ export class Skater {
     if (this.flipId) return Math.min(this.flipTimer / this.flipDuration, 1);
     if (this.ollieTimer >= 0) return Math.min(this.ollieTimer / this.ollieDuration, 1);
     return 0;
+  }
+
+  /** The K move turning the body while the board flips under it, which `trick` shows then */
+  get somersault(): { id: string; t: number } | null {
+    return this.moveId && this.flipId ? { id: this.moveId, t: Math.min(this.moveTimer / this.moveDuration, 1) } : null;
   }
 
   /** Cruising on or off. On, it keeps about the speed the rider has now; W sets a new one and S ends it */
@@ -571,7 +592,8 @@ export class Skater {
 
   /** Pops if grounded; ignored while another flip is still turning */
   startFlip(id: string, popVelocity = FLIP_POP * this.rider.pop): boolean {
-    if (this.flipId || this.manualId || this.grabId || this.moveId) return false;
+    // In a somersault the board can flip as well
+    if (this.flipId || this.manualId || this.grabId || (this.moveId && !(this.airborne && MOVES[this.moveId].flips))) return false;
     if (!this.airborne) this.pop(popVelocity, false);
     this.flipId = id;
     this.flipTimer = 0;
@@ -866,7 +888,8 @@ export class Skater {
     this._turnInput = turnInput;
     // With a stick, down in the air is on the way to a trick
     this._braking = input.backward && !input.forward && !inManual && !onRail && !(this.airborne && input.steer !== undefined);
-    this._yaw += turnInput * this.turnSpeed * delta;
+    // Seconds of air at this speed would carry a rider off the side of any landing
+    this._yaw += turnInput * this.turnSpeed * (this.floats ? FLOAT_STEER : 1) * delta;
     const helped = input.steer !== undefined && this.findLine !== null && Math.abs(turnInput) < HELP.under;
     if (helped && !this.airborne && !onRail && !inManual && !this._braking && this._speed > HELP.from) this.lineUp(turnInput, delta);
     if (onRail) {
@@ -891,7 +914,7 @@ export class Skater {
       this._speed = Math.max(this._speed - (this.slideSide !== 0 ? SLIDE_BRAKE : this.brakeForce) * delta, 0);
     } else {
       // A skateboard rolls: letting go of W is cruising, not braking. On slopes gravity decides how far up a face you get
-      if (!this.airborne) this._speed = inManual || onSlope ? this._speed * (1 - SLOPE_DRAG * delta) : this.rolled(delta * this.rider.rolling);
+      if (!this.airborne) this._speed = inManual || onSlope ? this._speed * (1 - (SLOPE_DRAG + (TUCK_DRAG - SLOPE_DRAG) * this.speedTuck + WIND * Math.max(0, this._speed - WIND_FROM)) * delta) : this.rolled(delta * this.rider.rolling);
       if (this.wading && !this.airborne) this._speed *= 1 - WATER_DRAG * delta;
       if (this._speed < 0.01 && !onSlope) this._speed = 0;
     }
@@ -1345,8 +1368,9 @@ export class Skater {
     // Off kickers and banks it takes none of the speed away, so the gap behind them can be cleared
     const p = this.airborne || this._grindType !== null ? 0 : this.pitch;
     const horizontal = this._speed * Math.cos(p) - (p > 0 && p < PIPE_PITCH ? 0 : velocity * Math.sin(p));
-    const up = velocity * Math.cos(p);
-    this.leaveGround(this._speed * Math.sin(p) + (p > PIPE_PITCH ? Math.max(up, this.lipBoost(velocity)) : up));
+    const thrown = this._speed * Math.sin(p);
+    const up = velocity * Math.cos(p) * (this._speed > FLOAT_SPEED && thrown > FLOAT_UP && p < PIPE_PITCH ? FLOAT_POP : 1);
+    this.leaveGround(thrown + (p > PIPE_PITCH ? Math.max(up, this.lipBoost(velocity)) : up));
     // On vert the push off the wall would throw the rider out over the flat: keep them over the face
     this._speed = p > VERT_PITCH ? 0 : Math.max(0, horizontal);
     if (p > VERT_PITCH) this.leftPipe(p, null);
@@ -1413,6 +1437,7 @@ export class Skater {
   }
 
   private leaveGround(velocity: number): void {
+    this.floating = !this.airborne && this._speed > FLOAT_SPEED && velocity > FLOAT_UP;
     this.slideSide = this.slideAt = 0;
     this.fromFakie = this._fakie;
     this.wallSpent = false;
@@ -1486,7 +1511,7 @@ export class Skater {
     const residual = this._spinAngle - Math.round(this._spinAngle / Math.PI) * Math.PI;
     const flipUnfinished = this.flipId !== null && this.flipTimer < this.flipDuration;
     return {
-      flipProgress: this.moveId ? this.moveTimer / this.moveDuration : flipUnfinished ? this.flipTimer / this.flipDuration : null,
+      flipProgress: this.moveId ? Math.min(this.moveTimer / this.moveDuration, flipUnfinished ? this.flipTimer / this.flipDuration : 1) : flipUnfinished ? this.flipTimer / this.flipDuration : null,
       grabHeld: this.grabHeldNow,
       spinResidualDeg: THREE.MathUtils.radToDeg(residual),
       crouched: this._crouched,

@@ -31,6 +31,8 @@ export interface SkaterAnimState {
   shock: number;
   trick: TrickAnim;
   trickProgress: number;
+  /** A K move turning the body while `trick` is the board flipping under it, see Skater.somersault */
+  somersault?: { id: string; t: number } | null;
   pushState: { phase: PushPhase; phaseT: number; contactTravel: number; stride: number };
   turn: number;
   braking: boolean;
@@ -300,7 +302,7 @@ export class SkaterModel {
     this.group.position.copy(state.feet);
     // Local +Z is forward, so a nose-up pitch is a negative turn about X; local -X is the right side
     this.group.rotation.set(-state.slopePitch, state.yaw, state.slopeRoll);
-    const turn = bodyTurn(riding ? state.trick : 'none', state.trickProgress);
+    const turn = !riding ? bodyTurn('none', 0) : state.somersault ? bodyTurn(state.somersault.id, state.somersault.t) : bodyTurn(state.trick, state.trickProgress);
     const heading = riding ? state.spinAngle + f.grindYaw * Math.PI * 2 * sign : 0;
     // The nose points along the pivot's +Z
     const slide = riding ? -f.grindSlide : 0;

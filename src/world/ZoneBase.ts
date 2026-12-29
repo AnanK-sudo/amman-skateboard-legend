@@ -13,6 +13,8 @@ export interface ZoneConfig {
 
 export interface Zone {
   readonly config: ZoneConfig;
+  /** The way the rider looks at the spawn point, radians; toward -Z without one */
+  readonly facing?: number;
   /** Asset kits to preload before load() */
   readonly kits: string[];
   readonly layout?: ZoneLayout;
