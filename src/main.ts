@@ -719,11 +719,14 @@ const _local = new THREE.Vector3();
 const _takeoff = new THREE.Vector3();
 
 function readInput(flipHeld: string | null, stall: string | null): SkaterInput {
+  const rolling = skater.isGrounded && skater.manualTrick === null && skater.grindType === null;
   return {
     flipHeld, stall,
     wallHeld: input.isDown('KeyF'),
     // Balancing and landings read down as it is; rolling along it may only be the way to a trick
-    forward: input.isDown('KeyW'), backward: input.isDown('KeyS') && (!touch || touch.brakes || skater.isAirborne || skater.manualTrick !== null), left: input.isDown('KeyA'), right: input.isDown('KeyD'),
+    forward: touch && rolling ? touch.pushes && !touch.brakes : input.isDown('KeyW'),
+    backward: touch && rolling ? touch.brakes : input.isDown('KeyS'),
+    steer: touch?.steer, left: input.isDown('KeyA'), right: input.isDown('KeyD'),
     ollieHeld: input.isDown('Space'), spinLeft: input.isDown('KeyQ'), spinRight: input.isDown('KeyE'),
   };
 }
@@ -941,8 +944,8 @@ function ride(delta: number): void {
   if (skater.speed > 4) did.add('push');
   if (touch) {
     // One push up is enough: the rider keeps rolling, and the thumb is free to steer and pick tricks. Down brakes
-    if (skater.speed > 4.5 && skater.isGrounded && !skater.cruising && input.isDown('KeyW') && !input.isDown('KeyS')) skater.toggleCruise();
-    if (skater.speed > 3 && (input.isDown('KeyA') || input.isDown('KeyD'))) did.add('steer');
+    if (skater.speed > 4.5 && skater.isGrounded && !skater.cruising && touch.pushes) skater.toggleCruise();
+    if (skater.speed > 3 && Math.abs(touch.steer) > 0.2) did.add('steer');
     if (skater.isAirborne && (input.isDown('KeyQ') || input.isDown('KeyE'))) did.add('spin');
     if (run.active) did.add('run');
     if (skater.braking && skater.speed > 1) did.add('brake');
@@ -1220,6 +1223,7 @@ function updatePlay(rawDelta: number): void {
     riderMode.update(delta, {
       walk: {
         forward: input.isDown('KeyW'), back: input.isDown('KeyS'), left: input.isDown('KeyA'), right: input.isDown('KeyD'),
+        move: touch?.walk,
         jog: touch?.far || input.isDown('ShiftLeft') || input.isDown('ShiftRight'),
       },
       mount: input.justPressed('KeyE'),

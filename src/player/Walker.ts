@@ -9,6 +9,8 @@ export interface WalkInput {
   left: boolean;
   right: boolean;
   jog: boolean;
+  /** From a stick: any way at all, x right and y forward, one long. null stands; absent, the four keys say */
+  move?: { x: number; y: number } | null;
 }
 
 const WALK_SPEED = 1.6;
@@ -39,8 +41,8 @@ export class Walker {
   /** cameraYaw: the camera's orbit angle (it sits at target + (sin, cos) * distance); forward is away from it */
   update(dt: number, input: WalkInput, cameraYaw: number, world: CANNON.World): void {
     const fx = -Math.sin(cameraYaw), fz = -Math.cos(cameraYaw);
-    const f = (input.forward ? 1 : 0) - (input.back ? 1 : 0);
-    const r = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const f = input.move === undefined ? (input.forward ? 1 : 0) - (input.back ? 1 : 0) : input.move?.y ?? 0;
+    const r = input.move === undefined ? (input.right ? 1 : 0) - (input.left ? 1 : 0) : input.move?.x ?? 0;
     // Right of forward (fx, fz) is (-fz, fx)
     let mx = fx * f - fz * r, mz = fz * f + fx * r;
     const len = Math.hypot(mx, mz);

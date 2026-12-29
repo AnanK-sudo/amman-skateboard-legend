@@ -17,6 +17,8 @@ export interface SkaterInput {
   backward: boolean;
   left: boolean;
   right: boolean;
+  /** How hard to turn, -1 left to 1 right, from a stick that says how much. Absent: left and right turn fully */
+  steer?: number;
   /** Space held: crouch, charge the ollie, absorb a drop */
   ollieHeld: boolean;
   spinLeft: boolean;
@@ -28,6 +30,12 @@ export interface SkaterInput {
   /** F held: the lip trick for the direction held, if the coping of a ramp comes up */
   stall?: string | null;
 }
+
+/** With `steer`: turning eases off from the first speed to the second, down to this much, and follows the thumb this many seconds behind */
+const STEER_CALM = { from: 5, to: 14, rate: 0.75 };
+const STEER_LAG = 0.03;
+/** Turning less than this is going straight, as far as walls care */
+const STRAIGHT = 0.05;
 
 /** A trick id from the catalog, or none */
 export type TrickAnim = string;
@@ -199,6 +207,8 @@ export class Skater {
   private _yaw = Math.PI;
   private _speed = 0;
   private _turnInput = 0;
+  /** `steer` as the wheels have it by now */
+  private steered = 0;
   private _braking = false;
   private pushThrust = 28;   // only while the push foot is on the ground
   private brakeForce = 15;
@@ -469,6 +479,14 @@ export class Skater {
     return this.cruising;
   }
 
+  /** The turn the wheels are in, a little behind the thumb and calmer at speed */
+  private easeSteer(want: number, delta: number): number {
+    const calm = 1 - (1 - STEER_CALM.rate) * THREE.MathUtils.clamp((this._speed - STEER_CALM.from) / (STEER_CALM.to - STEER_CALM.from), 0, 1);
+    this.steered += (want * calm - this.steered) * (1 - Math.exp(-delta / STEER_LAG));
+    if (want === 0 && Math.abs(this.steered) < 0.004) this.steered = 0;
+    return this.steered;
+  }
+
   /** Whether cruising wants a push now */
   private cruisePushes(input: SkaterInput): boolean {
     if (this.cruiseSpeed === null) return false;
@@ -734,6 +752,7 @@ export class Skater {
     this.verticalVel = 0;
     this.airborne = false;
     this.groundY = feet.y;
+    this.steered = 0;
     this.pitch = this.roll = this._slopePitch = this._slopeRoll = 0;
     this._fakie = false;
     this.clearHeld();
@@ -838,9 +857,10 @@ export class Skater {
       if (before < SLIDE_COUNTS && this.slideTime >= SLIDE_COUNTS) this.started.push('powerslide');
     }
     // Sideways the wheels do not steer
-    const turnInput = onRail || this.slideSide !== 0 ? 0 : -this.heldSide;
+    const turnInput = onRail || this.slideSide !== 0 ? 0 : input.steer === undefined ? -this.heldSide : -this.easeSteer(input.steer, delta);
     this._turnInput = turnInput;
-    this._braking = input.backward && !input.forward && !inManual && !onRail;
+    // With a stick, down in the air is on the way to a trick
+    this._braking = input.backward && !input.forward && !inManual && !onRail && !(this.airborne && input.steer !== undefined);
     this._yaw += turnInput * this.turnSpeed * delta;
     if (onRail) {
       const off = Math.atan2(Math.sin(this.railYaw - this._yaw), Math.cos(this.railYaw - this._yaw));
@@ -909,7 +929,7 @@ export class Skater {
         this.bumpZ = (-nz / into) * back;
         this.landingShock = Math.max(this.landingShock, Math.min(0.8, before / 9));
       }
-      if (into > 0.05 && onSurface && input.forward && !input.backward && turnInput === 0) this.shyFrom(Math.atan2(nx, nz), delta);
+      if (into > 0.05 && onSurface && input.forward && !input.backward && Math.abs(turnInput) < STRAIGHT) this.shyFrom(Math.atan2(nx, nz), delta);
     }
     this.body.position.x += dx;
     this.body.position.z += dz;

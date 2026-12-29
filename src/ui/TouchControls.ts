@@ -2,8 +2,22 @@ import { setKey } from '@/core/Gamepad';
 import type { Keys } from '@/player/tricks/TrickInput';
 import { el } from './dom';
 
-/** Pixels from the middle of the stick to full tilt */
-const STICK_REACH = 40;
+/** Pixels from the middle of the stick to full tilt, some 8 mm */
+const STICK_REACH = 48;
+/** The middle comes along with a thumb this many times further out, sideways and up apart, so the way back is never long */
+const FOLLOW = 1.2;
+/** Steering: pixels to the side that do nothing, how much wider that gets for each pixel up, and how gently it starts */
+const STEER_DEAD = 5, STEER_CONE = 0.2, STEER_CURVE = 1.3;
+/** Pixels up that push, and under which it stops */
+const PUSH_ON = 13, PUSH_OFF = 9;
+/** Down counts as the brake this far out, and this near straight down in degrees; once braking it may wander */
+const BRAKE_TILT = 0.6, BRAKE_CONE = 32, BRAKE_KEEP = 80;
+/** A thumb that lands by the edge of the screen has this much room at least */
+const LEAST_REACH = 18;
+/** Pixels before a walker goes anywhere */
+const WALK_DEAD = 8;
+/** Tilt to the side that picks a trick. Less is only steering */
+const SIDE_TRICK = 0.6;
 /** Tilt at which it starts to count, and under which it stops */
 const STICK_ON = 0.35, STICK_OFF = 0.25;
 /** Edges between straight up, up and to the side, to the side, down and to the side, straight down. Degrees from up */
@@ -99,6 +113,14 @@ export class TouchControls {
   private late = 0;
   /** Full tilt: on foot that is running */
   far = false;
+  /** How far the stick is pushed to the side, -1 left to 1 right */
+  private tilt = 0;
+  private sideways = 0;
+  /** Up is pushing along, whatever the steering */
+  pushes = false;
+  private down = false;
+  /** Where a walker goes: x right, y forward, one long. null stands */
+  walk: { x: number; y: number } | null = null;
 
   constructor(cb: { onBoard: () => void }) {
     const pads = PADS.map((p): Button => {
@@ -214,22 +236,41 @@ export class TouchControls {
   }
 
   private aim(px: number, py: number): void {
-    let x = (px - this.middle.x) / STICK_REACH, y = (py - this.middle.y) / STICK_REACH;
+    const far = STICK_REACH * FOLLOW, m = this.middle;
+    const mx = Math.min(Math.max(m.x, px - far), px + far), my = Math.min(Math.max(m.y, py - far), py + far);
+    if (mx !== m.x || my !== m.y) {
+      this.middle = { x: mx, y: my };
+      this.stick.style.left = `${mx}px`;
+      this.stick.style.top = `${my}px`;
+    }
+    const dx = px - mx, dy = py - my;
+    this.lean(dx, dy);
+    let x = dx / STICK_REACH, y = dy / STICK_REACH;
     const len = Math.hypot(x, y);
     if (len > 1) {
       x /= len;
       y /= len;
-      // The stick comes along with a thumb that wanders off, so the way back is never long
-      if (len > 1.5) {
-        this.middle = { x: px - x * STICK_REACH * 1.5, y: py - y * STICK_REACH * 1.5 };
-        this.stick.style.left = `${this.middle.x}px`;
-        this.stick.style.top = `${this.middle.y}px`;
-      }
     }
     this.knob.style.translate = `${x * STICK_REACH}px ${y * STICK_REACH}px`;
     this.far = len > 0.85;
     this.hold(stickKeys(x, y, this.stickHeld));
   }
+
+  /** What riding and walking read, in pixels from the middle: how much, not only which way */
+  private lean(dx: number, dy: number): void {
+    const room = (space: number) => Math.max(LEAST_REACH, Math.min(STICK_REACH, space));
+    const reach = dx < 0 ? room(this.middle.x - 6) : STICK_REACH, dead = STEER_DEAD + STEER_CONE * Math.max(0, -dy);
+    this.tilt = Math.sign(dx) * Math.min(1, Math.max(0, (Math.abs(dx) - dead) / (reach - dead))) ** STEER_CURVE;
+    this.sideways = Math.abs(dx) / reach;
+    this.pushes = dy < -(this.pushes ? PUSH_OFF : PUSH_ON);
+    const fromDown = Math.abs(Math.atan2(dx, dy)) * 180 / Math.PI;
+    this.down = this.down ? dy > 6 && fromDown < BRAKE_KEEP : dy > room(window.innerHeight - this.middle.y - 6) * BRAKE_TILT && fromDown < BRAKE_CONE;
+    const len = Math.hypot(dx, dy);
+    this.walk = len < WALK_DEAD ? null : { x: dx / len, y: -dy / len };
+  }
+
+  /** How hard to turn, -1 left to 1 right. A push that spins the rider in the air does not bend the way they fly */
+  get steer(): number { return this.airborne && this.airSide ? 0 : this.tilt; }
 
   private hold(keys: Set<string>): void {
     const now = performance.now(), side = (k: Set<string>) => (k.has('KeyA') ? 1 : k.has('KeyD') ? -1 : 0);
@@ -243,7 +284,9 @@ export class TouchControls {
     this.knob.style.translate = '';
     this.stick.classList.remove('on');
     this.stick.style.left = this.stick.style.top = '';
-    this.far = false;
+    this.far = this.pushes = this.down = false;
+    this.tilt = this.sideways = 0;
+    this.walk = null;
     this.hold(new Set());
   }
 
@@ -257,7 +300,7 @@ export class TouchControls {
     const spin = s.riding && s.airborne && this.airSide && performance.now() - this.sideSince > SPIN_AFTER;
     setKey('KeyQ', spin && this.stickHeld.has('KeyA'));
     setKey('KeyE', spin && this.stickHeld.has('KeyD'));
-    if (!this.stickHeld.has('KeyS') || s.airborne || [...this.fingers.values()].some((f) => f.on === 'pad')) this.downSince = Infinity;
+    if (!this.down || s.airborne || [...this.fingers.values()].some((f) => f.on === 'pad')) this.downSince = Infinity;
     else this.downSince = Math.min(this.downSince, performance.now());
     this.setWalking(!s.riding, s.walking);
     this.move.node.classList.toggle('ready', s.special);
@@ -272,11 +315,11 @@ export class TouchControls {
     this.root.classList.toggle('can-board', can);
   }
 
-  /** The keys as tricks should read them: up only counts as a direction when it was flicked, not while pushing along */
+  /** The keys as tricks should read them: up only counts as a direction when it was flicked, not while pushing along, and the sides when pushed well over, not while steering */
   tricks(k: Keys): Keys {
     const flicked = this.airUp || performance.now() - this.upSince < FLICK;
     return {
-      isDown: (code) => k.isDown(code) && (code !== 'KeyW' || flicked),
+      isDown: (code) => k.isDown(code) && (code !== 'KeyW' || flicked) && (this.sideways >= SIDE_TRICK || (code !== 'KeyA' && code !== 'KeyD')),
       justPressed: (code) => k.justPressed(code),
       justReleased: (code) => k.justReleased(code),
     };
