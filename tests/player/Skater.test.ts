@@ -285,6 +285,34 @@ describe('Spins for thumbs', () => {
   });
 });
 
+describe('Steering by how much', () => {
+  const turned = (steer: number | undefined, left: boolean, run = 60) => {
+    const world = makeWorld(), skater = new Skater(world, { x: 0, y: 1, z: 0 });
+    ride(world, skater, run, { forward: true });
+    const from = skater.yaw;
+    ride(world, skater, 30, { left, steer });
+    return Math.abs(skater.yaw - from);
+  };
+  it('turns less for less, and as keys do when there is no stick', () => {
+    expect(turned(0, false)).toBe(0);
+    expect(turned(-0.3, true)).toBeLessThan(turned(-1, true) * 0.4);
+    expect(turned(undefined, true)).toBeCloseTo(2.5 / 2, 1);
+  });
+  it('keeps its speed with down held in the air', () => {
+    const world = makeWorld(), skater = new Skater(world, { x: 0, y: 1, z: 0 });
+    ride(world, skater, 120, { forward: true, steer: 0 });
+    ride(world, skater, 26, { ollieHeld: true, steer: 0 });
+    ride(world, skater, 2, { steer: 0 });
+    const before = skater.speed;
+    ride(world, skater, 12, { backward: true, steer: 0 });
+    expect(skater.isAirborne).toBe(true);
+    expect(skater.speed).toBeGreaterThan(before * 0.97);
+  });
+  it('is calmer at speed', () => {
+    expect(turned(-1, true, 600)).toBeLessThan(turned(-1, true, 10) * 0.95);
+  });
+});
+
 describe('Landing snapshot', () => {
   it('flags a flip thrown too late to finish turning', () => {
     const world = makeWorld();

@@ -131,6 +131,50 @@ describe('TouchControls', () => {
     expect(held.has('KeyW')).toBe(true);
   });
 
+  it('turns as much as the thumb leans, and not at all when it only trembles', () => {
+    const lean = (x: number, y = 200) => { finger('pointermove', 1, x, y); return touch.steer; };
+    finger('pointerdown', 1, 200, 200);
+    expect(lean(204)).toBe(0);
+    const little = lean(212), half = lean(226), full = lean(250);
+    expect(little).toBeGreaterThan(0);
+    expect(little).toBeLessThan(0.15);
+    expect(half).toBeGreaterThan(little);
+    expect(half).toBeLessThan(0.55);
+    expect(full).toBe(1);
+    expect(lean(150)).toBe(-1);
+  });
+
+  it('pushes straight on with a crooked thumb, and goes on pushing while it steers', () => {
+    finger('pointerdown', 1, 200, 200);
+    finger('pointermove', 1, 211, 160);
+    expect(touch.pushes).toBe(true);
+    expect(touch.steer).toBe(0);
+    finger('pointermove', 1, 235, 175);
+    expect(touch.pushes).toBe(true);
+    expect(touch.steer).toBeGreaterThan(0.3);
+  });
+
+  it('brakes straight down only, and not at once', () => {
+    const brakes = () => { touch.update(RIDING); vi.advanceTimersByTime(250); touch.update(RIDING); return touch.brakes; };
+    finger('pointerdown', 1, 200, 200);
+    finger('pointermove', 1, 235, 230);
+    expect(brakes()).toBe(false);
+    finger('pointermove', 1, 205, 242);
+    touch.update(RIDING);
+    expect(touch.brakes).toBe(false);
+    expect(brakes()).toBe(true);
+  });
+
+  it('keeps a trick plain while steering gently, and takes the side from a firm push', () => {
+    const keys = { isDown: (c: string) => held.has(c), justPressed: () => false, justReleased: () => false };
+    finger('pointerdown', 1, 200, 200);
+    finger('pointermove', 1, 222, 200);
+    expect(held.has('KeyD')).toBe(true);
+    expect(touch.tricks(keys).isDown('KeyD')).toBe(false);
+    finger('pointermove', 1, 240, 200);
+    expect(touch.tricks(keys).isDown('KeyD')).toBe(true);
+  });
+
   it('lets go of everything when a menu opens', () => {
     finger('pointerdown', 1, 200, 200);
     finger('pointermove', 1, 200, 160);
