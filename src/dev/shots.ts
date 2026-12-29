@@ -8,6 +8,7 @@ import { SkatePark } from '@/world/zones/SkatePark';
 import { StreetSpot } from '@/world/zones/StreetSpot';
 import { OldAmman } from '@/world/zones/OldAmman';
 import { TheWadi } from '@/world/zones/TheWadi';
+import { Citadel } from '@/world/zones/Citadel';
 import { library } from '@/world/assets/AssetLibrary';
 import { Pedestrians } from '@/world/people/Pedestrians';
 import { Collectibles } from '@/progression/Collectibles';
@@ -49,7 +50,7 @@ async function zoneShot(zoneId: string, camIndex: number): Promise<void> {
   new SkyLight(renderer, scene, createSky(scene, daySky())).refresh();
   createLights(scene);
   const zm = new ZoneManager(scene, new CANNON.World());
-  for (const z of [new SkatePark(), new StreetSpot(), new OldAmman(), new TheWadi()]) zm.register(z);
+  for (const z of [new SkatePark(), new StreetSpot(), new OldAmman(), new TheWadi(), new Citadel()]) zm.register(z);
   await zm.switchTo(zoneId);
   const zone = zm.getZone(zoneId)!;
   const far = new THREE.Vector3(1e4, 0, 1e4);

@@ -112,9 +112,21 @@ const GRAB_REACH: Record<string, JointPose> = {
   'back:heel':  { spine: [16, 6, 6], spine1: [8, 0, 0], backArm: [0, -46, 70], backForeArm: [0, -6, 0], head: [14, -14, 0] },
 };
 
+/** Grabs with a foot off: where each foot goes, and what the free arm does */
+const FEET_OFF: Record<string, { front?: Kick; back?: Kick; frontLift?: number; backLift?: number; joints: JointPose }> = {
+  // Front leg kicked out ahead past the nose, back arm up behind
+  judo: { front: [0.42, 0.24], frontLift: 0.06, joints: { backArm: [0, -10, -38] } },
+  // Back leg stretched down and away behind the tail
+  benihana: { back: [-0.42, -0.12], backLift: -0.16, joints: { frontArm: [0, 0, 40] } },
+  // Both off, one ahead and one behind, as if walking on air
+  airwalk: { front: [0.34, 0.26], back: [-0.34, -0.26], frontLift: 0.04, backLift: 0.04, joints: { backArm: [0, -10, -30] } },
+};
+
 function grabAnim(def: TrickDef): TrickAnimDef {
   const reach = GRAB_REACH[`${def.grab!.hand}:${def.grab!.spot}`];
   // Method tweaks the board up behind the back
+  const off = FEET_OFF[def.id];
+  const hold = off ? { joints: { ...reach, ...off.joints }, frontKick: off.front, backKick: off.back, frontLift: off.frontLift, backLift: off.backLift } : { joints: reach };
   const tweak = def.id === 'method' ? 1 : 0;
   // Knees come up first (0 to 0.15), then the hand reaches (to 0.25); 0.25 to 0.75 is the hold
   return {
@@ -122,8 +134,8 @@ function grabAnim(def: TrickDef): TrickAnimDef {
     keys: [
       { t: 0 },
       { t: 0.15, hipDrop: 0.02, joints: { spine: [10, 0, 0] } },
-      { t: 0.25, hipDrop: 0.02, joints: reach },
-      { t: 0.75, hipDrop: 0.02, joints: reach },
+      { t: 0.25, hipDrop: 0.02, ...hold },
+      { t: 0.75, hipDrop: 0.02, ...hold },
       { t: 1 },
     ],
     board: t => {

@@ -1069,6 +1069,16 @@ describe('K moves and big air', () => {
     expect(r.s.spinAngle).toBe(0);
   });
 
+  it('flips the board in the middle of a backflip and lands both', () => {
+    let over: Skater['somersault'] = null, during = '';
+    const r = pipeRun({ press: 'air', does: (s, air) => { if (air > 0.3 && !during && s.startFlip('kickflip')) { over = s.somersault; during = s.trick; } return {}; } });
+    expect(over).toMatchObject({ id: 'backflip' });
+    expect(during).toBe('kickflip');
+    expect(r.landing.airTricks[0]).toBe('backflip');
+    expect(r.landing.airTricks).toContain('kickflip');
+    expect(r.clean).toBe(true);
+  });
+
   it('makes the lip for a handplant from any run-up that gets most of the way up', () => {
     for (const runUp of [14, 17, 19, 22, 26, 30]) {
       const r = pipeRun({ press: 'climb', pop: false, runUp });

@@ -20,8 +20,8 @@ describe('TrickInput', () => {
   const table: [string[], string, string][] = [
     [[], 'kickflip', 'indy'], [['KeyW'], 'impossible', 'nosegrab'], [['KeyS'], 'heelflip', 'tailgrab'],
     [['KeyA'], 'pop_shove_it', 'melon'], [['KeyD'], 'shove_it_360', 'method'],
-    [['KeyW', 'KeyA'], 'varial_flip', 'nosegrab'], [['KeyW', 'KeyD'], 'tre_flip', 'nosegrab'],
-    [['KeyS', 'KeyA'], 'hardflip', 'tailgrab'], [['KeyS', 'KeyD'], 'heelflip', 'stalefish'],
+    [['KeyW', 'KeyA'], 'varial_flip', 'judo'], [['KeyW', 'KeyD'], 'tre_flip', 'airwalk'],
+    [['KeyS', 'KeyA'], 'hardflip', 'benihana'], [['KeyS', 'KeyD'], 'heelflip', 'stalefish'],
   ];
   for (const [dir, flipId, grabId] of table) {
     it(`J and L with ${dir.join('+') || 'no direction'} give ${flipId} and ${grabId}`, () => {

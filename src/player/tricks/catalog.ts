@@ -68,6 +68,10 @@ const LIST: TrickDef[] = [
   grab('melon',     'Melon',     'A',    200, 'front', 'heel'),
   grab('method',    'Method',    'D',    250, 'front', 'heel'),
   grab('stalefish', 'Stalefish', 'SD',   250, 'back',  'heel'),
+  // With a foot, or both, off the board
+  grab('judo',      'Judo',      'WA',   350, 'front', 'heel'),
+  grab('benihana',  'Benihana',  'SA',   350, 'back',  'tail'),
+  grab('airwalk',   'Airwalk',   'WD',   400, 'front', 'nose'),
 
   grind('fifty_fifty', '50-50',      'none', 500, {}),
   grind('nosegrind',   'Nosegrind',  'W',    600, { pitch: -0.22 }),

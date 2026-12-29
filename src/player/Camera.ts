@@ -46,6 +46,8 @@ const HERO_DISTANCE = 2.3;
 const EYES = { fov: 82, speedFov: 10, ahead: 0.13, above: 0.07, down: 0.16, rate: 14 };
 const HALF_TURN = new THREE.Quaternion(0, 1, 0, 0);
 const HERO_FOV = 10;
+/** Off something huge: up over the rider and further back, so the landing is in the picture. Slow in, slow out */
+const DIVE = { pitch: 0.34, back: 1.6, rate: 3 };
 // Quick: it runs in slow motion, so on screen it takes twice as long
 const HERO_RATE = 16;
 /** Degrees the view tightens on a hard landing, and how fast it lets go, per second */
@@ -91,6 +93,9 @@ export class FollowCamera {
   /** Low and wide while a big move is in the air */
   hero = false;
   private heroAt = 0;
+  /** Looking down on the way to a far landing */
+  dive = false;
+  private diveAt = 0;
   private kicked = 0;
   /** Extra pitch while there is no room behind the rider */
   private climb = 0;
@@ -126,7 +131,7 @@ export class FollowCamera {
   /** Straight to behind the rider, after they were moved */
   snap(target: THREE.Vector3, yaw: number): void {
     this.cameraYaw = yaw + Math.PI;
-    this.yawVelocity = this.lookYaw = this.lookPitch = this.heroAt = this.kicked = this.climb = this.dodge = this.hemmed = 0;
+    this.yawVelocity = this.lookYaw = this.lookPitch = this.heroAt = this.diveAt = this.kicked = this.climb = this.dodge = this.hemmed = 0;
     this.distance = this.shape.distance;
     this.inEyes = false;
     this.currentLookTarget.copy(target).add(this.lookOffset);
@@ -214,12 +219,13 @@ export class FollowCamera {
     }
 
     this.heroAt += ((this.hero && mode === 'ride' ? 1 : 0) - this.heroAt) * (1 - Math.exp(-HERO_RATE * delta));
+    this.diveAt += ((this.dive && mode === 'ride' ? 1 : 0) - this.diveAt) * (1 - Math.exp(-DIVE.rate * delta));
     this.kicked *= Math.exp(-KICK_RATE * delta);
 
     const chaseDist = mode === 'walk' ? shape.walk : shape.distance + speedRatio * shape.speedDistance;
     if (mode !== 'bail') this.distance += (chaseDist - this.distance) * (1 - Math.exp(-3 * delta));
     const framed = this.distance + (shape.trick - this.distance) * f;
-    const distance = framed + (Math.min(HERO_DISTANCE, framed) - framed) * this.heroAt;
+    const distance = framed + (Math.min(HERO_DISTANCE, framed) - framed) * this.heroAt + DIVE.back * this.diveAt;
 
     const targetFov = shape.fov + speedRatio * shape.speedFov;
     this.fov += (targetFov - this.fov) * (1 - Math.exp(-4 * delta));
@@ -227,7 +233,7 @@ export class FollowCamera {
     this.camera.updateProjectionMatrix();
 
     const yaw = this.cameraYaw + this.swingYaw + this.lookYaw;
-    const level = this.pitch + this.lookPitch + HERO_PITCH * this.heroAt;
+    const level = this.pitch + this.lookPitch + HERO_PITCH * this.heroAt + DIVE.pitch * this.diveAt;
     const place = (pitch: number, round = 0, aside = 0) => this.camera.position.set(
       target.x + Math.sin(yaw + round) * Math.cos(pitch) * distance + Math.cos(yaw + round) * aside,
       target.y + Math.sin(pitch) * distance,

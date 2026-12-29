@@ -25,6 +25,7 @@ export const C = {
   fall: 24, fallT: 25, getupT: 26, mount: 27, walkSpeed: 28, stridePhase: 29,
   boardX: 30, boardY: 31, boardZ: 32, boardYaw: 33, boardPitch: 34, boardRoll: 35, boardSpeed: 36, maxSpeed: 37,
   vertT: 38, vertTurn: 39, slide: 40,
+  over: 41, overT: 42,
 } as const;
 
 const angle: Channel = { kind: 'angle', units: TURN / (Math.PI * 2) };
@@ -44,6 +45,7 @@ const TABLE: Record<keyof typeof C, Channel> = {
   fall: step, fallT: progress(100, C.fall), getupT: balance, mount: progress(100, C.mode), walkSpeed: value(20), stridePhase: angle,
   boardX: boardPlace, boardY: boardPlace, boardZ: boardPlace, boardYaw: boardAngle, boardPitch: boardAngle, boardRoll: boardAngle, boardSpeed: value(10), maxSpeed: { kind: 'step', units: 10 },
   vertT: balance, vertTurn: step, slide: value(50),
+  over: step, overT: { ...balance, within: 41 },
 };
 export const CHANNELS: readonly Channel[] = (Object.keys(C) as (keyof typeof C)[]).map((name) => TABLE[name]);
 export const WIDTH = CHANNELS.length;
@@ -94,6 +96,8 @@ export function writeRow(out: Float64Array, s: SkaterAnimState, score: number, o
     maybe(C.vertT, s.vertAir?.t);
     put(C.vertTurn, s.vertAir?.turn ?? 0);
     put(C.slide, s.powerslide ?? 0);
+    put(C.over, word(s.somersault?.id ?? ''));
+    maybe(C.overT, s.somersault?.t);
   } else {
     put(C.trick, word('none'));
     put(C.mount, s.mountProgress);
@@ -151,6 +155,8 @@ export function readRow(row: Row, words: readonly string[], origin: Spot, out: S
   const vertT = maybe(C.vertT);
   out.vertAir = vertT === null ? null : { t: vertT, turn: row[C.vertTurn] };
   out.powerslide = get(C.slide);
+  const overT = maybe(C.overT);
+  out.somersault = overT === null ? null : { id: words[row[C.over]] ?? '', t: overT };
   out.mountProgress = get(C.mount);
   out.walkSpeed = get(C.walkSpeed);
   out.stridePhase = get(C.stridePhase);
