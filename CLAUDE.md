@@ -1,11 +1,14 @@
 # Amman Skateboard Legend
 
-Browser-based 3D skateboarding game set in Amman. Repo `AnanK-sudo/amman-skateboard-legend` (was anan-skate until 2026-10-10).
+Browser-based 3D skateboarding game set in Amman, for computers and phones. Live at https://skate.var.it.com. Repo `AnanK-sudo/amman-skateboard-legend`, which is public (was anan-skate until 2026-10-10).
 
-Worked on from two laptops. Read `TWO-LAPTOPS.md` first in every session: it has the current state, the start and finish steps, and the deploy checks.
+- Start by running `git pull --ff-only` and `npm ci`: the work also happens on another laptop. Push before you finish.
+- `docs/GAME-NOTES.md`: how each part works and why. Search it for the part you are changing, do not read it all.
+- `docs/DEPLOY.md`: read before deploying, running `npm run assets`, or setting up a computer.
+- `docs/superpowers/`: designs and plans.
 
 ## Stack
-Three.js (rendering), cannon-es (physics), Vite (bundler), TypeScript
+Three.js (rendering), cannon-es (collision shapes and rays only), Vite (bundler), TypeScript
 
 ## Commands
 ```
@@ -22,15 +25,17 @@ src/core/         game loop, engine utilities
 src/player/       player controller, input handling, rider stats, ghost, traffic tricks
 src/world/        terrain, obstacles, level geometry
 src/effects/      visual effects, particles
-src/shaders/      custom GLSL shaders
-src/ui/           HUD, menus
+src/shaders/      shaders (code that runs on the graphics card), as TypeScript files
+src/ui/           HUD, menus, touch controls
 src/progression/  scoring, unlocks, boards and medals, run goals
+src/dev/          pose lab and test strips, dev server only
 tests/            unit and integration tests
 ```
 
 ## Deploy
+- Pushing to `main` needs Anan's yes.
 - GitHub Pages: every push to `main` runs `.github/workflows/pages.yml`, which builds with `GITHUB_PAGES=true` so the site lives under `/amman-skateboard-legend/`.
-- Vercel project `anan-skate` deploys only from the CLI, prebuilt from a laptop that has all the people models (check in `TWO-LAPTOPS.md`) so the git-ignored people kit ships: `npx vercel build --prod && npx vercel deploy --prebuilt --prod --yes`, at base `/`. `.vercelignore` keeps `assets-src/` (licensed sources) out of any upload.
+- Vercel project `anan-skate` deploys only from the CLI, prebuilt from a laptop that has all the people models (checks and the Windows fixes are in `docs/DEPLOY.md`) so the git-ignored people kit ships: `npx vercel build --prod && npx vercel deploy --prebuilt --prod --yes`, at base `/`. `.vercelignore` keeps `assets-src/` (licensed sources) out of any upload.
 - GitHub Pages builds have no `public/assets/people/` (not in git) and compile the people requests out (`VITE_PEOPLE=off` via vite `define`).
 
 ## World assets (2026-12-06)
@@ -44,8 +49,6 @@ tests/            unit and integration tests
 
 ## Notes
 - cannon-es is a maintained fork of cannon.js. Use its API, not the original cannon.js docs.
-- Physics runs at a fixed timestep. Decouple physics updates from the render loop.
-- GLSL in src/shaders/: Vite imports these as strings via ?raw or a shader plugin.
 - Build asset URLs from `import.meta.env.BASE_URL`, never a leading `/`, or they 404 on GitHub Pages.
 - The debug readout only renders on the dev server (`import.meta.env.DEV`).
 - Physics is never stepped: riders, boards and falls move themselves and ask the world by ray. After moving a static body by hand, call `PhysicsWorld.refresh()`.
