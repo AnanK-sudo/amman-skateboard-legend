@@ -96,6 +96,8 @@ import { CameraShake } from '@/effects/CameraShake';
 import { TimeWarp } from '@/effects/TimeWarp';
 import { BoardTrail } from '@/effects/BoardTrail';
 import { Dust } from '@/effects/Dust';
+import { LandingMarks } from '@/effects/LandingMarks';
+import { TrickGlow } from '@/effects/TrickGlow';
 import { WheelMarks } from '@/effects/WheelMarks';
 import { GroundShadow } from '@/effects/GroundShadow';
 import { SpeedStreaks } from '@/effects/SpeedStreaks';
@@ -251,6 +253,11 @@ function stopLoops(): void {
 const sparks = new SparkSystem(scene);
 const dust = new Dust(scene);
 const wheelMarks = new WheelMarks(scene);
+const landingMarks = new LandingMarks(scene, (x, z, fromY) => groundHit(physics.world, x, z, fromY));
+const trickGlow = new TrickGlow(scene);
+const _board = new THREE.Vector3();
+/** How much the move under way glows: 0 for none, 1 for a special */
+let glowing = 0;
 const groundShadow = new GroundShadow(scene);
 const boardTrail = new BoardTrail(scene);
 const cameraShake = new CameraShake();
@@ -1002,13 +1009,20 @@ function crowd(kind: Reaction): number {
 const boardGoing = () => ({ x: Math.sin(skater.yaw) * skater.speed, z: Math.cos(skater.yaw) * skater.speed });
 
 /** The weight of a clean landing: every level adds to the one below */
-function landWith(level: ImpactLevel): void {
+function landWith(level: ImpactLevel, perfect = false): void {
   haptics.feel(level === 'small' ? 'land' : level === 'medium' ? 'heavy' : 'big');
   audio.playLand(level === 'small' ? 0.35 + 0.4 * skater.shock : level === 'medium' ? 1 : 1.3);
   cameraShake.trigger(level === 'small' ? 0.04 + 0.1 * skater.shock : 0.22);
   const f = skater.feet;
   dust.emit(f.x, f.y, f.z, level === 'small' ? 5 : 16, level === 'small' ? skater.shock * 0.5 : 0.8, boardGoing());
+  const wasSpecial = glowing === 1;
+  glowing = 0;
   if (level === 'small') return;
+  if (!skater.wading) {
+    const lie = { at: f, yaw: skater.yaw, pitch: skater.slopePitch, roll: skater.slopeRoll };
+    landingMarks.burst(lie, level, perfect || wasSpecial);
+    if (wasSpecial) landingMarks.paint(lie);
+  }
   followCam.kick();
   // Not twice in one air: a hard catch already had its freeze
   if (!hardCatch) timeWarp.freeze();
@@ -1186,6 +1200,7 @@ function ride(delta: number): void {
   else if (move) {
     audio.playFlipSwoosh();
     did.add('move');
+    glowing = move.signature ? 1 : 0.45;
     if (move.signature) { special.spend(); audio.playSpecial(); }
   }
 
@@ -1295,7 +1310,7 @@ function land(landing: NonNullable<ReturnType<Skater['consumeLanding']>>): void 
   skater.landClean(landing.halfTurns + landing.moveTurns);
   clearGaps();
   const level = landingLevel(landing, trickSystem.comboMultiplier);
-  landWith(level);
+  landWith(level, quality === 'perfect');
   if (level === 'big') reportLanded(true);
   hardCatch = false;
   if (airTime > BIG_AIR && !touch) hud.tag(`${airTime.toFixed(1)} seconds of air`);
@@ -1531,7 +1546,10 @@ function updatePlay(rawDelta: number): void {
   const fringe = Math.max(0, (fast - 0.6) / 0.4) * 0.0012;
   aberration.offset.set(fringe, fringe * 0.4);
   streaks.update(delta, Math.max(0, (fast - 0.72) / 0.28));
-  boardTrail.special = special.ready;
+  if (!riding || (skater.isGrounded && skater.grindType === null)) glowing = 0;
+  trickGlow.update(delta, skaterModel.boardAt(_board), glowing);
+  landingMarks.update(delta);
+  boardTrail.special = special.ready || glowing === 1;
   boardTrail.update(delta, pose.feet, riding ? skater.speed : 0, skater.isAirborne || skater.grindType !== null);
   if (riding && skater.isGrounded && skater.speed > 5 && Math.random() < delta * skater.speed * (wasSliding ? 5 : 1)) dust.emit(pose.feet.x, pose.feet.y, pose.feet.z, wasSliding ? 2 : 1, wasSliding ? 0.3 : 0.05, boardGoing());
   dust.update(delta);
@@ -1684,5 +1702,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { clips, tape, replay, shoot, renderer, composer, scene, sun, followCam, skater, riderMode, grindDetector, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, vapour, reflections, water, particles, motionBlur, lens, clouds, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { clips, landingMarks, trickGlow, tape, replay, shoot, renderer, composer, scene, sun, followCam, skater, riderMode, grindDetector, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, vapour, reflections, water, particles, motionBlur, lens, clouds, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
 }

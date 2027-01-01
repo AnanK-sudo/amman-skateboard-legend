@@ -161,6 +161,8 @@ export class SkaterModel {
   private readonly lastFeet = new THREE.Vector3();
 
   get loaded() { return this._loaded; }
+  /** Middle of the board as drawn, in the world */
+  boardAt(out: THREE.Vector3): THREE.Vector3 { return this.boardFlip.getWorldPosition(out); }
   get cameraMoment(): boolean { return this.frame?.cameraMoment ?? false; }
   /** +1 when the chest faces the right of travel (regular), -1 for goofy */
   get chestSide(): number { return stanceSign(this.stance); }
