@@ -163,6 +163,7 @@ const walker = new Walker();
 const riderMode = new RiderMode(skater, board, walker);
 const safeSpot = new SafeSpot(homeOf(zone.region));
 const skaterModel = new SkaterModel(scene);
+skaterModel.solid = physics.world;
 skaterModel.setStance(save.stance);
 skaterModel.setDeck(save.equippedBoard);
 const grindDetector = new GrindDetector();

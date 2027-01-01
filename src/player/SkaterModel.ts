@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import type * as CANNON from 'cannon-es';
 import type { TrickAnim } from './Skater';
 import type { PushPhase } from './anim/PushCycle';
 import type { Mode } from './RiderMode';
@@ -71,6 +72,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 const BODY_CENTRE = 0.85;
 /** Nobody turns faster than this, radians a second */
 const FASTEST_TURN = 25;
+/** Nor rides faster than this, metres a second */
+const FASTEST_TRAVEL = 40;
 /** The wrist sits this far above the coping */
 const HAND_ABOVE = 0.07;
 
@@ -143,6 +146,11 @@ export class SkaterModel {
 
   /** For the pose lab: poses without weight, as they were before the springs */
   set stiff(on: boolean) { this.machine.stiff = on; }
+
+  /** What this rider's falls can hit. Left out, as for a ghost, falls play as authored */
+  solid: CANNON.World | null = null;
+  private readonly travel = new THREE.Vector3();
+  private readonly lastFeet = new THREE.Vector3();
 
   get loaded() { return this._loaded; }
   get cameraMoment(): boolean { return this.frame?.cameraMoment ?? false; }
@@ -285,8 +293,9 @@ export class SkaterModel {
   update(delta: number, state: SkaterAnimState) {
     const bail = state.mode === 'bailing' ? state.bail : null;
     // Before the stance, which a landing can flip on the same frame
-    if (bail && !this.falling && this.rig) this.fallPoser.begin(this.fallFrame(this.rig, state));
+    if (bail && !this.falling && this.rig) this.fallPoser.begin(this.fallFrame(this.rig, state), this.solid && this.travel);
     this.falling = bail !== null;
+    this.feelTravel(state, delta);
 
     // Riding fakie looks exactly like the opposite stance
     const effective: Stance = state.fakie === (this.baseStance === 'regular') ? 'goofy' : 'regular';
@@ -338,7 +347,7 @@ export class SkaterModel {
     this.group.updateMatrixWorld(true);
     this.boardRoot.updateMatrixWorld(true);
 
-    if (bail) { this.fallPoser.apply(bail, this.fallFrame(this.rig, state)); return; }
+    if (bail) { this.fallPoser.apply(bail, this.fallFrame(this.rig, state), this.solid && { world: this.solid, dt: delta }); return; }
     if (f.state === 'walk') {
       this.walkFoot('front', state);
       this.walkFoot('back', state);
@@ -353,6 +362,15 @@ export class SkaterModel {
     this.rideFoot('back', f, state);
     if (turn.plant > 0) this.plantHand(state.feet, turn.plant, delta);
     else this.plantLift = 0;
+  }
+
+  /** The speed a fall starts with: from the frame before, as the hit itself has already taken it away */
+  private feelTravel(state: SkaterAnimState, delta: number): void {
+    if (delta <= 0) return;
+    _v1.subVectors(state.feet, this.lastFeet).divideScalar(delta);
+    this.lastFeet.copy(state.feet);
+    // Being put somewhere else is no movement
+    if (_v1.length() < FASTEST_TRAVEL) this.travel.copy(_v1);
   }
 
   /** How fast the body turns, steering and spinning together. Worked out here, so a ghost has it too */
