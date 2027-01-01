@@ -18,6 +18,17 @@ describe('PauseMenu', () => {
     expect(shown(document.querySelector('.screen-pause .row')!)).toBe(true);
     expect(shown(find('Coffee shift'))).toBe(true);
   });
+
+  it('offers the lesson again, or a way out of it', () => {
+    const menu = new PauseMenu([], cb()), stats = new StatsTracker().getSession();
+    const all = document.querySelectorAll('.screen-pause'), lesson = () => all[all.length - 1].querySelectorAll<HTMLElement>('.btn')[9];
+    menu.open(stats, false);
+    expect(lesson().textContent).toBe('Learn the basics');
+    menu.open(stats, false, false, true);
+    expect(lesson().textContent).toBe('Skip the lesson');
+    menu.open(stats, true);
+    expect(lesson().hidden).toBe(true);
+  });
 });
 
 describe('words on a phone', () => {
