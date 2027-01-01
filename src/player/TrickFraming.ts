@@ -26,11 +26,14 @@ const LINK_SIDE = 0.5;
 export class TrickFraming {
   private _value = 0;
 
+  /** Off: the camera never swings to the side for a trick */
+  on = true;
+
   get value(): number { return this._value; }
 
   /** linking: a combo is open and the rider is not turning away, so the next trick is likely near */
   update(delta: number, cue: FramingCue, linking = false): number {
-    if (cue === 'off') {
+    if (cue === 'off' || !this.on) {
       this._value = 0;
     } else if (cue === 'none') {
       this.ease(delta, linking ? LINK_SIDE : 0);

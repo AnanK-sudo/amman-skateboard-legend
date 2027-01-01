@@ -19,14 +19,18 @@ const LOOK_MAX_SHARE = 0.12;
 const SWING_SIDE_RATE = 4;
 
 /** The camera aims this much lower for a trick, which lifts the board clear of the balance bar and the combo */
-const TRICK_AIM = 0.34;
+const TRICK_AIM = 0.22;
 
 /** How far in front of a blocking surface the camera stops, and how close to the rider it may come */
 const OCCLUDED_GAP = 0.25;
 const OCCLUDED_MIN = 0.8;
-/** With less room than this behind the rider the camera climbs over them, by the first of these angles that has it, or the one with most */
+/** With less room than this behind the rider the camera looks round what is there */
 const ROOM = 2.8;
-const CLIMBS = [0.35, 0.7, 1.05];
+/** With less than this it also climbs, by the first of these angles that has it, or the one with most. Otherwise it only comes closer */
+const TIGHT = 1.5;
+const CLIMBS = [0.25, 0.5, 0.75, 1.05];
+/** Nearer to the rider than `from` the lens widens, up to `fov` at `to`, so they still fit, and from above it aims a little higher to keep their head in. How fast it does, and how fast the camera goes back out */
+const NEAR = { from: 2.4, to: 1.2, fov: 80, rate: 8, out: 5, aim: 0.15 };
 /** Before it climbs it looks round the side of what is there, by as much as this. The way it has gone already comes first */
 const DODGES = [0.4, 0.8];
 const DODGE_RATE = 4;
@@ -38,6 +42,11 @@ const STEEPEST = 1.15;
 const CLIMB_RATE = 9;
 /** Going up it hurries: a ramp comes up behind the rider in a fifth of a second */
 const CLIMB_FAST = 22;
+
+/** A picture narrower than it is high has no room at the sides: the trick swing is down to this share at the first shape, whole at the second */
+const NARROW = { share: 0.45, at: 0.5, whole: 1.2 };
+/** Widest lens at all, degrees */
+const WIDEST = 95;
 
 /** Big moves: the camera drops below the rider and comes in close with a wide view, so they fill it against the sky */
 const HERO_PITCH = -0.5;
@@ -116,6 +125,12 @@ export class FollowCamera {
   private kicked = 0;
   /** Extra pitch while there is no room behind the rider */
   private climb = 0;
+  /** Share of its distance the camera is at, less than 1 with something in the way, and how far the lens has widened for it */
+  private reach = 1;
+  private nearAt = 0;
+  /** From the settings: degrees wider, and radians higher up */
+  widen = 0;
+  raise = 0;
   /** Extra yaw to look round something, and seconds with something close on one side */
   private dodge = 0;
   private hemmed = 0;
@@ -141,15 +156,16 @@ export class FollowCamera {
     this.inEyes = true;
     this.camera.quaternion.copy(this.gaze);
     this.camera.position.set(0, EYES.above, -EYES.ahead).applyQuaternion(this.gaze).add(head);
-    this.camera.fov = EYES.fov + EYES.speedFov * Math.min(1, speedRatio) - this.kicked;
+    this.camera.fov = EYES.fov + EYES.speedFov * Math.min(1, speedRatio) + this.widen / 2 - this.kicked;
     this.camera.updateProjectionMatrix();
   }
 
   /** Straight to behind the rider, after they were moved */
   snap(target: THREE.Vector3, yaw: number): void {
     this.cameraYaw = yaw + Math.PI;
-    this.yawVelocity = this.lookYaw = this.lookPitch = this.heroAt = this.diveAt = this.dropAt = this.grindAt = this.comboAt = this.kicked = this.climb = this.dodge = this.hemmed = 0;
+    this.yawVelocity = this.lookYaw = this.lookPitch = this.heroAt = this.diveAt = this.dropAt = this.grindAt = this.comboAt = this.kicked = this.climb = this.nearAt = this.dodge = this.hemmed = 0;
     this.distance = this.shape.distance;
+    this.reach = 1;
     this.inEyes = false;
     this.currentLookTarget.copy(target).add(this.lookOffset);
   }
@@ -228,7 +244,8 @@ export class FollowCamera {
     if (mode !== 'bail') this.sideYaw += ((mode === 'ride' ? shape.side : 0) - this.sideYaw) * (1 - Math.exp(-5 * delta));
     if (f === 0 && this.sideYaw > 0.001) this.restSide += (chestSide - this.restSide) * (1 - Math.exp(-5 * delta));
     else this.restSide = this.swingSide;
-    this.swingYaw = this.sideYaw * this.restSide + (Math.max(SWOOP_SWING, this.sideYaw) - this.sideYaw) * this.swingSide * f;
+    const narrow = NARROW.share + (1 - NARROW.share) * THREE.MathUtils.smoothstep(this.camera.aspect, NARROW.at, NARROW.whole);
+    this.swingYaw = this.sideYaw * this.restSide + (Math.max(SWOOP_SWING * narrow, this.sideYaw) - this.sideYaw) * this.swingSide * f;
     // Pitch eases quickly (it held still through a bail); the swing itself is paced by framing
     if (mode !== 'bail') {
       const pitchTarget = shape.pitch + (Math.min(SWOOP_PITCH, shape.pitch) - shape.pitch) * f;
@@ -247,13 +264,11 @@ export class FollowCamera {
     const framed = this.distance + (shape.trick - this.distance) * f - COMBO_IN * this.comboAt + GRIND.back * this.grindAt;
     const distance = framed + (Math.min(HERO_DISTANCE, framed) - framed) * this.heroAt + DIVE.back * this.diveAt + DROP.back * this.dropAt;
 
-    const targetFov = shape.fov + speedRatio * shape.speedFov;
+    const targetFov = shape.fov + this.widen + speedRatio * shape.speedFov;
     this.fov += (targetFov - this.fov) * (1 - Math.exp(-4 * delta));
-    this.camera.fov = Math.min(84, this.fov + HERO_FOV * this.heroAt) - this.kicked;
-    this.camera.updateProjectionMatrix();
 
     const yaw = this.cameraYaw + this.swingYaw + this.lookYaw;
-    const level = this.pitch + this.lookPitch + HERO_PITCH * this.heroAt + DIVE.pitch * this.diveAt + DROP.pitch * this.dropAt;
+    const level = this.pitch + (shape.pitch > 0 ? this.raise : 0) + this.lookPitch + HERO_PITCH * this.heroAt + DIVE.pitch * this.diveAt + DROP.pitch * this.dropAt;
     const place = (pitch: number, round = 0, aside = 0) => this.camera.position.set(
       target.x + Math.sin(yaw + round) * Math.cos(pitch) * distance + Math.cos(yaw + round) * aside,
       target.y + Math.sin(pitch) * distance,
@@ -266,16 +281,21 @@ export class FollowCamera {
       const c = Math.min(up, Math.max(0, STEEPEST - level));
       const r = this.occluder?.(target, place(level + c, round)) ?? Infinity;
       if (r > room) { room = r; wanted = c; }
-      if (r >= ROOM) break;
+      if (r >= TIGHT) break;
     }
     this.climb += (wanted - this.climb) * (1 - Math.exp(-(wanted > this.climb ? CLIMB_FAST : CLIMB_RATE) * delta));
     place(level + this.climb, this.dodge);
     const blocked = this.occluder?.(target, this.camera.position) ?? null;
-    if (blocked !== null) {
-      // Just in front of whatever is in the way, but never into the rider
-      const keep = Math.max(OCCLUDED_MIN, blocked - OCCLUDED_GAP) / distance;
-      this.camera.position.sub(target).multiplyScalar(Math.min(1, keep)).add(target);
-    }
+    // Just in front of whatever is in the way, but never into the rider. In at once, back out gently
+    const keep = blocked === null ? 1 : Math.min(1, Math.max(OCCLUDED_MIN, blocked - OCCLUDED_GAP) / distance);
+    this.reach = Math.min(keep, this.reach + (1 - this.reach) * (1 - Math.exp(-NEAR.out * delta)));
+    if (this.reach > 0.995) this.reach = 1;
+    if (this.reach < 1) this.camera.position.sub(target).multiplyScalar(this.reach).add(target);
+    const near = this.reach < 1 && mode === 'ride' ? 1 - THREE.MathUtils.smoothstep(distance * this.reach, NEAR.to, NEAR.from) : 0;
+    this.nearAt += (near - this.nearAt) * (1 - Math.exp(-NEAR.rate * delta));
+    const lens = Math.min(WIDEST, this.fov + HERO_FOV * this.heroAt);
+    this.camera.fov = lens + Math.max(0, NEAR.fov - lens) * this.nearAt - this.kicked;
+    this.camera.updateProjectionMatrix();
 
     const lookAt = target.clone().add(this.lookOffset);
     this.currentLookTarget.lerp(lookAt, 1 - Math.exp(-this.lookSmooth * delta));
@@ -284,6 +304,6 @@ export class FollowCamera {
     if (trail > most) this.currentLookTarget.sub(lookAt).multiplyScalar(most / trail).add(lookAt);
     const { x, y, z } = this.currentLookTarget;
     const ahead = GRIND.ahead * this.grindAt;
-    this.camera.lookAt(x + Math.sin(followYaw) * ahead, y - TRICK_AIM * f * (1 - this.heroAt), z + Math.cos(followYaw) * ahead);
+    this.camera.lookAt(x + Math.sin(followYaw) * ahead, y + NEAR.aim * this.nearAt * Math.min(1, this.climb / CLIMBS[1]) - TRICK_AIM * f * (1 - this.heroAt), z + Math.cos(followYaw) * ahead);
   }
 }
