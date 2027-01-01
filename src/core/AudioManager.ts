@@ -1,3 +1,5 @@
+import { echoOf, type Echo } from './hearing';
+
 // Every sound is made in code with Web Audio: no files to load, no licences
 
 /** Output at full volume, leaving room for several sounds at once */
@@ -30,13 +32,15 @@ const HORN_REACH = 45;
 export interface RollSound { update: (speed: number) => void; stop: () => void }
 export interface GrindSound { update: (speed: number) => void; stop: () => void }
 export interface CitySound { update: (delta: number) => void; stop: () => void }
-export interface TruckSound { /** Returns how close it is, 0 out of earshot to 1 beside it */ update: (distance: number) => number; stop: () => void }
-export interface EngineSound { update: (distance: number, speed: number, delta: number) => void; stop: () => void }
+export interface TruckSound { /** Returns how close it is, 0 out of earshot to 1 beside it */ update: (distance: number, pan?: number) => number; stop: () => void }
+export interface EngineSound { update: (distance: number, speed: number, delta: number, pan?: number) => void; stop: () => void }
 
 export class AudioManager {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private street: GainNode | null = null;
+  private walls: { delay: DelayNode; gain: GainNode }[] = [];
   private muted = false;
   private volume = 0.8;
 
@@ -53,6 +57,50 @@ export class AudioManager {
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     return this.ctx;
+  }
+
+  /** Where the board, the body and everything they knock on sounds: straight out, and off the walls on either side */
+  private getStreet(): GainNode {
+    if (this.street) return this.street;
+    const ctx = this.getCtx(), street = this.street = ctx.createGain();
+    street.connect(this.masterGain!);
+    this.walls = [-1, 1].map((side) => {
+      const delay = ctx.createDelay(0.5), dull = ctx.createBiquadFilter(), gain = ctx.createGain(), again = ctx.createGain();
+      // Stone swallows the top of a sound, and each round trip swallows more
+      dull.type = 'lowpass';
+      dull.frequency.value = 4000;
+      gain.gain.value = 0;
+      again.gain.value = 0.3;
+      street.connect(delay);
+      delay.connect(dull);
+      dull.connect(again);
+      again.connect(delay);
+      dull.connect(gain);
+      gain.connect(this.panned(side * 0.7, this.masterGain!));
+      return { delay, gain };
+    });
+    return street;
+  }
+
+  /** Metres to the nearest wall on the left and the right, null for none: the board comes back off them */
+  setWalls(left: number | null, right: number | null): void {
+    if (!this.ctx || this.muted) return;
+    this.getStreet();
+    const t = this.ctx.currentTime;
+    [left, right].forEach((metres, i) => {
+      const { delay, gain } = this.walls[i], { seconds, level }: Echo = echoOf(metres);
+      gain.gain.setTargetAtTime(level, t, 0.15);
+      // Silent, it can move at once; heard, it slides or it would click
+      if (level > 0) delay.delayTime.setTargetAtTime(seconds, t, 0.2);
+    });
+  }
+
+  /** A way out that leans to one ear, -1 left to 1 right */
+  private panned(pan: number, into: AudioNode): StereoPannerNode {
+    const node = this.getCtx().createStereoPanner();
+    node.pan.value = pan;
+    node.connect(into);
+    return node;
   }
 
   private getOutput(): GainNode {
@@ -133,7 +181,7 @@ export class AudioManager {
       out.connect(gain);
       return { filter, pitch };
     });
-    gain.connect(this.getOutput());
+    gain.connect(this.getStreet());
     source.start(t);
     return {
       update: (speed) => {
@@ -162,7 +210,7 @@ export class AudioManager {
     high.connect(grit);
     body.connect(gain);
     grit.connect(gain);
-    gain.connect(this.getOutput());
+    gain.connect(this.getStreet());
     source.start(ctx.currentTime);
     let last = ctx.currentTime, along = 0;
     return {
@@ -220,12 +268,14 @@ export class AudioManager {
     horn.Q.value = 0.9;
     gain.gain.value = 0;
     horn.connect(gain);
-    gain.connect(this.getOutput());
+    const out = this.panned(0, this.getOutput());
+    gain.connect(out);
     let start = 0, next = -1;
     return {
-      update: (distance) => {
+      update: (distance, pan = 0) => {
         const near = Math.max(0, 1 - distance / GAS_REACH), now = ctx.currentTime;
         gain.gain.value = 0.9 * near * near;
+        out.pan.value = pan;
         // Out of earshot it stops, and begins again when you come back
         if (near === 0) { next = -1; return 0; }
         if (next < 0) { start = now + 0.1; next = 0; }
@@ -261,20 +311,22 @@ export class AudioManager {
     rattle.connect(band);
     band.connect(clatter);
     clatter.connect(gain);
-    gain.connect(this.getOutput());
+    const out = this.panned(0, this.getOutput());
+    gain.connect(out);
     strokes.start(t);
     rattle.start(t);
     let revs = 0;
     const set = () => { strokes.frequency.value = (IDLE + REVS * revs) * pitch; low.frequency.value = 240 + 420 * revs; };
     set();
     return {
-      update: (distance, speed, delta) => {
+      update: (distance, speed, delta, pan = 0) => {
         const near = Math.max(0, 1 - distance / ENGINE_REACH), gear = Math.max(0, GEARS.filter((at) => speed >= at).length - 1);
         const from = GEARS[gear], to = GEARS[gear + 1] ?? from * 2;
         // First gear pulls away from idle, the others pick up where the revs fell to
         const want = Math.min(1, gear === 0 ? speed / to : 0.35 + 0.65 * (speed - from) / (to - from));
         revs += (want - revs) * (1 - Math.exp(-6 * delta));
         gain.gain.value = 0.2 * near * near * (0.7 + 0.3 * revs);
+        out.pan.value = pan;
         set();
       },
       stop: () => { this.fadeOut(gain, rattle, 0.2); strokes.stop(ctx.currentTime + 0.2); },
@@ -337,7 +389,7 @@ export class AudioManager {
   }
 
   /** A vehicle's horn, as loud as it is near */
-  playHorn(distance: number, pitch: number): void {
+  playHorn(distance: number, pitch: number, pan = 0): void {
     const near = Math.max(0, 1 - distance / HORN_REACH);
     if (this.muted || near === 0) return;
     const ctx = this.getCtx(), t = ctx.currentTime, gain = ctx.createGain(), tone = ctx.createBiquadFilter();
@@ -348,7 +400,7 @@ export class AudioManager {
     gain.gain.setValueAtTime(0.22 * near * near, t + 0.32);
     gain.gain.linearRampToValueAtTime(0, t + 0.4);
     tone.connect(gain);
-    gain.connect(this.getOutput());
+    gain.connect(this.panned(pan, this.getOutput()));
     for (const p of [pitch, pitch * 1.26]) {
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
@@ -500,7 +552,7 @@ export class AudioManager {
     gain.gain.value = level;
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(this.getOutput());
+    gain.connect(this.getStreet());
     source.start(t);
   }
 
@@ -556,7 +608,7 @@ export class AudioManager {
     gain.gain.exponentialRampToValueAtTime(0.001, t + length);
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(this.getOutput());
+    gain.connect(this.getStreet());
     source.start(t, Math.random() * 1.8);
     source.stop(t + length);
   }
@@ -570,7 +622,7 @@ export class AudioManager {
     gain.gain.setValueAtTime(level, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + length);
     osc.connect(gain);
-    gain.connect(this.getOutput());
+    gain.connect(this.getStreet());
     osc.start(t);
     osc.stop(t + length);
   }
