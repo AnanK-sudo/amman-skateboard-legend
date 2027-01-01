@@ -4,6 +4,8 @@ import type { Rig } from '../anim/Rig';
 import type { Stance } from '../anim/mirror';
 import type { BailView } from './BailBody';
 import { FALLS, sampleFall, sampleGetup } from './falls';
+import { POINTS, Tumble, type Point } from './Tumble';
+import type * as CANNON from 'cannon-es';
 
 type Side = 'Left' | 'Right';
 type Limb = 'front' | 'back';
@@ -18,6 +20,9 @@ export interface FallFrame {
   /** Where the ankles stand when walking takes over, in group space */
   standFeet: Record<Limb, THREE.Vector3>;
 }
+
+/** What a fall can hit, and how long since the last frame. Without it the fall plays as authored */
+export interface Surroundings { world: CANNON.World; dt: number }
 
 /** Bone heights that keep the body around them on the surface rather than in it, metres */
 const CLEARANCE: Record<string, number> = { Head: 0.1, Hips: 0.11, LeftArm: 0.09, RightArm: 0.09 };
@@ -45,8 +50,14 @@ export class FallPoser {
   private readonly fromTurn = new THREE.Quaternion();
   private readonly fromFeet: Record<Side, THREE.Vector3> = { Left: new THREE.Vector3(), Right: new THREE.Vector3() };
 
-  /** Call on the first bailing frame before anything moves or changes stance: remembers the riding pose to fall out of */
-  begin({ group, tilt, rig }: FallFrame): void {
+  private readonly tumble = new Tumble();
+  private tumbling = false;
+
+  /**
+   * Call on the first bailing frame before anything moves or changes stance: remembers the riding pose to fall out of.
+   * With the speed the rider had, the body carries on with it
+   */
+  begin({ group, tilt, rig }: FallFrame, velocity: THREE.Vector3 | null = null): void {
     group.updateMatrixWorld(true);
     const at = new Map(rig.bodyPoints().map((p) => [p.name, p.at]));
     this.fromHip.copy(at.get('Hips')!);
@@ -54,6 +65,8 @@ export class FallPoser {
     tilt.getWorldQuaternion(this.fromTurn);
     group.getWorldPosition(this.fromAt);
     this.pending = true;
+    this.tumbling = velocity !== null;
+    if (velocity) this.tumble.start(pointsOf(rig), velocity);
   }
 
   /** The bail frame can turn the heading round, tilt onto a face or change height; only the travel along carries the pose */
@@ -65,7 +78,55 @@ export class FallPoser {
   }
 
   /** After the group is placed and the rig has its joint pose and hip drop for this frame */
-  apply(view: BailView, { group, tilt, rig, stance, standFeet }: FallFrame): void {
+  apply(view: BailView, frame: FallFrame, around: Surroundings | null = null): void {
+    this.pose(view, frame);
+    if (around && this.tumbling) this.react(view, frame, around);
+  }
+
+  /** Lets the authored fall just posed meet the real surroundings, then bends the rider to what came of it */
+  private react(view: BailView, { group, tilt, rig, stance }: FallFrame, { world, dt }: Surroundings): void {
+    const meant = pointsOf(rig);
+    const up = view.getupT ?? 0;
+    this.tumble.update(dt, meant, smooth(up * 2), world);
+    // Done a little before the walk takes over, which starts from the authored stand
+    const real = smooth((0.9 - up) * 2.2);
+    if (real <= 0) return;
+    const got = this.tumble.points.map((p, i) => meant[i].clone().lerp(p, real));
+    const of = (n: string): THREE.Vector3 => got[POINTS.indexOf(n as Point)];
+
+    const turned = trunk(got).multiply(trunk(meant).invert());
+    const bodyQ = turned.clone().multiply(tilt.getWorldQuaternion(new THREE.Quaternion()));
+    const parentInv = tilt.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
+    tilt.quaternion.copy(parentInv).multiply(bodyQ);
+    tilt.updateWorldMatrix(true, true);
+    const middle = rig.point('LeftUpLeg', new THREE.Vector3()).add(rig.point('RightUpLeg', new THREE.Vector3())).multiplyScalar(0.5);
+    const shift = of('LeftUpLeg').clone().add(of('RightUpLeg')).multiplyScalar(0.5).sub(middle);
+    tilt.position.add(shift.applyQuaternion(parentInv));
+    tilt.updateWorldMatrix(false, true);
+
+    const legs = rig.legLengths(), arms = rig.armLengths();
+    const ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(bodyQ), behind = ahead.clone().negate();
+    const floor = new THREE.Vector3(0, 1, 0).applyQuaternion(group.getWorldQuaternion(new THREE.Quaternion()));
+    const floorAt = floor.dot(group.getWorldPosition(new THREE.Vector3()));
+    for (const side of SIDES) {
+      const limb = limbOf(side, stance);
+      const hip = rig.hipWorld(limb, new THREE.Vector3());
+      const kneeway = bendWay(hip, of(`${side}Leg`), of(`${side}Foot`), ahead);
+      const leg = solveTwoBone(hip, of(`${side}Foot`), kneeway, legs.upper, legs.lower);
+      const under = this.tumble.touch[POINTS.indexOf(`${side}Foot`)];
+      const sole = liftToes(bodyQ, leg.ankle, legs.upper + legs.lower, under?.normal ?? floor, (under?.height ?? floorAt) + TOE_H);
+      rig.aimLeg(limb, leg.knee, leg.ankle, kneeway, sole.multiply(bodyQ.clone().invert()).multiply(rig.restFootWorld(limb, new THREE.Quaternion())));
+
+      const shoulder = rig.shoulderWorld(limb, new THREE.Vector3());
+      const elbowway = bendWay(shoulder, of(`${side}ForeArm`), of(`${side}Hand`), behind);
+      const arm = solveTwoBone(shoulder, of(`${side}Hand`), elbowway, arms.upper, arms.lower);
+      rig.aimArm(limb, arm.knee, arm.ankle, elbowway);
+      const on = this.tumble.touch[POINTS.indexOf(`${side}Hand`)];
+      if (on) rig.layHand(limb, on.normal, on.height + FINGER_H, real);
+    }
+  }
+
+  private pose(view: BailView, { group, tilt, rig, stance, standFeet }: FallFrame): void {
     if (this.pending) this.settle(group);
     const legs = rig.legLengths(), arms = rig.armLengths();
     const scale = legs.upper + legs.lower;
@@ -130,6 +191,27 @@ export class FallPoser {
       rig.layHand(limb, normal, ground + FINGER_H, reach);
     }
   }
+}
+
+const pointsOf = (rig: Rig): THREE.Vector3[] => POINTS.map((n) => rig.point(n, new THREE.Vector3()));
+
+/** Which way the trunk faces, from the shoulders and hips */
+function trunk(p: THREE.Vector3[]): THREE.Quaternion {
+  const of = (n: Point): THREE.Vector3 => p[POINTS.indexOf(n)];
+  const y = of('LeftArm').clone().add(of('RightArm')).sub(of('LeftUpLeg')).sub(of('RightUpLeg')).normalize();
+  const x = of('LeftArm').clone().sub(of('RightArm')).add(of('LeftUpLeg')).sub(of('RightUpLeg'));
+  x.addScaledVector(y, -x.dot(y)).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
+}
+
+/** The side a knee or an elbow went to, but never the way it cannot bend */
+function bendWay(root: THREE.Vector3, joint: THREE.Vector3, end: THREE.Vector3, natural: THREE.Vector3): THREE.Vector3 {
+  const line = end.clone().sub(root).normalize();
+  const out = joint.clone().sub(root);
+  out.addScaledVector(line, -out.dot(line));
+  out.addScaledVector(natural, Math.max(0, -out.dot(natural)));
+  // Nearly straight limbs say little: lean on the natural way
+  return out.addScaledVector(natural, 0.06).normalize();
 }
 
 /** Swings a knee or elbow about its limb's line, as little as it takes to clear the surface */

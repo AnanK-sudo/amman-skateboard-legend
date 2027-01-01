@@ -240,6 +240,9 @@ export class Rig {
     return BODY_POINTS.map((name) => ({ name, at: this.worldOf(`mixamorig${name}`, new THREE.Vector3()) }));
   }
 
+  /** World position of any driven bone, by its name without the prefix */
+  point(name: string, out: THREE.Vector3): THREE.Vector3 { return this.worldOf(`mixamorig${name}`, out); }
+
   private worldOf(name: string, out: THREE.Vector3): THREE.Vector3 {
     const { bone } = this.bones.get(name)!;
     bone.updateWorldMatrix(true, false);

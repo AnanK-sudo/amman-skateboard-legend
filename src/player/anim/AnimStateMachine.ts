@@ -9,6 +9,7 @@ import { POSES, CARVE_TOE, CRUISE } from './poses';
 import { walkBody } from './walkCycle';
 import { inVertAir, onRamp, rampWeight } from './rampPose';
 import { STALLS } from '../tricks/stalls';
+import { BodySprings } from './springs';
 import { animFor, sampleTrick, type BoardPose, type Kick } from './tricks';
 
 export type BaseState =
@@ -50,6 +51,8 @@ export interface AnimInput {
   vertAir?: { t: number; turn: number } | null;
   /** Powersliding: 1 chest first, -1 back first, 0 not */
   powerslide?: number;
+  /** Radians a second the body is turning, positive to the left; leave out where nobody knows */
+  turning?: number;
   /** Effective stance: fakie riding passes the mirrored stance */
   stance: Stance;
 }
@@ -87,6 +90,8 @@ export interface PoseFrame {
 }
 
 const POP_TIME  = 0.12;
+/** How hard a pop shakes the body, where the hardest landing is 1 */
+const POP_JOLT  = 0.3;
 const LAND_TIME = 0.25;
 const MOVING    = 0.5;
 const PUSH_BODY_YAW = 65 * Math.PI / 180;
@@ -119,12 +124,17 @@ function zeroPose(): Record<Joint, Vec3> {
 }
 
 export class AnimStateMachine {
+  /** Glide to every pose without any weight, to compare with in the pose lab */
+  stiff = false;
   private airTime  = 0;
   private landTime = Infinity;
   private wasGrounded = true;
   private time = 0;
 
   private joints = zeroPose();
+  private readonly springs = new BodySprings();
+  private lastShock = 0;
+  private lastTurning = 0;
   private hipDrop = POSES.idle.hipDrop;
   private frontLift = 0;
   private backLift = 0;
@@ -280,11 +290,20 @@ export class AnimStateMachine {
     // ── Smooth toward target ──
     const fast = trickDef || state === 'pop' || state === 'land' || state === 'bail' || state === 'charge';
     const rate = fast || vert || ramp > 0.5 ? 22 : 10;
-    for (const j of JOINTS) {
-      const c = this.joints[j], t = target[j];
-      this.joints[j] = [approach(c[0], t[0], rate, dt), approach(c[1], t[1], rate, dt), approach(c[2], t[2], rate, dt)];
+    this.weigh(inp, state);
+    if (riding && !this.stiff) {
+      this.springs.follow(this.joints, target, rate, trickDef !== null || stall !== undefined, dt);
+      // Springing up out of a landing, the legs still cannot be longer than they are
+      this.hipDrop = Math.max(this.springs.sink(this.hipDrop, hipDrop, rate, dt), Math.min(hipDrop, POSES.idle.hipDrop) - 0.02);
+    } else {
+      // Falls and steps place the hands and feet on the ground, where a swing would put them through it
+      this.springs.still();
+      for (const j of JOINTS) {
+        const c = this.joints[j], t = target[j];
+        this.joints[j] = [approach(c[0], t[0], rate, dt), approach(c[1], t[1], rate, dt), approach(c[2], t[2], rate, dt)];
+      }
+      this.hipDrop = approach(this.hipDrop, hipDrop, rate, dt);
     }
-    this.hipDrop   = approach(this.hipDrop, hipDrop, rate, dt);
     this.frontLift = approach(this.frontLift, frontLift, 20, dt);
     this.backLift  = approach(this.backLift, backLift, 20, dt);
     const glide = (c: Kick, t: Kick): Kick => [approach(c[0], t[0], 20, dt), approach(c[1], t[1], 20, dt)];
@@ -324,6 +343,17 @@ export class AnimStateMachine {
       frontFootYaw: this.pushWeight * PUSH_FOOT_YAW,
       stand: this.stand,
     };
+  }
+
+  /** What the ride does to a loose body: landings and pops jolt it, a spin that starts or stops leaves the arms behind */
+  private weigh(inp: AnimInput, state: BaseState): void {
+    const hit = inp.shock - this.lastShock;
+    this.lastShock = inp.shock;
+    if (hit > 0.05) this.springs.jolt(Math.min(hit, 1));
+    if (state === 'pop' && this.airTime === 0) this.springs.jolt(POP_JOLT);
+    const turning = inp.turning ?? 0, change = turning - this.lastTurning;
+    this.lastTurning = turning;
+    this.springs.turned((inp.stance === 'regular' ? change : -change) * 180 / Math.PI);
   }
 
   private pickState(inp: AnimInput): BaseState {

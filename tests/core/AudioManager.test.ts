@@ -10,7 +10,7 @@ const param = () => ({ value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTim
 
 class FakeNode {
   outs: FakeNode[] = [];
-  gain = param(); frequency = param(); Q = param(); detune = param(); playbackRate = param(); curve: Float32Array | null = null;
+  gain = param(); frequency = param(); Q = param(); detune = param(); playbackRate = param(); delayTime = param(); pan = param(); curve: Float32Array | null = null;
   type = ''; loop = false; buffer: { duration: number } | null = null;
   private mine: Started | null = null;
   constructor(readonly speakers = false) {}
@@ -33,6 +33,8 @@ class FakeContext {
   createWaveShaper() { return new FakeNode(); }
   createOscillator() { return new FakeNode(); }
   createBiquadFilter() { return new FakeNode(); }
+  createDelay() { return new FakeNode(); }
+  createStereoPanner() { return new FakeNode(); }
   createBufferSource() { return new FakeNode(); }
   createBuffer(_channels: number, length: number, rate: number) {
     if (!Number.isInteger(length)) throw new Error(`buffer length ${length} is not a whole number`);

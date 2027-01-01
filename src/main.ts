@@ -13,6 +13,7 @@ import { Music } from '@/core/Music';
 import { GAPS, GapTracker } from '@/world/gaps';
 import { Settings } from '@/core/Settings';
 import { AudioManager } from '@/core/AudioManager';
+import { panOf } from '@/core/hearing';
 import { Skater, type SkaterInput } from '@/player/Skater';
 import { RiderMode } from '@/player/RiderMode';
 import { SafeSpot } from '@/player/SafeSpot';
@@ -163,6 +164,7 @@ const walker = new Walker();
 const riderMode = new RiderMode(skater, board, walker);
 const safeSpot = new SafeSpot(homeOf(zone.region));
 const skaterModel = new SkaterModel(scene);
+skaterModel.solid = physics.world;
 skaterModel.setStance(save.stance);
 skaterModel.setDeck(save.equippedBoard);
 const grindDetector = new GrindDetector();
@@ -705,7 +707,18 @@ const _gazeAt = new THREE.Vector3();
 const OFF_GROUND = 0.45;
 const _focus = new THREE.Vector3(), _middle = new THREE.Vector3();
 /** Where the gas seller's tune comes from */
-const _horn = new THREE.Vector3();
+const _horn = new THREE.Vector3(), _look = new THREE.Vector3();
+/** How often the walls beside the rider are looked for, seconds, and how far */
+const WALLS_EVERY = 0.2, WALLS_TO = 22;
+let wallsIn = 0;
+/** Which ear hears something at this place */
+const panTo = (x: number, z: number): number => panOf(x - _focus.x, z - _focus.z, _look.x, _look.z);
+/** The nearest wall to one side of the camera, metres */
+function wallBeside(side: 1 | -1): number | null {
+  const from = { x: _focus.x, y: _focus.y + 1.2, z: _focus.z };
+  const found = [-0.5, 0, 0.5].map((ahead) => firstHit(physics.world, from, { x: from.x + (-_look.z * side + _look.x * ahead) * WALLS_TO, y: from.y, z: from.z + (_look.x * side + _look.z * ahead) * WALLS_TO })).filter((d): d is number => d !== null);
+  return found.length ? Math.min(...found) : null;
+}
 /** Points for every metre ground and every second of a manual, on top of the trick itself */
 const GRIND_METRE = 30;
 const MANUAL_SECOND = 120;
@@ -1162,7 +1175,7 @@ function drive(delta: number): void {
   city.follow();
   vehicleLights?.update(delta);
   const honks = traffic.consumeHonks();
-  if (touched) for (const h of honks) audio.playHorn(Math.hypot(h.x - _focus.x, h.z - _focus.z), h.pitch);
+  if (touched) for (const h of honks) audio.playHorn(Math.hypot(h.x - _focus.x, h.z - _focus.z), h.pitch, panTo(h.x, h.z));
 }
 
 function showPickups(): void {
@@ -1344,6 +1357,12 @@ function whatMoves(dt: number): Mover[] {
 const engine = new Engine({
   update: (delta) => {
     if (touched) {
+      followCam.camera.getWorldDirection(_look).setY(0).normalize();
+      if ((wallsIn -= delta) <= 0) {
+        wallsIn = WALLS_EVERY;
+        const out = state === 'play' && ready;
+        audio.setWalls(out ? wallBeside(-1) : null, out ? wallBeside(1) : null);
+      }
       citySound ??= audio.playCity();
       citySound?.update(delta);
       if (ready && city) {
@@ -1351,10 +1370,10 @@ const engine = new Engine({
         const { vehicles } = city.traffic;
         vehicles.forEach((v, i) => {
           engineSounds[i] ??= audio.playEngine(v.vehicle.engine);
-          engineSounds[i]?.update(Math.hypot(v.x - _focus.x, v.z - _focus.z), v.speed, delta);
+          engineSounds[i]?.update(Math.hypot(v.x - _focus.x, v.z - _focus.z), v.speed, delta, panTo(v.x, v.z));
         });
         // Two tunes at once is a racket: the band is out of the way by the time the truck is halfway up
-        music.setAside(Math.min(1, 2 * (truckSound?.update(_focus.distanceTo(_horn.copy(city.truck.position).setY(2))) ?? 0)));
+        music.setAside(Math.min(1, 2 * (truckSound?.update(_focus.distanceTo(_horn.copy(city.truck.position).setY(2)), panTo(_horn.x, _horn.z)) ?? 0)));
       }
     }
     if (state === 'play') updatePlay(delta);
