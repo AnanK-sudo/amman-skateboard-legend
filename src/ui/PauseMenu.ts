@@ -10,6 +10,8 @@ export interface PauseMenuCallbacks {
   onEndRun: () => void;
   /** Starts a coffee shift, or ends the one under way */
   onShift: () => void;
+  /** The best combo as a video */
+  onClip: () => void;
   onBoards: () => void;
   onGoals: () => void;
   onCustomize: () => void;
@@ -28,6 +30,7 @@ export class PauseMenu extends Screen {
   private readonly endRun: HTMLButtonElement;
   private readonly shift: HTMLButtonElement;
   private readonly lesson: HTMLButtonElement;
+  private readonly clip: HTMLButtonElement;
 
   /** Another part of town would end the run, so it is offered after it */
   private readonly go: HTMLElement[];
@@ -41,11 +44,12 @@ export class PauseMenu extends Screen {
     this.endRun = button('End the run', cb.onEndRun);
     this.shift = button('', cb.onShift);
     this.lesson = button('', cb.onLesson);
+    this.clip = button('Your clip', cb.onClip);
     this.go = [el('h3', null, 'Go to'), el('div.row', null, ...zones.map((z) => el('button.chip', { type: 'button', onclick: () => cb.onTravel(z.id) }, z.name)))];
     this.root.append(el('div.panel', null,
       el('h2', null, 'Paused'),
       this.stats,
-      resume, this.run, this.endRun, this.shift,
+      resume, this.run, this.endRun, this.shift, this.clip,
       button('Boards', cb.onBoards),
       button('Goals', cb.onGoals),
       button('Rider and board', cb.onCustomize),
@@ -59,7 +63,7 @@ export class PauseMenu extends Screen {
     ));
   }
 
-  open(stats: SessionStats, running: boolean, shift = false, learning = false): void {
+  open(stats: SessionStats, running: boolean, shift = false, learning = false, clip = false): void {
     const n = (v: number) => v.toLocaleString('en');
     this.stats.replaceChildren(...([
       ['Time', StatsTracker.formatTime(stats.timePlayedMs)], ['Score', n(stats.totalScore)], ['Best combo', n(stats.bestCombo)],
@@ -68,6 +72,7 @@ export class PauseMenu extends Screen {
     this.run.textContent = running ? 'Restart the run' : 'Two-minute run';
     this.endRun.hidden = !running;
     this.shift.hidden = running;
+    this.clip.hidden = !clip;
     // The lesson is given in the Skate Park, which would end either
     this.lesson.hidden = (running || shift) && !learning;
     this.lesson.textContent = learning ? 'Skip the lesson' : 'Learn the basics';

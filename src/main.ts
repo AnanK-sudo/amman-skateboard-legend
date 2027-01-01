@@ -9,6 +9,8 @@ import { InputManager } from '@/core/InputManager';
 import { GamepadInput, releaseKeys, setKey } from '@/core/Gamepad';
 import { PhysicsWorld } from '@/core/PhysicsWorld';
 import { QualityControl } from '@/core/Quality';
+import { ClipCamera, ClipRecorder } from '@/core/ClipRecorder';
+import { ClipScreen } from '@/ui/ClipScreen';
 import { Music } from '@/core/Music';
 import { GAPS, GapTracker } from '@/world/gaps';
 import { HEIGHTS, Settings } from '@/core/Settings';
@@ -208,6 +210,7 @@ const quality = new QualityControl(renderer, composer, sun, { contact, reflectio
 // --- Sound ---
 const audio = new AudioManager();
 const music = new Music();
+const clips = new ClipRecorder(new ClipCamera(canvas, () => audio.tap(music.tap())), () => hud.tag('Clip kept: see Pause', 'gold', 2.5));
 let rollSound: ReturnType<typeof audio.playRollLoop> = null;
 let grindSound: ReturnType<typeof audio.playGrindLoop> = null;
 let citySound: ReturnType<typeof audio.playCity> = null;
@@ -448,13 +451,14 @@ function stop(): void {
   void keepAwake(false);
   music.setAway(true);
   stopLoops();
+  clips.stop();
   engine.pause();
 }
 
 function pause(): void {
   if (state !== 'play' || cover.isActive) return;
   stop();
-  pauseMenu.open(stats.getSession(), run.active, coffee.shift.active, teaching());
+  pauseMenu.open(stats.getSession(), run.active, coffee.shift.active, teaching(), clips.any);
 }
 
 /** Nothing carried over from the skating before: rank, letters, stale tricks */
@@ -518,6 +522,7 @@ async function travel(to: (typeof zones)[number], then?: () => void, note = then
   // A run belongs to the part of town it started in
   if (!then && run.active) { dropRun(); hud.tag('Run ended'); }
   hud.setClock(null);
+  clips.stop();
   engine.pause();
   await cover.play(to.name, note, () => {
     zone = to;
@@ -609,6 +614,7 @@ const pauseMenu = new PauseMenu(places.map(({ id, name }) => ({ id, name })), {
   onRun: () => { if (run.active) runAgain(); else startRun(); },
   onEndRun: () => { dropCombo(); dropRun(); play(); },
   onShift: () => { if (!coffee.shift.active) { startShift(null); return; } dropCombo(); play(); finishShift(); },
+  onClip: () => { if (!clips.best) return; pauseMenu.hide(); clipScreen.open(clips.best); },
   onBoards: () => openFrom(pauseMenu, boardsMenu),
   onGoals: () => openFrom(pauseMenu, goalsMenu),
   onCustomize: () => { openFrom(pauseMenu, customizeMenu, 'rider'); void makePortraits(); },
@@ -644,6 +650,7 @@ const mainMenu = new MainMenu(zoneChoices, zone.id, {
     placeAt(homeOf(zone.region));
   },
 });
+const clipScreen = new ClipScreen(() => pauseMenu.show());
 const settingsMenu = new SettingsMenu(settings, () => closeTo(settingsMenu));
 const goalsMenu = new GoalsMenu([...zoneChoices, { id: TOWN, name: 'Around town' }], goals, gaps, save.goals, () => closeTo(goalsMenu));
 const boardsMenu = new BoardsMenu(zoneChoices, { store: boards.store, here: () => runZone().id, today: () => boards.today(), riderName: (id) => SKINS.find((s) => s.id === id)?.name ?? '' }, () => closeTo(boardsMenu));
@@ -932,6 +939,7 @@ function cashOut(): void {
   else if (wallet.combo(score) > 0) showMoney(true);
   sessionScore += score;
   run.onCombo(score, links);
+  clips.banked(links, score);
   refreshScore();
   if (links > 1) {
     hud.say(`${links} trick combo`, { points: score });
@@ -1452,6 +1460,7 @@ const engine = new Engine({
     motionBlur.enabled = quality.has('blur') && settings.values.blur && state === 'play';
     if (motionBlur.enabled) motionBlur.movers = whatMoves(engine.delta);
     composer.render(engine.delta);
+    if (state === 'play' && settings.values.clips && ready) clips.update(engine.delta, trickSystem.comboActive, riderMode.mode !== 'riding' || (!skater.isAirborne && skater.grindType === null));
   },
 });
 
@@ -1478,6 +1487,7 @@ settings.onChange((s) => {
   audio.setVolume(s.sound);
   music.setVolume(s.music);
   if (s.sound <= 0) stopLoops();
+  if (!s.clips) clips.stop();
   quality.choose(s.quality);
   followCam.view = s.view;
   followCam.widen = s.wide;
@@ -1499,5 +1509,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { renderer, composer, scene, sun, followCam, skater, riderMode, grindDetector, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, vapour, reflections, water, particles, motionBlur, lens, clouds, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { clips, renderer, composer, scene, sun, followCam, skater, riderMode, grindDetector, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, vapour, reflections, water, particles, motionBlur, lens, clouds, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
 }

@@ -41,6 +41,9 @@ export class AudioManager {
   private noiseBuffer: AudioBuffer | null = null;
   private street: GainNode | null = null;
   private walls: { delay: DelayNode; gain: GainNode }[] = [];
+  private ceiling: AudioNode | null = null;
+  private feed: MediaStreamAudioDestinationNode | null = null;
+  private guest: MediaStream | null = null;
   private muted = false;
   private volume = 0.8;
 
@@ -54,6 +57,7 @@ export class AudioManager {
       ceiling.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 1.2) / 1.2);
       this.masterGain.connect(ceiling);
       ceiling.connect(this.ctx.destination);
+      this.ceiling = ceiling;
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     return this.ctx;
@@ -101,6 +105,17 @@ export class AudioManager {
     node.pan.value = pan;
     node.connect(into);
     return node;
+  }
+
+  /** Everything heard, for a recording, with the band in it: it plays in a context of its own */
+  tap(band: MediaStream | null): MediaStream {
+    const ctx = this.getCtx();
+    if (!this.feed) this.ceiling!.connect(this.feed = ctx.createMediaStreamDestination());
+    if (band && band !== this.guest) {
+      this.guest = band;
+      ctx.createMediaStreamSource(band).connect(this.feed);
+    }
+    return this.feed.stream;
   }
 
   private getOutput(): GainNode {
