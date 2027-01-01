@@ -204,6 +204,36 @@ describe('FollowCamera against walls and ramps', () => {
     expect(bus.x).toBeLessThan(-0.6);
   });
 
+  /** Solid past that far behind the rider, who is at the origin and heads for +Z; with a corner also past that far to their sides */
+  const solidBehind = (back: number, side = Infinity) => (from: THREE.Vector3, to: THREE.Vector3): number | null => {
+    const way = to.clone().sub(from), hits = [way.z < 0 ? (-back - from.z) / way.z : 2, way.x !== 0 ? (Math.sign(way.x) * side - from.x) / way.x : 2].filter((t) => t >= 0 && t <= 1);
+    return hits.length ? Math.min(...hits) * way.length() : null;
+  };
+
+  it.each([0.31, 0.5, 0.7])('is never in a wall %f m behind the rider, and comes round beside them', (back) => {
+    const cam = new FollowCamera(16 / 9), target = new THREE.Vector3(0, 0.9, 0);
+    cam.view = 'close';
+    cam.occluder = solidBehind(back);
+    cam.snap(target, 0);
+    for (let i = 0; i < 90; i++) {
+      cam.update(1 / 60, target);
+      expect(cam.camera.position.z).toBeGreaterThan(-back);
+    }
+    expect(cam.camera.position.distanceTo(target)).toBeGreaterThan(2.5);
+  });
+
+  it('looks at a rider backed into a corner from their front', () => {
+    const cam = new FollowCamera(16 / 9), target = new THREE.Vector3(0, 0.9, 0);
+    cam.view = 'close';
+    cam.occluder = solidBehind(0.35, 0.35);
+    cam.snap(target, 0);
+    for (let i = 0; i < 90; i++) {
+      cam.update(1 / 60, target);
+      expect(cam.camera.position.z).toBeGreaterThan(-0.35);
+      expect(Math.abs(cam.camera.position.x)).toBeLessThan(0.35);
+    }
+  });
+
   it('goes back out to its chase distance once the way is clear', () => {
     const cam = new FollowCamera(1.5);
     let blocked = true;

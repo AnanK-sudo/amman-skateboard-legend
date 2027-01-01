@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
 import { readFileSync } from 'fs';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { SkaterModel, SkaterAnimState } from '@/player/SkaterModel';
@@ -199,5 +200,39 @@ describe('SkaterModel loose board', () => {
       expect(nose.y - tail.y).toBeCloseTo(2 * Math.sin(0.4), 2);
       expect(Math.atan2(nose.x - tail.x, nose.z - tail.z)).toBeCloseTo(yaw, 2);
     }
+  });
+});
+
+describe('SkaterModel beside a wall', () => {
+  /** Furthest any part of the head gets towards +X, crouched and riding along with the chest that way */
+  function headReach(wallAt: number | null, frames = 30): number {
+    const model = make(), root = rider();
+    model.setCharacter(root, false);
+    model.setStance('goofy');
+    const world = new CANNON.World();
+    if (wallAt !== null) world.addBody(new CANNON.Body({ type: CANNON.Body.STATIC, shape: new CANNON.Box(new CANNON.Vec3(1, 4, 50)), position: new CANNON.Vec3(wallAt + 1, 4, 0) }));
+    for (const b of world.bodies) b.updateAABB();
+    model.solid = world;
+    for (let i = 0; i < frames; i++) model.update(1 / 60, { ...state, isGrounded: true, crouch: 1 });
+    scene.updateMatrixWorld(true);
+    let most = -Infinity;
+    const v = new THREE.Vector3();
+    root.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      mesh.skeleton.update();
+      const head = mesh.skeleton.bones.findIndex((b) => b.name === 'mixamorigHead'), { skinIndex, skinWeight } = mesh.geometry.attributes;
+      for (let i = 0; i < skinIndex.count; i++) if (skinIndex.getX(i) === head && skinWeight.getX(i) > 0.9) most = Math.max(most, mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).x);
+    });
+    return most;
+  }
+
+  it('keeps the head out of a wall as near as the ride allows', () => {
+    expect(headReach(null)).toBeGreaterThan(0.4);
+    expect(headReach(0.31)).toBeLessThan(0.31);
+  });
+
+  it('rides as ever with the wall out of reach', () => {
+    expect(headReach(2)).toBeCloseTo(headReach(null), 5);
   });
 });
