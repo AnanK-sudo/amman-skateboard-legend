@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { coarse } from './coarse';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Blocks this wide, so what is behind the camera or far from the sun's view is still skipped */
@@ -33,7 +34,27 @@ function baked(mesh: THREE.Mesh, toRoot: THREE.Matrix4, colors: boolean, walls: 
   const m = new THREE.Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld);
   geo.applyMatrix4(m);
   // A mirrored placement turns its faces inside out
-  if (m.determinant() < 0) for (let i = 0; i < index.length; i += 3) [index[i], index[i + 1]] = [index[i + 1], index[i]];
+  mesh.userData.flipped = m.determinant() < 0;
+  if (mesh.userData.flipped) for (let i = 0; i < index.length; i += 3) [index[i], index[i + 1]] = [index[i + 1], index[i]];
+  return geo;
+}
+
+/** The same merged block with fewer faces, for far off: it shares every corner with the whole one. Null when that would save too little */
+function farOff(list: THREE.Mesh[], parts: THREE.BufferGeometry[], whole: THREE.BufferGeometry): THREE.BufferGeometry | null {
+  const index: number[] = [];
+  let start = 0, any = false;
+  list.forEach((mesh, n) => {
+    const part = parts[n], less = coarse(mesh.geometry, mesh.material as THREE.Material), flip = mesh.userData.flipped === true;
+    any ||= less !== null;
+    const from = less ?? part.index!.array;
+    // What was left whole is turned round already
+    for (let i = 0; i < from.length; i += 3) { const a = from[i] + start, b = from[i + 1] + start; index.push(less && flip ? b : a, less && flip ? a : b, from[i + 2] + start); }
+    start += part.attributes.position.count;
+  });
+  if (!any || index.length > whole.index!.count * 0.8) return null;
+  const geo = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(whole.attributes)) geo.setAttribute(name, attribute);
+  geo.setIndex(new THREE.BufferAttribute(new Uint32Array(index), 1));
   return geo;
 }
 
@@ -59,13 +80,17 @@ export function bakeStatic(root: THREE.Object3D): THREE.Mesh[] {
   const out: THREE.Mesh[] = [], gone = new Set<THREE.Object3D>();
   for (const [key, list] of groups) {
     const material = list[0].material as THREE.Material;
-    const geo = mergeGeometries(list.map((m) => baked(m, toRoot, material.vertexColors, list.some((n) => !!n.geometry.attributes.wall), !!material.userData.car)));
+    const parts = list.map((m) => baked(m, toRoot, material.vertexColors, list.some((n) => !!n.geometry.attributes.wall), !!material.userData.car));
+    const geo = mergeGeometries(parts);
     if (!geo) continue;
     const merged = new THREE.Mesh(geo, material);
     merged.castShadow = list[0].castShadow;
     merged.receiveShadow = list[0].receiveShadow;
     merged.matrixAutoUpdate = false;
+    // Nobody works out its own place after this, but the root it goes under has one
+    merged.matrixWorldNeedsUpdate = true;
     merged.userData.far = Number(key.split('|', 1)[0]);
+    merged.userData.coarse = farOff(list, parts, geo);
     out.push(merged);
     for (const m of list) gone.add(m);
   }

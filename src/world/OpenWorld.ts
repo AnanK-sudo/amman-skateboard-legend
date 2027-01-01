@@ -6,11 +6,14 @@ import { library, type AssetLibrary } from './assets/AssetLibrary';
 import type { GrindPath } from '@/player/grindMerge';
 import { MAST } from './objects/FloodMast';
 import { bakeStatic } from './geometry/bakeStatic';
+import { readyCoarse } from './geometry/coarse';
 import { GroundShades, type Shade } from './objects/groundShade';
 
 export interface Bounds { x0: number; x1: number; z0: number; z1: number }
 /** Height of the glass on the street lamp model */
 const LAMP_HEAD = 4.2;
+/** Metres from the near side of a block of scenery from which its models are drawn with fewer faces */
+const COARSE = 55;
 
 export interface Region { zone: Zone; offset: THREE.Vector3; root: THREE.Scene; /** All of it */ bounds: Bounds | null; /** Where its name and its goals hold, if that is not all of it */ here: Bounds | null }
 
@@ -41,7 +44,7 @@ export class OpenWorld {
 
   async load(onProgress?: (done: number, total: number) => void): Promise<void> {
     const kits = [...new Set(this.regions.flatMap((r) => zoneKits(r.zone)))];
-    await this.lib.preload(kits, onProgress);
+    await Promise.all([this.lib.preload(kits, onProgress), readyCoarse()]);
     for (const r of this.regions) {
       this.scene.add(r.root);
       const before = new Set(this.world.bodies);
@@ -82,6 +85,7 @@ export class OpenWorld {
   }
 
   private paths: GrindPath[] | null = null;
+  private readonly blocks: { mesh: THREE.Mesh; at: THREE.Vector3; from: number; whole: THREE.BufferGeometry; coarse: THREE.BufferGeometry }[] = [];
   private readonly small: { mesh: THREE.Mesh; at: THREE.Vector3; until: number }[] = [];
 
   /** Merges each zone's scenery to cut draw calls. Once, after load and before people and pickups are added */
@@ -92,15 +96,20 @@ export class OpenWorld {
     for (const r of this.regions) r.root.traverse((of) => { if (of.userData.shades) under.push({ of, shades: of.userData.shades as Shade[] }); });
     if (under.length) this.scene.add(new GroundShades(under).mesh);
     for (const r of this.regions) for (const mesh of bakeStatic(r.root)) {
-      if (!mesh.userData.far) continue;
+      const fewer = mesh.userData.coarse as THREE.BufferGeometry | null;
+      if (!mesh.userData.far && !fewer) continue;
       mesh.geometry.computeBoundingSphere();
-      const { center, radius } = mesh.geometry.boundingSphere!;
-      this.small.push({ mesh, at: center.clone().add(r.offset), until: (mesh.userData.far as number) + radius });
+      const { center, radius } = mesh.geometry.boundingSphere!, at = center.clone().add(r.offset);
+      if (fewer) { fewer.boundingSphere = mesh.geometry.boundingSphere!.clone(); this.blocks.push({ mesh, at, from: COARSE + radius, whole: mesh.geometry, coarse: fewer }); }
+      if (mesh.userData.far) this.small.push({ mesh, at, until: (mesh.userData.far as number) + radius });
     }
   }
 
-  /** Leaves out the small things far from the eye. near: how much of the usual distance they are kept for */
-  cull(eye: THREE.Vector3, near = 1): void { for (const s of this.small) s.mesh.visible = s.at.distanceToSquared(eye) < (s.until * near) ** 2; }
+  /** Leaves out the small things far from the eye, and draws the rest with fewer faces there. near: how much of the usual distance they are kept for */
+  cull(eye: THREE.Vector3, near = 1): void {
+    for (const s of this.small) s.mesh.visible = s.at.distanceToSquared(eye) < (s.until * near) ** 2;
+    for (const b of this.blocks) b.mesh.geometry = b.at.distanceToSquared(eye) < (b.from * near) ** 2 ? b.whole : b.coarse;
+  }
 
   grindPaths(): GrindPath[] {
     if (this.paths) return this.paths;

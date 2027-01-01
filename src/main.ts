@@ -66,6 +66,7 @@ import { keepPictureSound } from '@/shaders/soundPicture';
 import { VapourPass } from '@/effects/VapourPass';
 import { CloudDome } from '@/shaders/clouds';
 import { createHills } from '@/world/Hills';
+import { lookAtPlants } from '@/world/foliage/farView';
 import { mapShapes } from '@/world/mapShapes';
 import { library } from '@/world/assets/AssetLibrary';
 import { Pedestrians, type Reaction } from '@/world/people/Pedestrians';
@@ -1383,6 +1384,7 @@ function surround(): void {
   followSun(sun, timeOfDay.sunOffset, _focus, followCam.camera);
   sky.position.copy(followCam.camera.position);
   openWorld.cull(followCam.camera.position, onPhone ? 0.6 : 1);
+  lookAtPlants(followCam.camera.position, onPhone ? 0.6 : 1);
 }
 
 /** The traffic moves on, looks out for the rider and the loose board, and shoves aside what it still hits */
