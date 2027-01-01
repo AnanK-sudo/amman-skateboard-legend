@@ -59,6 +59,7 @@ describe('FirstRide', () => {
     }
     // The ramp is between its ring and the place to fly over
     const ramp = FIRST_RIDE.find((s) => s.over)!;
-    expect(height((ramp.at!.x + ramp.over!.x) / 2, ramp.over!.z)).toBeGreaterThan(0.3);
+    const between = Array.from({ length: 41 }, (_, i) => height(ramp.at!.x + ((ramp.over!.x - ramp.at!.x) * i) / 40, ramp.over!.z));
+    expect(Math.max(...between)).toBeGreaterThan(1);
   });
 });
