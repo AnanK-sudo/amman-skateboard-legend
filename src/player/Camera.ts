@@ -48,6 +48,14 @@ const HALF_TURN = new THREE.Quaternion(0, 1, 0, 0);
 const HERO_FOV = 10;
 /** Off something huge: up over the rider and further back, so the landing is in the picture. Slow in, slow out */
 const DIVE = { pitch: 0.34, back: 1.6, rate: 3 };
+/** Over a quarter pipe the landing is almost straight below: further over, and sooner */
+const DROP = { pitch: 0.6, back: 1.6, rate: 4 };
+/** On a rail: further back, aimed this far ahead of the rider, so the end of it is in the picture */
+const GRIND = { back: 0.7, ahead: 0.9, rate: 5 };
+/** A long combo draws the camera in a little: metres for each of these many tricks reached */
+const COMBO_AT = [3, 5];
+const COMBO_IN = 0.15;
+const COMBO_RATE = 2;
 // Quick: it runs in slow motion, so on screen it takes twice as long
 const HERO_RATE = 16;
 /** Degrees the view tightens on a hard landing, and how fast it lets go, per second */
@@ -96,6 +104,15 @@ export class FollowCamera {
   /** Looking down on the way to a far landing */
   dive = false;
   private diveAt = 0;
+  /** Looking down at the face of a quarter pipe from over its lip */
+  drop = false;
+  private dropAt = 0;
+  /** Looking along a rail */
+  grind = false;
+  private grindAt = 0;
+  /** Tricks in the combo so far */
+  combo = 0;
+  private comboAt = 0;
   private kicked = 0;
   /** Extra pitch while there is no room behind the rider */
   private climb = 0;
@@ -131,7 +148,7 @@ export class FollowCamera {
   /** Straight to behind the rider, after they were moved */
   snap(target: THREE.Vector3, yaw: number): void {
     this.cameraYaw = yaw + Math.PI;
-    this.yawVelocity = this.lookYaw = this.lookPitch = this.heroAt = this.diveAt = this.kicked = this.climb = this.dodge = this.hemmed = 0;
+    this.yawVelocity = this.lookYaw = this.lookPitch = this.heroAt = this.diveAt = this.dropAt = this.grindAt = this.comboAt = this.kicked = this.climb = this.dodge = this.hemmed = 0;
     this.distance = this.shape.distance;
     this.inEyes = false;
     this.currentLookTarget.copy(target).add(this.lookOffset);
@@ -220,12 +237,15 @@ export class FollowCamera {
 
     this.heroAt += ((this.hero && mode === 'ride' ? 1 : 0) - this.heroAt) * (1 - Math.exp(-HERO_RATE * delta));
     this.diveAt += ((this.dive && mode === 'ride' ? 1 : 0) - this.diveAt) * (1 - Math.exp(-DIVE.rate * delta));
+    this.dropAt += ((this.drop && mode === 'ride' ? 1 : 0) - this.dropAt) * (1 - Math.exp(-DROP.rate * delta));
+    this.grindAt += ((this.grind && mode === 'ride' ? 1 : 0) - this.grindAt) * (1 - Math.exp(-GRIND.rate * delta));
+    this.comboAt += ((mode === 'ride' ? COMBO_AT.filter((n) => this.combo >= n).length : 0) - this.comboAt) * (1 - Math.exp(-COMBO_RATE * delta));
     this.kicked *= Math.exp(-KICK_RATE * delta);
 
     const chaseDist = mode === 'walk' ? shape.walk : shape.distance + speedRatio * shape.speedDistance;
     if (mode !== 'bail') this.distance += (chaseDist - this.distance) * (1 - Math.exp(-3 * delta));
-    const framed = this.distance + (shape.trick - this.distance) * f;
-    const distance = framed + (Math.min(HERO_DISTANCE, framed) - framed) * this.heroAt + DIVE.back * this.diveAt;
+    const framed = this.distance + (shape.trick - this.distance) * f - COMBO_IN * this.comboAt + GRIND.back * this.grindAt;
+    const distance = framed + (Math.min(HERO_DISTANCE, framed) - framed) * this.heroAt + DIVE.back * this.diveAt + DROP.back * this.dropAt;
 
     const targetFov = shape.fov + speedRatio * shape.speedFov;
     this.fov += (targetFov - this.fov) * (1 - Math.exp(-4 * delta));
@@ -233,7 +253,7 @@ export class FollowCamera {
     this.camera.updateProjectionMatrix();
 
     const yaw = this.cameraYaw + this.swingYaw + this.lookYaw;
-    const level = this.pitch + this.lookPitch + HERO_PITCH * this.heroAt + DIVE.pitch * this.diveAt;
+    const level = this.pitch + this.lookPitch + HERO_PITCH * this.heroAt + DIVE.pitch * this.diveAt + DROP.pitch * this.dropAt;
     const place = (pitch: number, round = 0, aside = 0) => this.camera.position.set(
       target.x + Math.sin(yaw + round) * Math.cos(pitch) * distance + Math.cos(yaw + round) * aside,
       target.y + Math.sin(pitch) * distance,
@@ -263,6 +283,7 @@ export class FollowCamera {
     const most = Math.min(LOOK_MAX_TRAIL, LOOK_MAX_SHARE * this.camera.position.distanceTo(lookAt));
     if (trail > most) this.currentLookTarget.sub(lookAt).multiplyScalar(most / trail).add(lookAt);
     const { x, y, z } = this.currentLookTarget;
-    this.camera.lookAt(x, y - TRICK_AIM * f * (1 - this.heroAt), z);
+    const ahead = GRIND.ahead * this.grindAt;
+    this.camera.lookAt(x + Math.sin(followYaw) * ahead, y - TRICK_AIM * f * (1 - this.heroAt), z + Math.cos(followYaw) * ahead);
   }
 }

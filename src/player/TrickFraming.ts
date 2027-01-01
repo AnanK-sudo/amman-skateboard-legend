@@ -18,19 +18,35 @@ const SWING_IN: Record<'charge' | 'popped' | 'air' | 'grind', number> = {
 const RETURN_RATE = 3.6;
 const RETURN_FLOOR = 0.35;
 
+/** On a rail the camera looks along it, so it stays further behind: about 25 of the 40 degrees */
+const GRIND_SIDE = 0.62;
+/** Between two tricks of a combo it waits this far round, rather than going back behind for each */
+const LINK_SIDE = 0.5;
+
 export class TrickFraming {
   private _value = 0;
 
   get value(): number { return this._value; }
 
-  update(delta: number, cue: FramingCue): number {
+  /** linking: a combo is open and the rider is not turning away, so the next trick is likely near */
+  update(delta: number, cue: FramingCue, linking = false): number {
     if (cue === 'off') {
       this._value = 0;
     } else if (cue === 'none') {
-      this._value = Math.max(0, this._value - delta * RETURN_RATE * Math.max(RETURN_FLOOR, this._value));
+      this.ease(delta, linking ? LINK_SIDE : 0);
+    } else if (cue === 'grind' && this._value > GRIND_SIDE) {
+      this.ease(delta, GRIND_SIDE);
+    } else if (cue === 'grind') {
+      this._value = Math.min(GRIND_SIDE, this._value + delta / SWING_IN.grind);
     } else {
       this._value = Math.min(1, this._value + delta / SWING_IN[cue]);
     }
     return this._value;
+  }
+
+  /** Back towards 'to', never out to it */
+  private ease(delta: number, to: number): void {
+    const over = this._value - to;
+    if (over > 0) this._value = to + Math.max(0, over - delta * RETURN_RATE * Math.max(RETURN_FLOOR, over));
   }
 }

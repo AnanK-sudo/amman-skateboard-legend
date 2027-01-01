@@ -29,7 +29,27 @@ describe('TrickFraming', () => {
   });
 
   it('swings in for a grind within 0.35 s', () => {
-    expect(run(new TrickFraming(), 'grind', 0.35)).toBeCloseTo(1, 2);
+    expect(run(new TrickFraming(), 'grind', 0.35)).toBeCloseTo(0.62, 2);
+  });
+
+  it('comes back to the grind side from a flip onto the rail', () => {
+    const f = new TrickFraming();
+    run(f, 'popped', 1);
+    expect(run(f, 'grind', 0.6)).toBeCloseTo(0.62, 2);
+  });
+
+  it('waits half way round between the tricks of a combo, and goes back once it is banked', () => {
+    const f = new TrickFraming();
+    run(f, 'popped', 1);
+    for (let i = 0; i < 120; i++) f.update(DT, 'none', true);
+    expect(f.value).toBeCloseTo(0.5, 2);
+    expect(run(f, 'none', 0.8)).toBe(0);
+  });
+
+  it('does not swing out for a combo that never left the back view', () => {
+    const f = new TrickFraming();
+    for (let i = 0; i < 60; i++) f.update(DT, 'none', true);
+    expect(f.value).toBe(0);
   });
 
   it('holds while the cue stays up', () => {
