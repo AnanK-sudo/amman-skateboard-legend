@@ -340,6 +340,10 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
 .goals-body { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; }
 .goals-body h3 { margin: 12px 0 4px; }
 .goal-line { display: flex; justify-content: space-between; gap: 14px; padding: 4px 0 5px; border-top: 1px solid #3d342a; font-size: 18px; line-height: 1.15; }
+.goals-today { margin-bottom: 12px; }
+.goals-today h3 { margin: 4px 0; }
+.goal-line span { flex: 1; }
+.goal-line b { color: var(--gold); white-space: nowrap; }
 .goal-line em { font-style: normal; font-weight: 700; color: var(--stone); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .goal-line.done, .goal-line.done em { color: var(--green); }
 .goal-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 6px 0; border-top: 1px solid #3d342a; font-size: 16px; line-height: 1.1; }
@@ -478,6 +482,10 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
 .touch-pause { top: calc(var(--safe-t) + 8px); right: calc(var(--safe-r) + 10px); }
 .touch-pause::before { content: ''; display: block; width: 10px; height: 13px; margin: auto; border: solid currentColor; border-width: 0 4px; box-sizing: border-box; }
 .touch .touch-board { display: none; right: calc(var(--safe-r) + 34px); bottom: calc(var(--safe-b) + 34px); font-size: 18px; background: var(--orange); border-color: var(--paper); color: var(--ink); text-shadow: none; }
+.touch .touch-again, .touch .touch-replay { display: none; right: calc(var(--safe-r) + 34px); bottom: calc(var(--safe-b) + 34px); }
+.touch .touch-again { font-size: 18px; background: var(--orange); border-color: var(--paper); color: var(--ink); text-shadow: none; }
+.touch .touch-replay { right: calc(var(--safe-r) + 126px); }
+.fallen .touch-again, .fallen .touch-replay { display: block; }
 .on-foot .touch-pad { display: none; }
 .on-foot.can-board .touch-board { display: block; }
 

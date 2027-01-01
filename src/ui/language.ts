@@ -17,9 +17,9 @@ export function speak(next: Language): void {
 
 /** Sentences with something in them: "New board: {}" */
 const PATTERNS = Object.entries(AR).filter(([en]) => en.includes('{}'))
-  .map(([en, ar]) => ({ match: new RegExp(`^${en.split('{}').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('((?:(?![.] ).)+?)')}$`, 's'), ar }))
+  .map(([en, ar]) => ({ match: new RegExp(`^${en.split('{}').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('((?:(?![.] ).)+?)')}$`, 's'), ar, said: en.split('{}').join('').length }))
   // No hole reaches over the end of a sentence. The one that says most about the sentence first
-  .sort((a, b) => b.match.source.length - a.match.source.length);
+  .sort((a, b) => b.said - a.said);
 
 /** Two, three to ten, and the rest are three forms of a word: {n:two|few|many} */
 function counted(n: string, [two, few, many]: string[]): string {

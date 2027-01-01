@@ -20,6 +20,7 @@ import { Settings } from '@/core/Settings';
 import { SettingsMenu } from '@/ui/SettingsMenu';
 import { PauseMenu } from '@/ui/PauseMenu';
 import { MainMenu } from '@/ui/MainMenu';
+import { TODAY_POOL } from '@/progression/today/TodayGoals';
 import { ReplayScreen } from '@/ui/ReplayScreen';
 import { TrickList } from '@/ui/TrickList';
 
@@ -39,7 +40,7 @@ describe('Arabic', () => {
     expect(left([
       ...TRICK_LIST.map((t) => t.name), ...CHALLENGES.flatMap((c) => [c.name, c.description]), ...GEAR.map((g) => g.name), ...DECKS.flatMap((d) => [d.name, d.hint]),
       ...SKINS.flatMap((s) => [s.name, sheetOf(s.id).trait.text]), ...Object.keys(PRESET_STYLES).map((n) => n[0].toUpperCase() + n.slice(1)), ...GAPS.map((g) => g.name), ...SPOTS.map((s) => s.name),
-      ...COFFEE_STOPS.map((s) => s.name), ...Object.values(ZONE_GOALS).flatMap((z) => [z.tape.title, z.tape.hint]), ...TWISTS.map((t) => t.rule), ...FIRST_RIDE.flatMap((s) => [s.keys, s.thumbs, s.open?.keys ?? '', s.open?.thumbs ?? '']),
+      ...COFFEE_STOPS.map((s) => s.name), ...TODAY_POOL.flat().flatMap((g) => [g.text, `Today: ${g.text}`]), ...Object.values(ZONE_GOALS).flatMap((z) => [z.tape.title, z.tape.hint]), ...TWISTS.map((t) => t.rule), ...FIRST_RIDE.flatMap((s) => [s.keys, s.thumbs, s.open?.keys ?? '', s.open?.thumbs ?? '']),
     ])).toEqual([]);
   });
 
@@ -49,7 +50,7 @@ describe('Arabic', () => {
     // Said whole, with the key in it, before it comes apart
     const around = new Set([' again', 'Let go of ']);
     expect(left(screens.flatMap((s) => wordsOf(s.root)).filter((t) => !around.has(t)))).toEqual([]);
-    expect(left(['Pause', 'Your last trick', 'Your last fall', 'Your last ride', 'Gone when you close the game, so save what you like.'])).toEqual([]);
+    expect(left(['Pause', 'Your last trick', 'Your last fall', 'Your last ride', 'Goal of the day: JD 3', 'Today, anywhere in town', '[R] to try that again, [P] to see it', 'Again', 'Gone when you close the game, so save what you like.'])).toEqual([]);
     expect(left(['[J] again', 'Let go of [F]'])).toEqual([]);
   });
 

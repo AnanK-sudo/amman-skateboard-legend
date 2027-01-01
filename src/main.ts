@@ -13,6 +13,7 @@ import { ClipCamera, ClipRecorder, ClipShoot } from '@/core/ClipRecorder';
 import { ReplayTape } from '@/player/replay/ReplayTape';
 import { ReplayCamera } from '@/player/replay/ReplayCamera';
 import { Replay } from '@/player/replay/Replay';
+import { TodayGoals, type Deed } from '@/progression/today/TodayGoals';
 import { ReplayScreen } from '@/ui/ReplayScreen';
 import { ClipScreen } from '@/ui/ClipScreen';
 import { Music } from '@/core/Music';
@@ -287,6 +288,7 @@ const goals = new ChallengeManager(CHALLENGES);
 goals.loadCompleted(save.completedChallenges);
 goals.loadProgress(save.progress);
 const unlockManager = new UnlockManager(save.completedChallenges);
+const today = new TodayGoals(save.today);
 const wallet = new Wallet(save.purse, save.unlockedBoards);
 void boards.importShift(save.coffee.best, 0).catch(() => {});
 /** What the rider wears, rides and leaves behind them */
@@ -339,6 +341,7 @@ const coffee = new CoffeeLayer(scene, {
     save.coffee.delivered++;
     SaveManager.save(save);
     goals.onTrickLanded('delivery');
+    todayDid({ kind: 'delivery' });
     if (hot) goals.onTrickLanded('delivery_hot');
     if (full) goals.onTrickLanded('delivery_full');
     if (count === 6) goals.onTrickLanded('shift_6');
@@ -523,8 +526,8 @@ async function showRecord(): Promise<void> {
 function setLight(): void { timeOfDay.set(run.active && boards.daily ? boards.daily.time : settings.values.time); }
 
 /** Puts the rider on the board there, with nothing held over from before */
-function placeAt(spot: { x: number; y: number; z: number; yaw: number }): void {
-  riderMode.resetToSpawn(spot, spot.yaw);
+function placeAt(spot: { x: number; y: number; z: number; yaw: number }, speed = 0): void {
+  riderMode.resetToSpawn(spot, spot.yaw, speed);
   ghost.cut();
   tape.cut();
   gaps.forget();
@@ -773,7 +776,7 @@ function updateReplay(delta: number): void {
   replayScreen.update(replay.time, replay.playing, replay.speed, replay.camera.view);
 }
 const settingsMenu = new SettingsMenu(settings, () => closeTo(settingsMenu));
-const goalsMenu = new GoalsMenu([...zoneChoices, { id: TOWN, name: 'Around town' }], goals, gaps, save.goals, () => closeTo(goalsMenu));
+const goalsMenu = new GoalsMenu([...zoneChoices, { id: TOWN, name: 'Around town' }], goals, gaps, save.goals, today, () => closeTo(goalsMenu));
 const boardsMenu = new BoardsMenu(zoneChoices, { store: boards.store, here: () => runZone().id, today: () => boards.today(), riderName: (id) => SKINS.find((s) => s.id === id)?.name ?? '' }, () => closeTo(boardsMenu));
 /** Opened with T while riding, it goes straight back to riding */
 let listFromRide = false;
@@ -963,10 +966,27 @@ function bail(reason: BailReason, impactSpeed?: number, why = BAIL_WORDS[reason]
   coffee.spill();
 }
 
-/** Back to the last flat ground the rider rolled over; an open combo is lost */
+/** Back to the last flat ground the rider rolled over; an open combo is lost. After a fall at the speed they came with, for another go at the same thing */
 function retry(): void {
+  const { spot } = safeSpot, again = riderMode.mode === 'bailing';
   dropCombo();
-  placeAt(safeSpot.spot);
+  placeAt(spot, again ? spot.speed : 0);
+}
+
+/** Seconds into a fall before a thumb still at a trick can start the next try */
+const FALL_SEEN = 0.5;
+let fallen = 0;
+
+/** Something a goal of the day may count */
+function todayDid(deed: Deed): void {
+  if (teaching()) return;
+  for (const g of today.did(deed)) {
+    hud.tag(`Goal of the day: JD ${g.pays}`, 'green', 3);
+    wallet.earn(g.pays);
+    SaveManager.save(save);
+    showMoney(true);
+    audio.playSpecial();
+  }
 }
 
 /** People near the rider react; returns how many */
@@ -996,6 +1016,7 @@ function reportLanded(big = false): void {
   for (const t of trickSystem.consumeLanded()) {
     const signature = isSignature(t.ids[0]);
     for (const id of t.ids) goals.onTrickLanded(id);
+    todayDid({ kind: 'trick', ids: t.ids });
     if (signature) goals.onTrickLanded('signature');
     if (/_[23]$/.test(t.ids[0])) goals.onTrickLanded('double');
     stats.onTrickLanded();
@@ -1037,7 +1058,11 @@ function showGoals(): void {
   const combos = open.filter((g) => g.combo).sort((a, b) => a.target - b.target).slice(1);
   // One far above the best so far waits behind what is in reach
   const far = (g: (typeof open)[number]) => Number(g.combo && g.target > Math.max(2000, save.bestCombo * 3));
-  hud.setGoals(open.filter((g) => !combos.includes(g)).sort((a, b) => far(a) - far(b) || b.progress / b.target - a.progress / a.target));
+  const list = open.filter((g) => !combos.includes(g)).sort((a, b) => far(a) - far(b) || b.progress / b.target - a.progress / a.target);
+  // One of the day's among them, first when it has just moved: a phone shows only the first
+  const left = today.list.filter((t) => !t.done), day = left.find((t) => t.goal.id === today.lately) ?? left[0];
+  if (day) list.splice(day.goal.id === today.lately ? 0 : 1, 0, { id: `today_${day.goal.id}`, text: `Today: ${day.goal.text}`, progress: day.progress, target: day.goal.target, combo: false });
+  hud.setGoals(list);
 }
 
 function refreshScore(): void { hud.updateScore(run.active ? run.current.score : sessionScore); }
@@ -1081,6 +1106,7 @@ function cashOut(): void {
   save.bestCombo = Math.max(save.bestCombo, score);
   SaveManager.save(save);
   goals.onComboCashed(score);
+  todayDid({ kind: 'combo', score, links });
   checkGoals();
 }
 
@@ -1089,7 +1115,7 @@ function finishRun(): void {
   if (!r) return;
   word.reset();
   const { zone: at, daily } = boards, best = stats.best(at).bestRun;
-  if (daily) ghost.hide();
+  if (daily) { ghost.hide(); todayDid({ kind: 'daily_run' }); SaveManager.save(save); }
   else {
     stats.record(at, 'bestRun', r.score);
     ghost.finish(r.score);
@@ -1206,6 +1232,7 @@ function ride(delta: number): void {
   } else {
     if (wasGrinding && grindDistance > 0) {
       goals.onGrindDistance(grindDistance);
+      todayDid({ kind: 'grind', metres: grindDistance });
       grindDistance = 0;
       checkGoals();
     }
@@ -1275,7 +1302,7 @@ function showQuality(quality: LandingQuality): void {
   const perfect = quality === 'perfect', wasReady = special.ready;
   if (perfect || !touch) hud.tag(perfect ? 'Perfect' : 'Sketchy', perfect ? 'gold' : 'plain', 1);
   audio.playLandingQuality(perfect);
-  if (perfect) special.perfect();
+  if (perfect) { special.perfect(); todayDid({ kind: 'perfect' }); }
   announceSpecial(wasReady);
 }
 
@@ -1285,6 +1312,7 @@ function clearGaps(): void {
   for (const { gap, first } of gaps.land(zone.id, at.x, at.z)) {
     trickSystem.landTrick(`gap_${gap.id}`, { name: gap.name, points: gap.points });
     audio.playGap();
+    todayDid({ kind: 'gap' });
     if (!first) continue;
     hud.tag(`New gap: ${gap.name}`, 'gold', 3);
     save.gaps = [...foundGaps];
@@ -1466,10 +1494,11 @@ function updatePlay(rawDelta: number): void {
   const lesson = teach(delta, riding);
   const offer = cart ? touch ? 'Start a coffee shift' : '[F] starts a coffee shift' : null;
   const hint = offer ?? (settings.values.hints && riding && !(touch && (run.active || coffee.shift.active || skater.isAirborne)) ? bumper ?? lesson ?? (firstRide.active ? null : hints.update(delta)) : null);
-  touch?.update({ riding, walking: riderMode.mode === 'walking', airborne: riding && skater.isAirborne && skater.grindType === null, special: special.ready });
+  fallen = riderMode.mode === 'bailing' ? fallen + rawDelta : 0;
+  touch?.update({ riding, fallen: fallen > FALL_SEEN, walking: riderMode.mode === 'walking', airborne: riding && skater.isAirborne && skater.grindType === null, special: special.ready });
   const quiet = trickSystem.comboActive && !marked?.open;
   if (touch) hud.setPrompt(riding && balance === null && !quiet ? hint : null, offer !== null);
-  else hud.setPrompt(riderMode.canMount ? '[E] back on the board' : riderMode.mode === 'walking' ? 'Walk to your board, or [R] to be back on it now' : balance === null && !quiet ? hint : null);
+  else hud.setPrompt(fallen > FALL_SEEN ? '[R] to try that again, [P] to see it' : riderMode.canMount ? '[E] back on the board' : riderMode.mode === 'walking' ? 'Walk to your board, or [R] to be back on it now' : balance === null && !quiet ? hint : null);
   style.update(delta, trickSystem.comboActive);
   if (trickSystem.comboActive) hud.updateCombo(trickSystem.comboChain, trickSystem.comboMultiplier, trickSystem.comboScore / trickSystem.comboMultiplier, comboWindow.ratio, style.bonus);
   word.update(delta);

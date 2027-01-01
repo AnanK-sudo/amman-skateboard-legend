@@ -33,6 +33,13 @@ export const AR: Record<string, string> = {
   'Motion blur': 'غباش السرعة', 'Slow motion': 'تصوير بطيء', Hints: 'نصايح', 'Ghost of your best run': 'شبح أحسن جولة إلك', 'Record your best combo': 'صوّر أحسن كومبو',
   'Auto lowers the picture quality only when the game runs slow.': '«لحالها» بتنزّل جودة الصورة بس لما اللعبة تبطّئ.',
 
+  // --- After a fall, and the goals of the day ---
+  Again: 'كمان مرة', '[R] to try that again, [P] to see it': '[R] عشان تجرّب كمان مرة، [P] عشان تشوفها',
+  'Today, anywhere in town': 'اليوم، وين ما كنت بالبلد', 'Today: {}': 'اليوم: {}', 'Goal of the day: JD {}': 'هدف اليوم: {} دينار',
+  'Land 8 flips': 'اعمل 8 فليبات', 'Land 6 grabs': 'اعمل 6 مسكات', 'Do 6 grinds': 'امشي عالريل 6 مرات', 'Do 5 manuals': 'اعمل 5 مانيوال', 'Land 5 spins': 'اعمل 5 لفّات',
+  'Grind 60 metres in all': 'امشي عالريل 60 متر بالمجموع', 'Make 4 perfect landings': 'انزل مية مية 4 مرات', 'Clear 4 gaps, old or new': 'نطّ 4 نطّات، قديمة ولا جديدة', 'Bank 8,000 points in all': 'ثبّت 8,000 نقطة بالمجموع', 'Deliver 2 trays of coffee': 'وصّل صينيتين قهوة',
+  'Bank a combo of 5 tricks': 'ثبّت كومبو من 5 حركات', 'Bank a 3,000 point combo': 'ثبّت كومبو بـ 3,000 نقطة', 'Land 2 backflips': 'اعمل باك فليب مرتين', "Finish today's daily run": 'خلّص جولة اليوم',
+
   // --- Replay ---
   Replay: 'الإعادة', 'Watch the replay': 'شوف الإعادة', 'Watch the last trick again': 'شوف آخر حركة كمان مرة',
   Play: 'شغّل', Half: 'نص السرعة', Slow: 'بطيء', Follow: 'وراه', Tripod: 'واقفة مكانها', 'On the board': 'عند اللوح', Free: 'على كيفك',
