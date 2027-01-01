@@ -244,7 +244,7 @@ uniform vec2 glassFrom, trimAt; uniform float crispness; uniform vec4 bareAt[8];
       #else
         vec3 bare = vec3(1.0);
       #endif
-      vec3 carN = normalize(vLean);
+      vec3 carN = vLean / max(length(vLean), 1e-4);
       float vHigh = vCarP.y;
       float ends = smoothstep(0.3, 0.4, abs(carN.z)) * (1.0 - smoothstep(0.93, 0.96, abs(carN.y))) * smoothstep(glassFrom.x - 0.02, glassFrom.x + 0.02, vHigh) * step(vHigh, glassFrom.y - 0.05);
       if (abs(carN.x) > 0.5) for (int i = 0; i < 3; i++) ends = max(ends, inPane(i, vCarP.zy));
