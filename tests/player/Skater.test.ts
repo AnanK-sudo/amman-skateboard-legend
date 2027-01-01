@@ -209,7 +209,7 @@ describe('Skater animation facts', () => {
   it('reports turn input and braking', () => {
     const world = makeWorld();
     const skater = new Skater(world, { x: 0, y: 0.9, z: 0 });
-    skater.update(1 / 60, { ...baseInput, left: true, backward: true });
+    for (let i = 0; i < 40; i++) skater.update(1 / 60, { ...baseInput, left: true, backward: true });
     expect(skater.turnInput).toBe(1);
     expect(skater.braking).toBe(true);
   });
@@ -285,6 +285,27 @@ describe('Spins for thumbs', () => {
   });
 });
 
+describe('Brushing along a rail', () => {
+  const along = (half: number, top = 0.55) => {
+    const world = makeWorld(), skater = new Skater(world, { x: 0, y: 1, z: 0 });
+    // Level, and running the way the rider goes (-Z), from just ahead
+    const bar = new CANNON.Body({ mass: 0, shape: new CANNON.Box(new CANNON.Vec3(half, 0.06, 40)), position: new CANNON.Vec3(-half - 0.02, top, -41) });
+    world.addBody(bar);
+    bar.updateAABB();
+    ride(world, skater, 50, { forward: true });
+    const before = skater.speed;
+    // A touch of drift into it
+    for (let i = 0; i < 90; i++) ride(world, skater, 1, { forward: true, left: i === 20 });
+    return { before, after: skater.speed, skater };
+  };
+  it('slides on past it instead of stopping dead', () => {
+    const { before, after, skater } = along(0.035);
+    expect(skater.feet.z).toBeLessThan(-12);
+    expect(after).toBeGreaterThan(before * 0.9);
+    expect(skater.feet.y).toBeCloseTo(0, 1);
+  });
+});
+
 describe('Steering by how much', () => {
   const turned = (steer: number | undefined, left: boolean, run = 60) => {
     const world = makeWorld(), skater = new Skater(world, { x: 0, y: 1, z: 0 });
@@ -296,7 +317,27 @@ describe('Steering by how much', () => {
   it('turns less for less, and as keys do when there is no stick', () => {
     expect(turned(0, false)).toBe(0);
     expect(turned(-0.3, true)).toBeLessThan(turned(-1, true) * 0.4);
-    expect(turned(undefined, true)).toBeCloseTo(2.5 / 2, 1);
+    // Half a second at 2.5 radians a second, less the tenth it takes to lean over
+    expect(turned(undefined, true)).toBeCloseTo(2.5 * 0.4, 1);
+  });
+  it('leans into a turn with keys and straightens when they are let go', () => {
+    const world = makeWorld(), skater = new Skater(world, { x: 0, y: 1, z: 0 });
+    ride(world, skater, 60, { forward: true });
+    ride(world, skater, 1, { left: true });
+    expect(skater.turnInput).toBeGreaterThan(0.05);
+    expect(skater.turnInput).toBeLessThan(0.3);
+    ride(world, skater, 30, { left: true });
+    expect(skater.turnInput).toBe(1);
+    ride(world, skater, 20, {});
+    expect(skater.turnInput).toBeCloseTo(0, 9);
+  });
+  it('answers the phone stick as quickly as ever, and never jumps', () => {
+    const world = makeWorld(), skater = new Skater(world, { x: 0, y: 1, z: 0 });
+    ride(world, skater, 20, { steer: 0 });
+    ride(world, skater, 6, { steer: -1 });
+    expect(skater.turnInput).toBeGreaterThan(0.95);
+    ride(world, skater, 6, { steer: 0 });
+    expect(Math.abs(skater.turnInput)).toBeLessThan(0.05);
   });
   it('keeps its speed with down held in the air', () => {
     const world = makeWorld(), skater = new Skater(world, { x: 0, y: 1, z: 0 });

@@ -34,6 +34,11 @@ export interface SkaterInput {
 /** With `steer`: turning eases off from the first speed to the second, down to this much, and follows the thumb this many seconds behind */
 const STEER_CALM = { from: 5, to: 14, rate: 0.75 };
 const STEER_LAG = 0.03;
+/** Keys are all or nothing: the rider leans into a turn and back out of it, in about this many seconds. The stick has its own touch and keeps it */
+const LEAN = { into: 0.1, out: 0.06 };
+/** Brushing along a rail or something as thin: how far aside it may push the rider, metres, and the share of the speed they keep */
+const GLANCE_ASIDE = [0.06, 0.12, 0.2, 0.3];
+const GLANCE_KEEP = 0.97;
 /** Turning less than this is going straight, as far as walls care */
 const STRAIGHT = 0.05;
 
@@ -225,6 +230,8 @@ export class Skater {
   private _turnInput = 0;
   /** `steer` as the wheels have it by now */
   private steered = 0;
+  /** With keys: how far the rider has leaned into the turn, -1 to 1 */
+  private leaned = 0;
   private _braking = false;
   private pushThrust = 28;   // only while the push foot is on the ground
   private brakeForce = 15;
@@ -517,6 +524,14 @@ export class Skater {
     return this.steered;
   }
 
+  /** Keys lean the rider over, and the lean is what turns. In the air the body twists at once, there is nothing to lean on */
+  private leanInto(want: number, delta: number): number {
+    const deeper = want !== 0 && want * this.leaned >= 0;
+    this.leaned += (want - this.leaned) * (this.airborne ? 1 : 1 - Math.exp(-delta / (deeper ? LEAN.into : LEAN.out)));
+    if (Math.abs(want - this.leaned) < 0.02) this.leaned = want;
+    return this.leaned;
+  }
+
   /** Whether cruising wants a push now */
   private cruisePushes(input: SkaterInput): boolean {
     if (this.cruiseSpeed === null) return false;
@@ -784,6 +799,7 @@ export class Skater {
     this.airborne = false;
     this.groundY = feet.y;
     this.steered = 0;
+    this.leaned = 0;
     this.pitch = this.roll = this._slopePitch = this._slopeRoll = 0;
     this._fakie = false;
     this.clearHeld();
@@ -888,7 +904,7 @@ export class Skater {
       if (before < SLIDE_COUNTS && this.slideTime >= SLIDE_COUNTS) this.started.push('powerslide');
     }
     // Sideways the wheels do not steer
-    const turnInput = onRail || this.slideSide !== 0 ? 0 : input.steer === undefined ? -this.heldSide : -this.easeSteer(input.steer, delta);
+    const turnInput = onRail || this.slideSide !== 0 ? (this.leaned = 0) : input.steer === undefined ? this.leanInto(-this.heldSide, delta) : -this.easeSteer(input.steer, delta);
     this._turnInput = turnInput;
     // With a stick, down in the air is on the way to a trick
     this._braking = input.backward && !input.forward && !inManual && !onRail && !(this.airborne && input.steer !== undefined);
@@ -986,7 +1002,7 @@ export class Skater {
     // ── Ground ──
     const groundBefore = this.groundY;
     // The pipe is too thin to find by ray from a rider who has drifted off its line; a grind holds them on it anyway
-    const hit = onRail ? null : sampleContact(this.world, this.body.position.x, this.body.position.z, this._yaw, this.body.position.y + 2);
+    let hit = onRail ? null : sampleContact(this.world, this.body.position.x, this.body.position.z, this._yaw, this.body.position.y + 2);
     this.groundY = onRail ? feetY : hit?.y ?? 0;
     // A flat top more than a step above the feet is a ledge we clipped into, not ground to snap up onto.
     // If the ground under the old position is just as high we were already embedded (e.g. spawned
@@ -994,7 +1010,13 @@ export class Skater {
     if (!this.airborne && hit && this.groundY - feetY > STEP_HEIGHT && hit.ny > 0.95) {
       const back = groundHit(this.world, this.body.position.x - dx, this.body.position.z - dz, this.body.position.y + 2);
       const embedded = back !== null && back.y - feetY > STEP_HEIGHT;
-      if (!embedded) {
+      const past = embedded ? null : this.slipPast(feetY);
+      if (past) {
+        // Brushed along something thin, such as a rail: it pushes the rider aside, it does not stop them
+        hit = past;
+        this.groundY = past.y;
+        this._speed *= GLANCE_KEEP;
+      } else if (!embedded) {
         this.body.position.x -= dx;
         this.body.position.z -= dz;
         this.groundY = groundBefore;
@@ -1171,6 +1193,20 @@ export class Skater {
   private shyFrom(wall: number, delta: number): void {
     const off = Math.atan2(Math.sin(this._yaw - wall), Math.cos(this._yaw - wall)), side = off < 0 ? -1 : 1;
     this._yaw += side * Math.min(SHY_RATE * delta, Math.max(0, Math.PI / 2 + SHY_PAST - Math.abs(off)));
+  }
+
+  /** Moves a rider who drifted into something thin out to its nearer side; null, and no move, where there is no ground to ride beside it */
+  private slipPast(feetY: number): Contact | null {
+    const { x, y, z } = this.body.position, rx = -Math.cos(this._yaw), rz = Math.sin(this._yaw);
+    for (const by of GLANCE_ASIDE) for (const side of [1, -1]) {
+      const px = x + rx * by * side, pz = z + rz * by * side;
+      const c = sampleContact(this.world, px, pz, this._yaw, y + 2);
+      if (!c || Math.abs(c.y - feetY) > STEP_HEIGHT || resolveWalls(this.world, x, feetY, z, px - x, pz - z, RIDER_PROBE).every((d) => d === 0)) continue;
+      this.body.position.x = px;
+      this.body.position.z = pz;
+      return c;
+    }
+    return null;
   }
 
   /** Towards the rail ahead, unless they are steering away from it */
