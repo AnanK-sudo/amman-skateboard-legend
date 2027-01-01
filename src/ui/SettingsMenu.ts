@@ -4,6 +4,7 @@ import { button, el } from './dom';
 import { isTouch } from './TouchControls';
 import { VIEW_NAMES } from '@/player/cameraViews';
 import { ClipCamera } from '@/core/ClipRecorder';
+import { isApplePhone } from '@/core/Haptics';
 import type { Quality, Settings, SettingsData } from '@/core/Settings';
 
 const QUALITIES: [Quality, string][] = [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']];
@@ -11,7 +12,8 @@ const QUALITIES: [Quality, string][] = [['auto', 'Auto'], ['high', 'High'], ['me
 const LANGUAGES: [Language, string][] = [['en', 'English'], ['ar', 'العربية']];
 
 export class SettingsMenu extends Screen {
-  constructor(settings: Settings, onDone: () => void) {
+  /** tryVibration: a landing, for the hand */
+  constructor(settings: Settings, onDone: () => void, tryVibration: () => void = () => {}) {
     super('settings', 'Settings');
     this.setOnBack(onDone);
 
@@ -33,7 +35,10 @@ export class SettingsMenu extends Screen {
       });
       return el('div.set', null, label, el('div.row', null, ...chips));
     };
-    const onOff = (label: string, key: 'trickCamera' | 'blur' | 'slowMotion' | 'hints' | 'ghost' | 'steerHelp' | 'clips') => choice(label, key, [[true, 'On'], [false, 'Off']]);
+    const onOff = (label: string, key: 'trickCamera' | 'blur' | 'slowMotion' | 'hints' | 'vibration' | 'ghost' | 'steerHelp' | 'clips') => choice(label, key, [[true, 'On'], [false, 'Off']]);
+
+    const vibration = onOff('Vibration', 'vibration');
+    vibration.querySelector('.row')!.append(el('button.chip', { type: 'button', onclick: () => window.setTimeout(tryVibration, 1000) }, 'Try it'));
 
     this.root.append(el('div.panel', null,
       el('h2', null, 'Settings'),
@@ -58,11 +63,13 @@ export class SettingsMenu extends Screen {
       choice('Picture', 'quality', QUALITIES),
       onOff('Motion blur', 'blur'),
       onOff('Slow motion', 'slowMotion'),
+      vibration,
       onOff('Hints', 'hints'),
       onOff('Ghost of your best run', 'ghost'),
       ...(ClipCamera.kind ? [onOff('Record your best combo', 'clips')] : []),
       el('div.spacer'),
       el('p', null, 'Auto lowers the picture quality only when the game runs slow.'),
+      ...(isApplePhone() ? [el('p', null, 'Try it shakes the phone after a second. If you feel nothing, your iPhone does not let games do it.')] : []),
       button('Done', onDone),
     ));
   }

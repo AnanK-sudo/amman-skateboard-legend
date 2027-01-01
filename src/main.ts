@@ -10,6 +10,7 @@ import { GamepadInput, releaseKeys, setKey } from '@/core/Gamepad';
 import { PhysicsWorld } from '@/core/PhysicsWorld';
 import { QualityControl } from '@/core/Quality';
 import { ClipCamera, ClipRecorder, ClipShoot } from '@/core/ClipRecorder';
+import { Haptics } from '@/core/Haptics';
 import { ReplayTape } from '@/player/replay/ReplayTape';
 import { ReplayCamera } from '@/player/replay/ReplayCamera';
 import { Replay } from '@/player/replay/Replay';
@@ -219,6 +220,7 @@ const quality = new QualityControl(renderer, composer, sun, { contact, reflectio
 // --- Sound ---
 const audio = new AudioManager();
 const music = new Music();
+const haptics = new Haptics();
 const clipCamera = new ClipCamera(canvas, () => audio.tap(music.tap()));
 const clips = new ClipRecorder(clipCamera, () => hud.tag('Clip kept: see Pause', 'gold', 2.5));
 let rollSound: ReturnType<typeof audio.playRollLoop> = null;
@@ -775,7 +777,7 @@ function updateReplay(delta: number): void {
   surround();
   replayScreen.update(replay.time, replay.playing, replay.speed, replay.camera.view);
 }
-const settingsMenu = new SettingsMenu(settings, () => closeTo(settingsMenu));
+const settingsMenu = new SettingsMenu(settings, () => closeTo(settingsMenu), () => haptics.feel('big'));
 const goalsMenu = new GoalsMenu([...zoneChoices, { id: TOWN, name: 'Around town' }], goals, gaps, save.goals, today, () => closeTo(goalsMenu));
 const boardsMenu = new BoardsMenu(zoneChoices, { store: boards.store, here: () => runZone().id, today: () => boards.today(), riderName: (id) => SKINS.find((s) => s.id === id)?.name ?? '' }, () => closeTo(boardsMenu));
 /** Opened with T while riding, it goes straight back to riding */
@@ -954,6 +956,7 @@ function bail(reason: BailReason, impactSpeed?: number, why = BAIL_WORDS[reason]
   style.bail();
   hud.say(touch ? why : 'Bail', { tone: 'bail' });
   audio.playBail();
+  haptics.feel('fall');
   cameraShake.trigger(0.4);
   timeWarp.cancel();
   followCam.hero = false;
@@ -999,6 +1002,7 @@ const boardGoing = () => ({ x: Math.sin(skater.yaw) * skater.speed, z: Math.cos(
 
 /** The weight of a clean landing: every level adds to the one below */
 function landWith(level: ImpactLevel): void {
+  haptics.feel(level === 'small' ? 'land' : level === 'medium' ? 'heavy' : 'big');
   audio.playLand(level === 'small' ? 0.35 + 0.4 * skater.shock : level === 'medium' ? 1 : 1.3);
   cameraShake.trigger(level === 'small' ? 0.04 + 0.1 * skater.shock : 0.22);
   const f = skater.feet;
@@ -1144,7 +1148,7 @@ function ride(delta: number): void {
   // J again in the middle of a flip adds a turn
   if (presses.flip && skater.isAirborne && (skater.startFlip(presses.flip) || skater.addFlipTurn())) { audio.playFlipSwoosh(); did.add('flip'); }
   if (presses.move) skater.pressMove(special.ready, presses.move.twist);
-  if (presses.step && skater.isGrounded) { if (skater.startStep(presses.step)) { audio.playOlliePop(); did.add('step'); } }
+  if (presses.step && skater.isGrounded) { if (skater.startStep(presses.step)) { audio.playOlliePop(); haptics.feel('pop'); did.add('step'); } }
   else if (presses.grab) skater.startGrab(presses.grab);
   if (presses.grabReleased) skater.releaseGrab();
   // Shift lifts into a manual and sets it down again, or reverts on a quarter pipe
@@ -1154,8 +1158,8 @@ function ride(delta: number): void {
   _takeoff.copy(skater.position).sub(zone.region.offset);
   skater.chest = skaterModel.chestSide > 0 ? 1 : -1;
   skater.update(delta, readInput(presses.flipHeld, presses.stall));
-  if (skater.consumeFlipPop()) { audio.playOlliePop(); audio.playFlipSwoosh(); did.add('flip'); }
-  if (wasGrounded && skater.isAirborne && input.justReleased('Space')) { audio.playOlliePop(); did.add('ollie'); }
+  if (skater.consumeFlipPop()) { audio.playOlliePop(); haptics.feel('pop'); audio.playFlipSwoosh(); did.add('flip'); }
+  if (wasGrounded && skater.isAirborne && input.justReleased('Space')) { audio.playOlliePop(); haptics.feel('pop'); did.add('ollie'); }
   if (wasGrounded && skater.isAirborne) gaps.leave(_takeoff.x, _takeoff.z);
   const sliding = Math.abs(skater.powerslide) > 0.4;
   if (sliding && !wasSliding) audio.playSlide();
@@ -1188,6 +1192,7 @@ function ride(delta: number): void {
   const caught = skater.consumeCatch();
   if (caught) {
     audio.playCatch();
+    haptics.feel('catch');
     hardCatch = settings.values.slowMotion && trickSystem.multiplierWith(caught) >= HARD_COMBO;
     if (hardCatch) timeWarp.freeze();
   }
@@ -1206,10 +1211,11 @@ function ride(delta: number): void {
   const street = cityTricks.ride(delta, { hold: input.isDown('KeyF') && !grindDetector.isGrinding, pop: input.isDown('Space'), left: input.isDown('KeyA'), right: input.isDown('KeyD') }, wasGrounded, population.flatMap((p) => p.people.spots(p.region.offset)));
   if (street.grabbed) {
     audio.playCatch();
+    haptics.feel('catch');
     did.add('skitch');
     if (coffee.shift.active) { goals.onTrickLanded('coffee_tow'); checkGoals(); }
   }
-  if (street.slung) { audio.playOlliePop(); did.add('ollie'); }
+  if (street.slung) { audio.playOlliePop(); haptics.feel('pop'); did.add('ollie'); }
   // Off a tow counts from where it was let go
   if (skater.towing) gaps.leave(skater.position.x - zone.region.offset.x, skater.position.z - zone.region.offset.z);
 
@@ -1650,6 +1656,7 @@ window.addEventListener('resize', () => {
 });
 
 settings.onChange((s) => {
+  haptics.on = s.vibration;
   audio.setVolume(s.sound);
   music.setVolume(s.music);
   if (s.sound <= 0) stopLoops();

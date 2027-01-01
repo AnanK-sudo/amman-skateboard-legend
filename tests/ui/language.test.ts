@@ -50,7 +50,7 @@ describe('Arabic', () => {
     // Said whole, with the key in it, before it comes apart
     const around = new Set([' again', 'Let go of ']);
     expect(left(screens.flatMap((s) => wordsOf(s.root)).filter((t) => !around.has(t)))).toEqual([]);
-    expect(left(['Pause', 'Your last trick', 'Your last fall', 'Your last ride', 'Goal of the day: JD 3', 'Today, anywhere in town', '[R] to try that again, [P] to see it', 'Again', 'Gone when you close the game, so save what you like.'])).toEqual([]);
+    expect(left(['Pause', 'Your last trick', 'Your last fall', 'Your last ride', 'Try it shakes the phone after a second. If you feel nothing, your iPhone does not let games do it.', 'Goal of the day: JD 3', 'Today, anywhere in town', '[R] to try that again, [P] to see it', 'Again', 'Gone when you close the game, so save what you like.'])).toEqual([]);
     expect(left(['[J] again', 'Let go of [F]'])).toEqual([]);
   });
 
