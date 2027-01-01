@@ -384,7 +384,8 @@ function teach(dt: number, riding: boolean): string | null {
   const step = firstRide.now;
   markStep(step);
   if (step?.at) lessonMark.update(dt, Math.hypot(step.at.x - _focus.x, step.at.z - _focus.z));
-  return step ? `${firstRide.number}/${firstRide.count}: ${touch ? step.thumbs : step.keys}` : null;
+  const words = (trickSystem.comboActive && step?.open) || step;
+  return words ? `${firstRide.number}/${firstRide.count}: ${touch ? words.thumbs : words.keys}` : null;
 }
 
 // --- Screens. One at a time; a screen opened from another goes back to it ---
@@ -1114,7 +1115,7 @@ function ride(delta: number): void {
   // With thumbs only, a half-pipe rolls on by itself: up and down it with no trick for a while is plain riding too
   idle = TRICK_KEYS.some((k) => input.isDown(k)) ? 0 : idle + delta;
   const linking = ((skater.isAirborne || skater.onRamp) && !(touch && idle > IDLE_RAMP)) || skater.grindType !== null || skater.manualTrick !== null || skater.stallTrick !== null || cityTricks.linking || street.passed;
-  if (comboWindow.update(delta, trickSystem.comboActive, linking, skater.rider.flow)) cashOut();
+  if (comboWindow.update(delta, trickSystem.comboActive, linking, skater.rider.flow * (marked?.slow ?? 1))) cashOut();
   special.update(delta, trickSystem.comboActive);
   safeSpot.update(delta, skater);
   Object.assign(skater.home, safeSpot.spot);
@@ -1324,8 +1325,9 @@ function updatePlay(rawDelta: number): void {
   const offer = cart ? touch ? 'Start a coffee shift' : '[F] starts a coffee shift' : null;
   const hint = offer ?? (settings.values.hints && riding && !(touch && (run.active || coffee.shift.active || skater.isAirborne)) ? bumper ?? lesson ?? (firstRide.active ? null : hints.update(delta)) : null);
   touch?.update({ riding, walking: riderMode.mode === 'walking', airborne: riding && skater.isAirborne && skater.grindType === null, special: special.ready });
-  if (touch) hud.setPrompt(riding && balance === null && !trickSystem.comboActive ? hint : null, offer !== null);
-  else hud.setPrompt(riderMode.canMount ? '[E] back on the board' : riderMode.mode === 'walking' ? 'Walk to your board, or [R] to be back on it now' : balance === null && !trickSystem.comboActive ? hint : null);
+  const quiet = trickSystem.comboActive && !marked?.open;
+  if (touch) hud.setPrompt(riding && balance === null && !quiet ? hint : null, offer !== null);
+  else hud.setPrompt(riderMode.canMount ? '[E] back on the board' : riderMode.mode === 'walking' ? 'Walk to your board, or [R] to be back on it now' : balance === null && !quiet ? hint : null);
   style.update(delta, trickSystem.comboActive);
   if (trickSystem.comboActive) hud.updateCombo(trickSystem.comboChain, trickSystem.comboMultiplier, trickSystem.comboScore / trickSystem.comboMultiplier, comboWindow.ratio, style.bonus);
   word.update(delta);

@@ -4,6 +4,10 @@ export interface RideStep {
   /** What to do, for keys and for thumbs. Names in brackets become the player's own keys or buttons */
   keys: string;
   thumbs: string;
+  /** Instead of those, once a combo is open */
+  open?: { keys: string; thumbs: string };
+  /** A combo stays open this many times as long: the usual time is short for who has never banked one */
+  slow?: number;
   /** What finishes it, as main.ts notes it down */
   did?: string;
   /** Where to do it: a ring and a light stand there */
@@ -35,10 +39,10 @@ export const FIRST_RIDE: RideStep[] = [
   { keys: 'Steer into the ring with [A] [D]', thumbs: 'Slide sideways to steer into the ring', at: { x: 159.8, z: -2 }, reach: true },
   { keys: 'Hold [Space], let go to jump', thumbs: 'Hold [Space], let go to jump', did: 'ollie' },
   { keys: 'Press [J] for a kickflip, without [W]', thumbs: 'Tap [J] for a kickflip', did: 'flip' },
-  { keys: 'Ride up the ramp in the light and fly off it', thumbs: 'Ride up the ramp and fly off it', at: { x: 153.8, z: 7.5 }, over: { x: 162.5, z: 7.5 } },
+  { keys: 'Get up speed with [W] and fly off the ramp in the light', thumbs: 'Push up for speed and fly off the ramp', at: { x: 150.5, z: 7.5 }, over: { x: 162.5, z: 7.5 } },
   { keys: 'Roll along the rail in the light and hold [F]', thumbs: 'Roll along the rail and hold [F]', at: { x: 160.8, z: -4.5 }, did: 'grind' },
-  { keys: 'Do two different tricks in a row: they multiply', thumbs: 'Two tricks in a row multiply', did: 'combo' },
-  { keys: 'Do a trick, then [Enter] to bank the points', thumbs: 'Do a trick, then tap its points to bank them', did: 'bank' },
+  { keys: 'Do two different tricks in a row: they multiply', thumbs: 'Two tricks in a row multiply', slow: 3, did: 'combo' },
+  { keys: 'Do a trick, then [Enter] to bank the points', thumbs: 'Do a trick, then tap its points to bank them', open: { keys: 'Now [Enter]', thumbs: 'Now tap the points' }, slow: 5, did: 'bank' },
 ];
 
 /** The first two minutes: one thing to do at a time, at a marked spot, until the player can skate. Given once, and again when asked for */
