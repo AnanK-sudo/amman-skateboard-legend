@@ -1,3 +1,5 @@
+import { tr } from '@/ui/language';
+
 /** A video of one combo, ready to watch or hand on */
 export interface Clip { blob: Blob; links: number; score: number; /** Without the dot */ kind: 'mp4' | 'webm' }
 
@@ -51,7 +53,7 @@ export class ClipCamera {
     pen.strokeStyle = 'rgba(23, 19, 15, 0.75)';
     pen.lineJoin = 'round';
     const write = (text: string, x: number, y: number, size: number) => {
-      pen.font = `700 ${size * unit}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+      pen.font = `700 ${size * unit}px "Barlow Condensed", Tajawal, "Arial Narrow", sans-serif`;
       pen.lineWidth = size * unit * 0.22;
       pen.strokeText(text, x, y);
       pen.fillText(text, x, y);
@@ -90,7 +92,7 @@ export class ClipRecorder {
     this.age += dt;
     if (!comboOpen && !this.kept) this.whole = true;
     if (!this.kept && ((!comboOpen && plain && this.age > LEAD) || this.age > LONGEST)) { this.stop(); return; }
-    this.camera.draw(dt, this.kept ? `${this.kept.links} trick combo  +${this.kept.score.toLocaleString('en')}` : null);
+    this.camera.draw(dt, this.kept ? `${tr(`${this.kept.links} trick combo`)}  +${this.kept.score.toLocaleString('en')}` : null);
   }
 
   banked(links: number, score: number): void {

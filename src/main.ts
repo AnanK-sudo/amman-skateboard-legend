@@ -93,6 +93,7 @@ import { GroundShadow } from '@/effects/GroundShadow';
 import { SpeedStreaks } from '@/effects/SpeedStreaks';
 import { ZoneTransition } from '@/effects/ZoneTransition';
 import { HARD_COMBO, landingLevel, type ImpactLevel } from '@/effects/Impact';
+import { startLanguage } from '@/ui/language';
 import { HUD } from '@/ui/HUD';
 import { Minimap } from '@/ui/Minimap';
 import { Hints } from '@/ui/Hints';
@@ -116,6 +117,7 @@ import { keyNames } from '@/ui/dom';
 
 // --- Renderer and scene ---
 softenShadows();
+startLanguage();
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
