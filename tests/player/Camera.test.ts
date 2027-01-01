@@ -168,6 +168,27 @@ describe('FollowCamera against walls and ramps', () => {
     }
   });
 
+  it('comes closer and widens the lens with a wide wall behind, rather than looking straight down', () => {
+    const cam = new FollowCamera(16 / 9);
+    cam.view = 'close';
+    let wall = true;
+    cam.occluder = (from, to) => (wall && to.z < -1.2 ? (from.z + 1.2) / (from.z - to.z) * from.distanceTo(to) : null);
+    run(cam, 2, 0);
+    const p = cam.camera.position, steep = THREE.MathUtils.radToDeg(Math.asin((p.y - target.y) / p.distanceTo(target)));
+    expect(p.z).toBeGreaterThan(-1.2);
+    expect(steep).toBeLessThan(42);
+    expect(cam.camera.fov).toBeGreaterThan(74);
+    // All of a rider of 1.75 m is in the picture
+    cam.camera.updateMatrixWorld();
+    for (const y of [0, 1.75]) expect(Math.abs(new THREE.Vector3(0, y, 0).project(cam.camera).y)).toBeLessThan(1);
+    // Past the end of the wall it goes back out without a jump
+    wall = false;
+    let last = p.distanceTo(target), worst = 0;
+    for (let i = 0; i < 90; i++) { run(cam, 1 / 60, 0); const d = cam.camera.position.distanceTo(target); worst = Math.max(worst, Math.abs(d - last)); last = d; }
+    expect(worst).toBeLessThan(0.2);
+    expect(last).toBeGreaterThan(2.7);
+  });
+
   it('looks round something narrow behind the rider instead of climbing, and off a wall close beside', () => {
     const at = new THREE.Vector3(0, 0.9, 0), roll = (blocks: (p: THREE.Vector3) => boolean) => {
       const cam = new FollowCamera(16 / 9);
@@ -327,5 +348,23 @@ describe('FollowCamera views', () => {
     const gaze = (body: THREE.Quaternion) => { cam.snap(target, 0); cam.throughEyes(1 / 60, target, body, 0); return cam.camera.getWorldDirection(new THREE.Vector3()); };
     expect(gaze(new THREE.Quaternion()).z).toBeGreaterThan(0.95);
     expect(gaze(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0))).y).toBeGreaterThan(0.95);
+  });
+});
+
+describe('FollowCamera settings and screens', () => {
+  it('swings less to the side on a phone held upright', () => {
+    const swing = (aspect: number) => { const cam = new FollowCamera(aspect); run(cam, 2, 1); return Math.abs(angleFromBehind(cam)); };
+    expect(swing(16 / 9)).toBeCloseTo(40, 0);
+    expect(swing(0.46)).toBeCloseTo(18, 0);
+  });
+
+  it('takes the width and the height from the settings', () => {
+    const plain = new FollowCamera(1.6), set = new FollowCamera(1.6);
+    set.widen = 10;
+    set.raise = 0.15;
+    run(plain, 3, 0);
+    run(set, 3, 0);
+    expect(set.camera.fov).toBeCloseTo(plain.camera.fov + 10, 1);
+    expect(set.camera.position.y).toBeGreaterThan(plain.camera.position.y + 0.3);
   });
 });

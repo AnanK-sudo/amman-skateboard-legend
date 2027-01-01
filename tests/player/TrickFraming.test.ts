@@ -79,4 +79,10 @@ describe('TrickFraming', () => {
   it('never moves for a plain ride', () => {
     expect(run(new TrickFraming(), 'none', 2)).toBe(0);
   });
+
+  it('stays behind when tricks may not move the camera', () => {
+    const f = new TrickFraming();
+    f.on = false;
+    expect(run(f, 'popped', 1)).toBe(0);
+  });
 });

@@ -11,8 +11,8 @@ export class SettingsMenu extends Screen {
     super('settings', 'Settings');
     this.setOnBack(onDone);
 
-    const slider = (label: string, key: 'sound' | 'music') => {
-      const input = el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(settings.values[key]) });
+    const slider = (label: string, key: 'sound' | 'music' | 'wide', [min, max, step] = [0, 1, 0.05]) => {
+      const input = el('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(settings.values[key]) });
       input.setAttribute('aria-label', label);
       input.addEventListener('input', () => settings.set(key, Number(input.value)));
       return el('div.set', null, label, input);
@@ -29,7 +29,7 @@ export class SettingsMenu extends Screen {
       });
       return el('div.set', null, label, el('div.row', null, ...chips));
     };
-    const onOff = (label: string, key: 'shake' | 'blur' | 'slowMotion' | 'hints' | 'ghost' | 'steerHelp') => choice(label, key, [[true, 'On'], [false, 'Off']]);
+    const onOff = (label: string, key: 'trickCamera' | 'blur' | 'slowMotion' | 'hints' | 'ghost' | 'steerHelp') => choice(label, key, [[true, 'On'], [false, 'Off']]);
 
     this.root.append(el('div.panel', null,
       el('h2', null, 'Settings'),
@@ -42,8 +42,11 @@ export class SettingsMenu extends Screen {
       ] : []),
       choice('Light', 'time', [['auto', 'Amman now'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']]),
       choice('Camera', 'view', VIEW_NAMES),
+      choice('Camera height', 'height', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']]),
+      slider('Width of view', 'wide', [-6, 14, 1]),
+      onOff('Camera moves for tricks', 'trickCamera'),
+      choice('Camera shake', 'shake', [[0, 'Off'], [0.5, 'Light'], [1, 'Full']]),
       choice('Picture', 'quality', QUALITIES),
-      onOff('Camera shake', 'shake'),
       onOff('Motion blur', 'blur'),
       onOff('Slow motion', 'slowMotion'),
       onOff('Hints', 'hints'),

@@ -11,7 +11,7 @@ import { PhysicsWorld } from '@/core/PhysicsWorld';
 import { QualityControl } from '@/core/Quality';
 import { Music } from '@/core/Music';
 import { GAPS, GapTracker } from '@/world/gaps';
-import { Settings } from '@/core/Settings';
+import { HEIGHTS, Settings } from '@/core/Settings';
 import { AudioManager } from '@/core/AudioManager';
 import { panOf } from '@/core/hearing';
 import { Skater, type SkaterInput } from '@/player/Skater';
@@ -986,7 +986,7 @@ function ride(delta: number): void {
   }
   if (skater.consumeBigMoment() && !skater.floats && settings.values.slowMotion && timeWarp.slow()) {
     // Already looking down at the landing: dropping below the rider from there would be a lurch
-    followCam.hero = !skater.overLanding;
+    followCam.hero = !skater.overLanding && settings.values.trickCamera;
     crowd('watch');
   }
   // The low shot belongs to the top; on the way down the landing matters more
@@ -1258,15 +1258,14 @@ function updatePlay(rawDelta: number): void {
   drawRider(delta, pose);
   trackZone();
   const mode = riding ? 'ride' : riderMode.mode === 'bailing' ? 'bail' : 'walk';
-  followCam.grind = riding && skater.grindType !== null;
-  followCam.combo = riding ? trickSystem.comboChain.length : 0;
+  followCam.grind = riding && skater.grindType !== null && settings.values.trickCamera;
+  followCam.combo = riding && settings.values.trickCamera ? trickSystem.comboChain.length : 0;
   const linking = trickSystem.comboActive && Math.abs(skater.turnInput) < TURNS_AWAY;
   followCam.update(delta, riding ? _middle : _focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, trickFraming.update(delta, riding ? skater.framingCue : 'off', linking), skaterModel.chestSide, mode);
   const inEyes = followCam.view === 'eyes' && riding && skaterModel.eyes(_head, _gaze, skater.spinAngle);
   skaterModel.headless = inEyes;
   if (inEyes) followCam.throughEyes(delta, _head, _gaze, skater.speed / skater.maxSpeed);
-  const shake = cameraShake.update(delta);
-  if (settings.values.shake) followCam.camera.position.add(shake);
+  cameraShake.apply(delta, followCam.camera, settings.values.shake);
 
   // --- HUD ---
   const rail = skater.grindBalance ?? skater.stallBalance ?? cityTricks.needle;
@@ -1429,6 +1428,9 @@ settings.onChange((s) => {
   if (s.sound <= 0) stopLoops();
   quality.choose(s.quality);
   followCam.view = s.view;
+  followCam.widen = s.wide;
+  followCam.raise = HEIGHTS[s.height];
+  trickFraming.on = s.trickCamera;
   if (touch) {
     touch.turning = s.turning;
     touch.fixed = s.stickFixed;
