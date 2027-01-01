@@ -6,7 +6,7 @@ import { GEAR, PLACES, gearById, priceOf, type Place, type Worn } from '@/progre
 import type { Wallet } from '@/progression/shop/Wallet';
 
 const DECK_W = 412, DECK_H = 92;
-const NAMES: Record<Place, string> = { head: 'Head', face: 'Face', neck: 'Neck', back: 'Back', trail: 'Behind the board' };
+const NAMES: Record<Place, string> = { head: 'Head', face: 'Face', neck: 'Neck', back: 'On the back', trail: 'Behind the board' };
 
 export interface ShopHooks {
   /** Shows a rider with these on, bought or not */
@@ -42,11 +42,11 @@ export class ShopMenu extends Screen {
       swatch?.style.setProperty('--trail', `#${g.color!.toString(16).padStart(6, '0')}`);
       return this.tile(g.id, g.name, swatch);
     }))));
-    const shelf = [el('h3', null, 'Boards'), el('div.decks', null, ...boards)];
+    const shelf = [el('h3', null, 'Skateboards'), el('div.decks', null, ...boards)];
     this.root.append(el('div.panel', null,
       el('div.shop-head', null, el('h2', null, 'Shop'), this.money),
       this.say,
-      phone ? partChips([{ name: 'To wear', nodes: kinds }, { name: 'Boards', nodes: shelf }]) : null,
+      phone ? partChips([{ name: 'To wear', nodes: kinds }, { name: 'Skateboards', nodes: shelf }]) : null,
       ...kinds,
       ...shelf,
       el('div.spacer'),
@@ -94,7 +94,7 @@ export class ShopMenu extends Screen {
     for (const t of this.tiles) {
       const has = wallet.has(t.id), on = this.isOn(t.id), price = priceOf(t.id)!;
       t.label.textContent = t.name;
-      t.price.textContent = on ? 'On' : has ? 'Yours' : `JD ${price}`;
+      t.price.textContent = on ? 'In use' : has ? 'Yours' : `JD ${price}`;
       t.root.setAttribute('aria-pressed', String(trying ? t.id === trying : on));
       t.root.classList.toggle('owned', has);
       t.root.classList.toggle('short', !has && wallet.short(t.id) > 0);
