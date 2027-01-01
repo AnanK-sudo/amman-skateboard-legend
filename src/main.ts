@@ -65,6 +65,8 @@ import { ChallengeManager, TOWN } from '@/progression/ChallengeManager';
 import { CoffeeLayer } from '@/progression/coffee/CoffeeLayer';
 import { CARTS, type Cart } from '@/world/coffeeStops';
 import { CHALLENGES } from '@/progression/challenges';
+import { FIRST_RIDE, FirstRide, LESSON_START, RING, type RideStep } from '@/progression/FirstRide';
+import { Marker } from '@/world/objects/Marker';
 import { GOAL_PAYS, Wallet } from '@/progression/shop/Wallet';
 import { gearById, type Worn } from '@/progression/shop/items';
 import { ShopMenu } from '@/ui/ShopMenu';
@@ -349,6 +351,42 @@ const hints = touch ? new Hints([
   { text: 'Go up a quarter pipe and press [K] in the air', done: () => did.has('move') },
 ]);
 
+/** Before the hints: the first two minutes, for who has never skated here */
+const firstRide = new FirstRide(did, hints.started || save.bestCombo > 0);
+const teaching = () => firstRide.active && settings.values.hints;
+const lessonStart = () => ({ ...LESSON_START, y: groundHit(physics.world, LESSON_START.x, LESSON_START.z, 3)?.y ?? 0 });
+const lessonMark = new Marker(RING, 0xffc83d, 30);
+lessonMark.group.visible = false;
+scene.add(lessonMark.group);
+/** The step whose place is marked now */
+let marked: RideStep | null = null;
+function markStep(step: RideStep | null): void {
+  if (step === marked) return;
+  marked = step;
+  lessonMark.group.visible = step?.at !== undefined;
+  minimap.way = step?.at ? [step.at, step.at] : [];
+  if (step?.at) lessonMark.group.position.set(step.at.x, groundHit(physics.world, step.at.x, step.at.z, 3)?.y ?? 0, step.at.z);
+}
+/** The lesson goes on, and says what to show */
+function teach(dt: number, riding: boolean): string | null {
+  const going = teaching() && riding && !run.active && !coffee.shift.active && firstRide.near(_focus);
+  if (!going) { markStep(null); return null; }
+  const news = firstRide.update(dt, _focus, skater.isAirborne);
+  if (news === 'done') { hud.tag('Done', 'green', 1.2); audio.playScoreDing(); }
+  if (news === 'finished') {
+    const all = firstRide.managed === firstRide.count;
+    // The hints go on from what was taught, also in an earlier visit
+    for (const id of ['steer', ...FIRST_RIDE.map((s) => s.did)]) if (id) did.add(id);
+    hud.say(all ? 'You can skate' : 'Off you go', { big: true, tone: 'special' });
+    audio.playSpecial();
+    showGoals();
+  }
+  const step = firstRide.now;
+  markStep(step);
+  if (step?.at) lessonMark.update(dt, Math.hypot(step.at.x - _focus.x, step.at.z - _focus.z));
+  return step ? `${firstRide.number}/${firstRide.count}: ${touch ? step.thumbs : step.keys}` : null;
+}
+
 // --- Screens. One at a time; a screen opened from another goes back to it ---
 /** title: the menu over the live city. play: riding. stopped: a menu over the frozen game */
 let state: 'title' | 'play' | 'stopped' = 'title';
@@ -381,7 +419,7 @@ function setStage(next: Stage | null): void {
 
 function play(): void {
   // The title rider may be in the middle of a flip
-  if (state === 'title') placeAt(homeOf(runZone().region));
+  if (state === 'title') placeAt(teaching() && runZone() === zones[0] ? lessonStart() : homeOf(runZone().region));
   for (const s of [mainMenu, pauseMenu, trickList, result, shiftResult]) s.hide();
   state = 'play';
   setStage(null);
@@ -415,7 +453,7 @@ function stop(): void {
 function pause(): void {
   if (state !== 'play' || cover.isActive) return;
   stop();
-  pauseMenu.open(stats.getSession(), run.active, coffee.shift.active);
+  pauseMenu.open(stats.getSession(), run.active, coffee.shift.active, teaching());
 }
 
 /** Nothing carried over from the skating before: rank, letters, stale tricks */
@@ -575,6 +613,13 @@ const pauseMenu = new PauseMenu(places.map(({ id, name }) => ({ id, name })), {
   onCustomize: () => { openFrom(pauseMenu, customizeMenu, 'rider'); void makePortraits(); },
   onShop: () => openFrom(pauseMenu, shopMenu, 'rider'),
   onTricks: () => openFrom(pauseMenu, trickList),
+  onLesson: () => {
+    if (teaching()) { firstRide.skip(); showGoals(); play(); return; }
+    settings.set('hints', true);
+    void travel(zones[0], undefined, 'First ride', lessonStart());
+    firstRide.restart();
+    showGoals();
+  },
   onSettings: () => openFrom(pauseMenu, settingsMenu),
   onTravel: (id) => void travel(places.find((z) => z.id === id)!),
   onQuit: () => { pauseMenu.hide(); toTitle(); },
@@ -855,6 +900,7 @@ function checkGoals(): void {
 }
 
 function showGoals(): void {
+  if (teaching()) { hud.setGoals([]); return; }
   const open = goals.getForZone(coffee.shift.active ? TOWN : zone.id).filter((g) => !goals.isCompleted(g.id)).map((g) => ({ id: g.id, text: g.description, progress: goals.getProgress(g.id), target: g.target, combo: g.type === 'combo_score' }));
   // One big combo to aim for at a time: the next one up
   const combos = open.filter((g) => g.combo).sort((a, b) => a.target - b.target).slice(1);
@@ -1038,7 +1084,7 @@ function ride(delta: number): void {
   // --- Bails: botched landings, hard wall hits, lost balance ---
   const wallHit = skater.consumeWallHit();
   // Whoever is still finding the stick only stops at a wall
-  const learning = touch !== null && settings.values.hints && hints.early;
+  const learning = settings.values.hints && (teaching() || (touch !== null && hints.early));
   const wallBail = wallHit && !learning ? judgeWallHit(wallHit.before, wallHit.after, skater.rider, skater.isAirborne && skater.feet.y - (groundHit(physics.world, skater.feet.x, skater.feet.z, skater.feet.y + 0.1)?.y ?? 0) > OFF_GROUND) : null;
   if (wallHit && !wallBail && wallHit.before > BUMP_HEARD && wallHit.after < wallHit.before * 0.5) audio.playLand(Math.min(1, wallHit.before / 9));
   if (wallHit && wallBail) bail(wallBail, wallHit.before);
@@ -1274,8 +1320,9 @@ function updatePlay(rawDelta: number): void {
   const balance = riding ? rail ?? skater.manualBalance : null;
   hud.setBalance(balance, rail === null ? ['S', 'W'] : ['A', 'D']);
   const bumper = riding && cityTricks.inReach && !did.has('skitch') ? 'Hold [F] to grab the bumper' : null;
+  const lesson = teach(delta, riding);
   const offer = cart ? touch ? 'Start a coffee shift' : '[F] starts a coffee shift' : null;
-  const hint = offer ?? (settings.values.hints && riding && !(touch && (run.active || coffee.shift.active || skater.isAirborne)) ? bumper ?? hints.update(delta) : null);
+  const hint = offer ?? (settings.values.hints && riding && !(touch && (run.active || coffee.shift.active || skater.isAirborne)) ? bumper ?? lesson ?? (firstRide.active ? null : hints.update(delta)) : null);
   touch?.update({ riding, walking: riderMode.mode === 'walking', airborne: riding && skater.isAirborne && skater.grindType === null, special: special.ready });
   if (touch) hud.setPrompt(riding && balance === null && !trickSystem.comboActive ? hint : null, offer !== null);
   else hud.setPrompt(riderMode.canMount ? '[E] back on the board' : riderMode.mode === 'walking' ? 'Walk to your board, or [R] to be back on it now' : balance === null && !trickSystem.comboActive ? hint : null);

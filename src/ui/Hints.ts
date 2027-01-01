@@ -22,6 +22,9 @@ export class Hints {
   /** The first few are not done yet */
   get early(): boolean { return this.at < 4; }
 
+  /** Some were done in an earlier visit, or now */
+  get started(): boolean { return this.at > 0; }
+
   restart(): void {
     this.at = 0;
     try { localStorage.removeItem(this.key); } catch { /* nothing kept */ }
