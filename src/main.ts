@@ -54,6 +54,7 @@ import { Water } from '@/world/water/Water';
 import { LensPass } from '@/effects/LensPass';
 import { MOST_MOVERS, MotionBlurPass, type Mover } from '@/effects/MotionBlurPass';
 import { softenShadows } from '@/shaders/softShadow';
+import { keepPictureSound } from '@/shaders/soundPicture';
 import { VapourPass } from '@/effects/VapourPass';
 import { CloudDome } from '@/shaders/clouds';
 import { createHills } from '@/world/Hills';
@@ -114,6 +115,7 @@ import { keyNames } from '@/ui/dom';
 
 // --- Renderer and scene ---
 softenShadows();
+keepPictureSound();
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
