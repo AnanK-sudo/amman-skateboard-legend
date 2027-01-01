@@ -2,6 +2,7 @@ import { Screen } from './Screen';
 import { button, el } from './dom';
 import { isTouch } from './TouchControls';
 import { VIEW_NAMES } from '@/player/cameraViews';
+import { ClipCamera } from '@/core/ClipRecorder';
 import type { Quality, Settings, SettingsData } from '@/core/Settings';
 
 const QUALITIES: [Quality, string][] = [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']];
@@ -29,7 +30,7 @@ export class SettingsMenu extends Screen {
       });
       return el('div.set', null, label, el('div.row', null, ...chips));
     };
-    const onOff = (label: string, key: 'trickCamera' | 'blur' | 'slowMotion' | 'hints' | 'ghost' | 'steerHelp') => choice(label, key, [[true, 'On'], [false, 'Off']]);
+    const onOff = (label: string, key: 'trickCamera' | 'blur' | 'slowMotion' | 'hints' | 'ghost' | 'steerHelp' | 'clips') => choice(label, key, [[true, 'On'], [false, 'Off']]);
 
     this.root.append(el('div.panel', null,
       el('h2', null, 'Settings'),
@@ -51,6 +52,7 @@ export class SettingsMenu extends Screen {
       onOff('Slow motion', 'slowMotion'),
       onOff('Hints', 'hints'),
       onOff('Ghost of your best run', 'ghost'),
+      ...(ClipCamera.kind ? [onOff('Record your best combo', 'clips')] : []),
       el('div.spacer'),
       el('p', null, 'Auto lowers the picture quality only when the game runs slow.'),
       button('Done', onDone),
