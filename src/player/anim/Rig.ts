@@ -29,6 +29,7 @@ const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _q3 = new THREE.Quaternion();
 const _e = new THREE.Euler();
+const _v = new THREE.Vector3();
 const _m1 = new THREE.Matrix4();
 const _m2 = new THREE.Matrix4();
 
@@ -149,6 +150,14 @@ export class Rig {
     // The bone above it: the head itself is folded away in the rider's own view
     if (!fit) this.fits.set(bone, fit = fitOf(this.root, bone, rest, bone.parent!.getWorldScale(new THREE.Vector3()).x / this.root.parent!.getWorldScale(new THREE.Vector3()).x));
     return fit;
+  }
+
+  /** Middle of the head in the world; returns how far the head reaches from it */
+  headBall(out: THREE.Vector3): number {
+    const { bone, rest } = this.bones.get('mixamorigHead')!, { w, d, z, top, bottom } = this.fit('head');
+    bone.updateWorldMatrix(true, false);
+    out.set(0, (top + bottom) / 2, z).applyQuaternion(_q.copy(rest).invert()).applyQuaternion(bone.getWorldQuaternion(_q2)).add(_v.setFromMatrixPosition(bone.matrixWorld));
+    return Math.max(w, d, (top - bottom) / 2);
   }
 
   hipWorld(limb: Limb, out: THREE.Vector3): THREE.Vector3 {

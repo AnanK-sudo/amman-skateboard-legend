@@ -8,6 +8,7 @@ import type { BailView } from './bail/BailBody';
 import { FallPoser, type FallFrame } from './bail/FallPoser';
 import { AnimStateMachine, type PoseFrame } from './anim/AnimStateMachine';
 import { Rig } from './anim/Rig';
+import { wallToward } from './physicsRays';
 import { solveTwoBone } from './anim/FootIK';
 import { bodyTurn } from './tricks/moves';
 import { STANCE_YAW, stanceSign, type Stance } from './anim/mirror';
@@ -74,6 +75,8 @@ const BODY_CENTRE = 0.85;
 const FASTEST_TURN = 25;
 /** Most the body leans into a turn, radians, at this speed and over, and how fast it goes over */
 const LEAN = { most: 0.3, at: 11, rate: 9 };
+/** The rider leans back from a wall their head would be in: air left between, most lean in radians, and how fast they straighten again */
+const SHY = { gap: 0.05, most: 0.6, rate: 6 };
 /** Nor rides faster than this, metres a second */
 const FASTEST_TRAVEL = 40;
 /** The wrist sits this far above the coping */
@@ -136,6 +139,8 @@ export class SkaterModel {
   private lastFacing = 0;
   private turning = 0;
   private leaning = 0;
+  /** Lean away from a wall, world axis times radians */
+  private readonly shying = new THREE.Vector3();
   /** Radians the rider has turned over the board */
   private bodyYaw = 0;
   /** Metres this rider needs to be higher in a handplant for their arm to be nearly straight */
@@ -350,6 +355,9 @@ export class SkaterModel {
     this.rig.setHipDrop(f.hipDrop);
     this.group.updateMatrixWorld(true);
     this.boardRoot.updateMatrixWorld(true);
+    // A trick that turns the body over has its own way past a wall
+    if (!bail && turn.pitch === 0 && turn.roll === 0) this.shyFromWall(delta);
+    else this.shying.set(0, 0, 0);
 
     if (bail) { this.fallPoser.apply(bail, this.fallFrame(this.rig, state), this.solid && { world: this.solid, dt: delta }); return; }
     if (f.state === 'walk') {
@@ -377,6 +385,29 @@ export class SkaterModel {
     // About the way the board points, seen from a body standing sideways on it. Turning left leans to +X
     _v1.set(0, 0, 1).applyAxisAngle(UP, -this.stanceRoot.rotation.y);
     this.bodyTilt.quaternion.setFromAxisAngle(_v1, -this.leaning);
+  }
+
+  /** The ride stops a body's width from a wall, but a crouch or a push puts the head further out than that: lean it back out, about the feet */
+  private shyFromWall(delta: number): void {
+    if (!this.solid) return;
+    const up = _v1.copy(UP).applyQuaternion(this.group.quaternion), head = new THREE.Vector3(), feet = this.group.position;
+    const size = this.rig!.headBall(head) + SHY.gap, tall = Math.max(0.5, _v2.subVectors(head, feet).dot(up));
+    const spine = up.clone().multiplyScalar(tall).add(feet), out = head.clone().sub(spine), far = out.length();
+    const want = new THREE.Vector3();
+    if (far > 1e-3) {
+      const wall = wallToward(this.solid, spine, head.clone().addScaledVector(out, size / far));
+      // How deep the head is in it, square to the wall
+      const deep = wall ? size - _v2.subVectors(head, wall.at).dot(wall.normal) : 0;
+      if (wall && deep > 0) want.crossVectors(up, wall.normal).normalize().multiplyScalar(Math.min(SHY.most, Math.asin(Math.min(1, deep / tall))));
+    }
+    // Away at once, back gently
+    if (want.length() >= this.shying.length()) this.shying.copy(want);
+    else this.shying.lerp(want, 1 - Math.exp(-SHY.rate * delta));
+    const by = this.shying.length();
+    if (by < 1e-4) return;
+    const axis = _v2.copy(this.shying).divideScalar(by).applyQuaternion(this.stanceRoot.getWorldQuaternion(_q2).invert());
+    this.bodyTilt.quaternion.premultiply(_q1.setFromAxisAngle(axis, by));
+    this.group.updateMatrixWorld(true);
   }
 
   /** The speed a fall starts with: from the frame before, as the hit itself has already taken it away */

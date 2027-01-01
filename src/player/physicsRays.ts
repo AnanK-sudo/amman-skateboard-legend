@@ -1,4 +1,5 @@
 import * as CANNON from 'cannon-es';
+import * as THREE from 'three';
 
 /** Anything taller than this needs an ollie; curbs, stair steps (0.18) and bank-to-box lips roll over */
 export const STEP_HEIGHT = 0.3;
@@ -128,6 +129,14 @@ export function firstHit(world: CANNON.World, from: { x: number; y: number; z: n
   const res = new CANNON.RaycastResult();
   world.raycastClosest(new CANNON.Vec3(from.x, from.y, from.z), new CANNON.Vec3(to.x, to.y, to.z), { ...RAY, skipBackfaces: true }, res);
   return res.hasHit ? res.distance : null;
+}
+
+/** The first upright face on the way from one point to another; slopes and ceilings are not walls */
+export function wallToward(world: CANNON.World, from: THREE.Vector3, to: THREE.Vector3): { at: THREE.Vector3; normal: THREE.Vector3 } | null {
+  const res = new CANNON.RaycastResult();
+  world.raycastClosest(new CANNON.Vec3(from.x, from.y, from.z), new CANNON.Vec3(to.x, to.y, to.z), { ...RAY, skipBackfaces: true }, res);
+  const { hitPointWorld: p, hitNormalWorld: n } = res;
+  return res.hasHit && Math.abs(n.y) < 0.5 ? { at: new THREE.Vector3(p.x, p.y, p.z), normal: new THREE.Vector3(n.x, n.y, n.z) } : null;
 }
 
 /** Lamp posts, poles and trunks: half as wide as this or less, either way */
