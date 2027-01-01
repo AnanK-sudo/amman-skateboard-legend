@@ -5,6 +5,7 @@ import { solveTwoBone } from '@/player/anim/FootIK';
 import type { JointPose } from '@/player/anim/mirror';
 import { library, type AssetLibrary } from '@/world/assets/AssetLibrary';
 import { SKIN_CHARACTERS } from '@/player/skins';
+import { Stroller, WalkMap, type Flat, type Ground } from './stroll';
 import { MAX_PEOPLE, avoidState, pickCharacters, routeLength, stepAlongRoute, type PeopleLayout, type Route } from './walk';
 
 const ANKLE_H = 0.085;
@@ -13,6 +14,8 @@ const HIP_WIDTH = 0.1;
 // Planted foot travels 2 * stride per half cycle, so this rate keeps feet from sliding at walking speeds
 const STRIDE_RATE = Math.PI / 0.4;
 const TURN_RATE = 6;
+/** Metres a second from which the rider is somebody to stop for */
+const ROLLS = 2;
 const ARM_DROP = 76;
 /** How far people notice the skater's tricks and falls */
 const REACT_RANGE = 15;
@@ -28,6 +31,8 @@ interface Person {
   rig: Rig;
   route: Route | null;
   distance: number;
+  /** Set for whoever finds their own way, once the map of the place is ready */
+  stroller: Stroller | null;
   /** The lights they cross at, and whether they stand at the kerb for them */
   crossing: number | null;
   waiting: boolean;
@@ -58,6 +63,10 @@ export class Pedestrians {
   private scene: THREE.Scene | null = null;
   /** Traffic lights, for whoever crosses at them */
   lights: readonly { walk: boolean }[] = [];
+  /** Height of the ground, in the same space as the layout: to find the way by. Without it everybody keeps to their route */
+  ground: Ground | null = null;
+  private maps: WalkMap[] = [];
+  private readonly lastSkater = new THREE.Vector3(Infinity, 0, 0);
 
   constructor(lib: Pick<AssetLibrary, 'instance' | 'peopleIds'> = library) {
     this.lib = lib;
@@ -71,6 +80,8 @@ export class Pedestrians {
       ...layout.idlers.map((i) => ({ character: i.character, walker: null, idler: i })),
     ].slice(0, MAX_PEOPLE);
     const ids = pickCharacters(slots.map((s) => s.character), this.lib.peopleIds().filter((id) => !SKIN_CHARACTERS.has(id)));
+    const taken = layout.idlers.map(({ x, z }) => ({ x, z })), maps = new Map<object, WalkMap>();
+    const mapOf = (area: NonNullable<PeopleLayout['walkers'][number]['roam']>) => { if (!maps.has(area)) maps.set(area, new WalkMap(area, this.ground!, taken)); return maps.get(area)!; };
     slots.forEach((slot, i) => {
       const id = ids[i];
       const root = id ? this.lib.instance(id) : null;
@@ -88,6 +99,7 @@ export class Pedestrians {
       const person: Person = {
         root, rig,
         route: slot.walker?.route ?? null, distance: slot.walker?.offset ?? 0,
+        stroller: slot.walker?.roam && this.ground ? new Stroller(mapOf(slot.walker.roam), slot.walker.route.speed, i + 1) : null,
         crossing: slot.walker?.crossing ?? null, waiting: slot.walker?.crossing !== undefined,
         phase: i * 1.7, state: 'walk', yaw: slot.idler?.rotY ?? 0, homeYaw: slot.idler?.rotY ?? 0, time: i,
         reaction: null, reactLeft: 0, reactWeight: 0,
@@ -96,6 +108,7 @@ export class Pedestrians {
       root.rotation.y = person.yaw;
       this.people.push(person);
     });
+    this.maps = [...maps.values()];
     return this.people.length;
   }
 
@@ -124,6 +137,10 @@ export class Pedestrians {
   }
 
   update(dt: number, skater: THREE.Vector3): void {
+    this.maps.find((m) => !m.ready)?.look();
+    // They go round a rider who stands about, and stop for one who rolls past
+    const rolling = this.lastSkater.distanceTo(skater) > ROLLS * dt;
+    this.lastSkater.copy(skater);
     for (const p of this.people) {
       p.time += dt;
       const dist = Math.hypot(p.root.position.x - skater.x, p.root.position.z - skater.z);
@@ -137,10 +154,16 @@ export class Pedestrians {
       } else if (!p.route) {
         p.yaw = lerpAngle(p.yaw, p.homeYaw, dt * TURN_RATE);
       } else {
-        p.state = avoidState(p.state, dist);
+        const roams = p.stroller?.map.ready ? p.stroller : null;
+        p.state = roams && !rolling ? 'walk' : avoidState(p.state, dist);
         // No lights to go by yet: stay on the pavement
         if (p.waiting && this.lights[p.crossing!]?.walk) p.waiting = false;
-        if (p.state === 'walk') {
+        if (p.state === 'walk' && roams) {
+          const others: Flat[] = this.people.filter((o) => o !== p).map((o) => o.root.position);
+          roams.update(dt, p.root.position, [...others, skater]);
+          speed = roams.speed;
+          if (speed > 0) p.yaw = lerpAngle(p.yaw, roams.heading, dt * TURN_RATE);
+        } else if (p.state === 'walk') {
           if (!p.waiting) {
             speed = p.route.speed;
             const over = routeLength(p.route) / 2, was = Math.floor(p.distance / over);
@@ -164,6 +187,7 @@ export class Pedestrians {
   clear(): void {
     if (this.scene) for (const p of this.people) this.scene.remove(p.root);
     this.people = [];
+    this.maps = [];
   }
 
   private blendReaction(p: Person, joints: JointPose): void {

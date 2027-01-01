@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { nightLevel } from '@/shaders/night';
 
 /** Kept at once; the oldest go first */
-const RINGS = 3, PAINTS = 10;
+const RINGS = 3;
 /** Corners along each side of a mark, laid on the ground one by one so that it bends with a ramp */
 const SIDE = 7;
 const CORNERS = SIDE * SIDE, FACES = (SIDE - 1) * (SIDE - 1);
@@ -34,13 +34,15 @@ export class LandingMarks {
   private readonly geo = new THREE.BufferGeometry();
   private readonly mesh: THREE.Mesh;
   private readonly now = { value: 0 };
-  private readonly until = new Float32Array(RINGS + PAINTS);
+  private readonly until: Float32Array;
   private ring = 0;
   private paints = 0;
 
-  constructor(scene: THREE.Scene, private readonly ground: Ground) {
-    const all = (RINGS + PAINTS) * CORNERS, index: number[] = [];
-    for (let m = 0; m < RINGS + PAINTS; m++) for (let j = 0; j < SIDE - 1; j++) for (let i = 0; i < SIDE - 1; i++) {
+  /** most: how many splashes of paint are kept */
+  constructor(scene: THREE.Scene, private readonly ground: Ground, private readonly most = 10) {
+    this.until = new Float32Array(RINGS + most);
+    const all = (RINGS + most) * CORNERS, index: number[] = [];
+    for (let m = 0; m < RINGS + most; m++) for (let j = 0; j < SIDE - 1; j++) for (let i = 0; i < SIDE - 1; i++) {
       const v = m * CORNERS + j * SIDE + i;
       index.push(v, v + 1, v + SIDE, v + 1, v + SIDE + 1, v + SIDE);
     }
@@ -105,7 +107,7 @@ export class LandingMarks {
 
   paint(lie: Lie): void {
     const n = this.paints++;
-    this.lay(RINGS + n % PAINTS, lie, PAINT_SIZE, PAINTS_OF_AMMAN[n % PAINTS_OF_AMMAN.length], 1 + Math.random() * 9, PAINT_LASTS);
+    this.lay(RINGS + n % this.most, lie, PAINT_SIZE, PAINTS_OF_AMMAN[n % PAINTS_OF_AMMAN.length], 1 + Math.random() * 9, PAINT_LASTS);
   }
 
   update(dt: number): void {

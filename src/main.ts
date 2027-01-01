@@ -69,6 +69,7 @@ import { createHills } from '@/world/Hills';
 import { lookAtPlants } from '@/world/foliage/farView';
 import { mapShapes } from '@/world/mapShapes';
 import { library } from '@/world/assets/AssetLibrary';
+import { Crowd } from '@/world/people/Crowd';
 import { Pedestrians, type Reaction } from '@/world/people/Pedestrians';
 import { SaveManager } from '@/progression/SaveManager';
 import { ChallengeManager, TOWN } from '@/progression/ChallengeManager';
@@ -253,7 +254,7 @@ function stopLoops(): void {
 const sparks = new SparkSystem(scene);
 const dust = new Dust(scene);
 const wheelMarks = new WheelMarks(scene);
-const landingMarks = new LandingMarks(scene, (x, z, fromY) => groundHit(physics.world, x, z, fromY));
+const landingMarks = new LandingMarks(scene, (x, z, fromY) => groundHit(physics.world, x, z, fromY), onPhone ? 10 : 30);
 const trickGlow = new TrickGlow(scene);
 const _board = new THREE.Vector3();
 /** How much the move under way glows: 0 for none, 1 for a special */
@@ -320,7 +321,7 @@ const gaps = new GapTracker(GAPS, foundGaps);
 
 // People and pickups live in each region's local space, so they get the skater's position relative to it
 const collected = new Set(save.collected);
-const population = openWorld.regions.map((region) => ({ region, people: new Pedestrians(), pickups: new Collectibles(undefined, collected) }));
+const population = openWorld.regions.map((region) => ({ region, people: new Pedestrians(), crowd: new Crowd(), pickups: new Collectibles(undefined, collected) }));
 // People further than this from the skater stand still, which keeps the per-frame IK cost to nearby regions
 const PEOPLE_ACTIVE_RANGE = isTouch() ? 45 : 90;
 
@@ -860,7 +861,10 @@ Promise.all([
     for (const r of openWorld.regions) void createMurals(r.zone.config.id).then((m) => r.root.add(m));
     for (const p of population) {
       p.people.lights = city.signals;
+      const { x, y, z } = p.region.offset;
+      p.people.ground = (ax, az, fromY) => { const hit = groundHit(physics.world, ax + x, az + z, fromY + y); return hit && { y: hit.y - y }; };
       if (p.region.zone.people) p.people.spawn(p.region.root, p.region.zone.people);
+      if (p.region.zone.crowd) p.crowd.spawn(p.region.root, p.region.zone.crowd, onPhone);
       if (p.region.zone.pickups) p.pickups.spawn(p.region.root, p.region.zone.pickups);
     }
     placeAt(homeOf(zone.region));
@@ -1002,7 +1006,7 @@ function todayDid(deed: Deed): void {
 
 /** People near the rider react; returns how many */
 function crowd(kind: Reaction): number {
-  return population.reduce((n, p) => n + p.people.react(kind, _local.copy(skater.position).sub(p.region.offset)), 0);
+  return population.reduce((n, p) => { _local.copy(skater.position).sub(p.region.offset); return n + p.people.react(kind, _local) + p.crowd.react(kind, _local); }, 0);
 }
 
 /** Where the board is going, metres a second */
@@ -1379,7 +1383,7 @@ function updateWorld(delta: number, pickUp: boolean): void {
     _local.copy(_focus).sub(p.region.offset);
     const b = p.region.bounds;
     const near = !b || (_focus.x > b.x0 - PEOPLE_ACTIVE_RANGE && _focus.x < b.x1 + PEOPLE_ACTIVE_RANGE && _focus.z > b.z0 - PEOPLE_ACTIVE_RANGE && _focus.z < b.z1 + PEOPLE_ACTIVE_RANGE);
-    if (near) p.people.update(delta, _local);
+    if (near) { p.people.update(delta, _local); p.crowd.update(delta, _local); }
     if (!pickUp) continue;
     const picked = p.pickups.update(delta, _local);
     if (!picked) continue;
