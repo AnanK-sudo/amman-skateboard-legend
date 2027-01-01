@@ -45,6 +45,18 @@ afterEach(() => {
 
 describe('stickKeys', () => {
   const keys = (deg: number, was: string[] = []) => [...stickKeys(Math.sin(deg * Math.PI / 180), -Math.cos(deg * Math.PI / 180), new Set(was))].sort().join();
+  it('offers another try and the replay in a fall', () => {
+    touch.update({ ...RIDING, riding: false, fallen: true });
+    expect(document.querySelector('.touch')!.classList.contains('fallen')).toBe(true);
+    for (const [label, code] of [['Again', 'KeyR'], ['Replay', 'KeyP']]) {
+      finger('pointerdown', 1, ...middle(label));
+      finger('pointerup', 1, ...middle(label));
+      expect(pressed).toContain(code);
+    }
+    touch.update(RIDING);
+    expect(document.querySelector('.touch')!.classList.contains('fallen')).toBe(false);
+  });
+
   it('pushes straight on with a thumb that is a little crooked', () => {
     expect(keys(0)).toBe('KeyW');
     expect(keys(28)).toBe('KeyW');

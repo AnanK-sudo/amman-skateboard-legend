@@ -791,10 +791,11 @@ export class Skater {
   }
 
   /** Back on the board after a bail, or after a zone switch */
-  reset(feet: { x: number; y: number; z: number }, yaw: number): void {
+  /** speed: already rolling, m/s */
+  reset(feet: { x: number; y: number; z: number }, yaw: number, speed = 0): void {
     this.body.position.set(feet.x, feet.y + HALF_HEIGHT, feet.z);
     this._yaw = yaw;
-    this._speed = 0;
+    this._speed = speed;
     this.verticalVel = 0;
     this.airborne = false;
     this.groundY = feet.y;
