@@ -47,7 +47,7 @@ export class WheelMarks {
       vertexShader: `
         uniform float now; attribute vec2 laid; varying float vDark;
         void main() {
-          vDark = laid.y * smoothstep(${LASTS.toFixed(1)}, ${(LASTS * 0.4).toFixed(1)}, now - laid.x);
+          vDark = laid.y * (1.0 - smoothstep(${(LASTS * 0.4).toFixed(1)}, ${LASTS.toFixed(1)}, now - laid.x));
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: 'varying float vDark; void main() { gl_FragColor = vec4(0.035, 0.03, 0.03, vDark * 0.55); }',
