@@ -2,6 +2,7 @@
 // Fall strips, side view, ten frames a row: /pose-lab.html?s=fall&fall=all (or one fall: &fall=hipSlide&v=10&side=-1&view=front)
 // K move strips, as they fly off a pipe: /pose-lab.html?s=moves
 // A quarter pipe ridden for real, frame by frame: /pose-lab.html?s=pipe&do=air (see pipeStrip.ts)
+// Without and with springs in the body, side by side: /pose-lab.html?s=weight
 // Flip strips, side view, one row a flip: /pose-lab.html?s=flips&board=0&tuck=1
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
@@ -15,6 +16,7 @@ import { SKINS, SkinLoader, skinById } from '@/player/skins';
 import { library } from '@/world/assets/AssetLibrary';
 import { TRICKS } from '@/player/tricks/catalog';
 import { MOVES, moveTurned } from '@/player/tricks/moves';
+import { weightStrip } from './weightStrip';
 import { pipeStrip, stallSheet } from './pipeStrip';
 
 const q = new URLSearchParams(location.search);
@@ -39,7 +41,8 @@ scene.add(new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0,
 const model = new SkaterModel(scene);
 model.setStance(stance);
 model.setDeck(q.get('deck') ?? 'default');
-const skin = await new SkinLoader(library, loadOriginalSkater).load(skinById(q.get('skin') ?? 'teta', SKINS));
+const skins = new SkinLoader(library, loadOriginalSkater);
+const skin = await skins.load(skinById(q.get('skin') ?? 'teta', SKINS));
 model.setCharacter(skin.root, skin.tintable);
 
 const pushPhases: Record<string, PushPhase> = { reach: 'reach', push: 'contact', return: 'return' };
@@ -197,13 +200,21 @@ const cams = views.map(([, p]) => {
   c.lookAt(0, close ? 0.08 : 0.8, 0);
   return c;
 });
-if (!['fall', 'flips', 'steps', 'moves', 'pipe', 'stalls'].includes(s)) (document.getElementById('label') as HTMLElement).textContent = `${s} t=${t} ${stance} | ${views.map(v => v[0]).join(' / ')}`;
+if (!['fall', 'flips', 'steps', 'moves', 'pipe', 'stalls', 'weight'].includes(s)) (document.getElementById('label') as HTMLElement).textContent = `${s} t=${t} ${stance} | ${views.map(v => v[0]).join(' / ')}`;
 
 if (s === 'fall') {
   const id = q.get('fall') ?? 'all';
   fallStrips(id === 'all' ? (Object.keys(FALLS) as FallId[]) : [id as FallId]);
 } else if (s === 'stalls') {
   stallSheet(scene, renderer, model, stateFor());
+} else if (s === 'weight') {
+  const other = new THREE.Scene(), twin = new SkaterModel(other);
+  other.background = scene.background;
+  for (const o of scene.children) if ((o as THREE.Light).isLight || o instanceof THREE.GridHelper) other.add(o.clone());
+  twin.setStance(stance);
+  twin.setCharacter(await skins.fresh(skinById(q.get('skin') ?? 'teta', SKINS)), skin.tintable);
+  (document.getElementById('label') as HTMLElement).innerHTML = '<span style="font-size:22px">Before</span><span style="position:fixed;left:50%;margin-left:8px;font-size:22px">After</span>';
+  weightStrip(renderer, [{ scene, model }, { scene: other, model: twin }], stateFor(), q.get('still') === '1');
 } else if (s === 'pipe') {
   pipeStrip(scene, renderer, model, stateFor(), q);
 } else if (s === 'moves') {
