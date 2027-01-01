@@ -84,6 +84,7 @@ import { CameraShake } from '@/effects/CameraShake';
 import { TimeWarp } from '@/effects/TimeWarp';
 import { BoardTrail } from '@/effects/BoardTrail';
 import { Dust } from '@/effects/Dust';
+import { WheelMarks } from '@/effects/WheelMarks';
 import { GroundShadow } from '@/effects/GroundShadow';
 import { SpeedStreaks } from '@/effects/SpeedStreaks';
 import { ZoneTransition } from '@/effects/ZoneTransition';
@@ -231,6 +232,7 @@ function stopLoops(): void {
 // --- Effects ---
 const sparks = new SparkSystem(scene);
 const dust = new Dust(scene);
+const wheelMarks = new WheelMarks(scene);
 const groundShadow = new GroundShadow(scene);
 const boardTrail = new BoardTrail(scene);
 const cameraShake = new CameraShake();
@@ -1306,6 +1308,7 @@ function updatePlay(rawDelta: number): void {
   boardTrail.update(delta, pose.feet, riding ? skater.speed : 0, skater.isAirborne || skater.grindType !== null);
   if (riding && skater.isGrounded && skater.speed > 5 && Math.random() < delta * skater.speed * (wasSliding ? 5 : 1)) dust.emit(pose.feet.x, pose.feet.y, pose.feet.z, wasSliding ? 2 : 1, wasSliding ? 0.3 : 0.05, boardGoing());
   dust.update(delta);
+  wheelMarks.update(delta, riding && wasSliding && skater.isGrounded && !skater.wading && skater.speed > 1 ? { at: pose.feet, yaw: pose.yaw, turned: skater.spinAngle, pitch: pose.pitch, roll: pose.roll, dark: Math.min(1, skater.speed / 7) } : null);
   sparks.update(delta);
 
   if (riding && skater.isGrounded && skater.speed > 0.5) {
