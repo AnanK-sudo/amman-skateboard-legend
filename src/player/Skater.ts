@@ -197,6 +197,8 @@ const WALL_PUSH = 3.2;
 /** The top of a big air: rising no faster than this, falling no faster than that */
 const TOP_RISE = 1.5;
 const TOP_FALL = -4;
+/** Falling faster than this, metres a second, the top of a big move is over */
+const SHOW_UNTIL = -1;
 /** The hop off a tow, and how far past the top speed it may throw the rider */
 const TOW_POP = 6;
 const TOW_FASTEST = 1.25;
@@ -435,6 +437,8 @@ export class Skater {
   get speedTuck(): number { return this.airborne ? 0 : THREE.MathUtils.smoothstep(this._speed, TUCK_FROM, TUCK_AT); }
   /** In the air off something fast and big, so the camera shows the way down */
   get floats(): boolean { return this.airborne && this.floating; }
+  /** Over the lip of a quarter pipe, with the landing below worth showing. A somersault is shown off until its top */
+  get overLanding(): boolean { return this.airborne && this.offPipe && !(this.moveId !== null && this.verticalVel > SHOW_UNTIL); }
   /** Seconds until the board is back at the height of the ground below */
   private get flightLeft(): number {
     const height = Math.max(0, this.body.position.y - HALF_HEIGHT - this.groundY);

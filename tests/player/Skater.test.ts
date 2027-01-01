@@ -603,6 +603,24 @@ describe('Catches and big moments', () => {
     throw new Error('never landed');
   };
 
+  it('shows the landing all through a plain pipe air, and only from the top on in a somersault', () => {
+    const rising = (move: boolean) => {
+      const up: boolean[] = [], down: boolean[] = [];
+      let pressed = false;
+      pipeAir((s) => {
+        if (move && !pressed) { pressed = true; s.pressMove(false, 0); }
+        else (s.verticalSpeed > 0 ? up : down).push(s.overLanding);
+        return {};
+      });
+      return { up, down };
+    };
+    const plain = rising(false), flip = rising(true);
+    expect(plain.up.every(Boolean)).toBe(true);
+    expect(plain.down.every(Boolean)).toBe(true);
+    expect(flip.up.slice(2).some(Boolean)).toBe(false);
+    expect(flip.down[flip.down.length - 1]).toBe(true);
+  });
+
   it('gives one big moment, at the top, for a spinning grab off a pipe', () => {
     const { moments, vy, landing } = pipeAir((s) => { if (!s.grabHeld) s.startGrab('indy'); return { spinLeft: true }; });
     expect(moments).toBe(1);

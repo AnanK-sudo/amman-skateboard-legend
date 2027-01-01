@@ -241,6 +241,42 @@ describe('FollowCamera in big moments', () => {
     expect(cam.camera.position.distanceTo(before)).toBeLessThan(0.05);
   });
 
+  it('rises over the rider above a quarter pipe, so the landing straight below is in the picture', () => {
+    const cam = new FollowCamera(1.6);
+    const landing = () => { cam.camera.updateMatrixWorld(); return new THREE.Vector3(0, 0.5, -0.6).project(cam.camera); };
+    run(cam, 120);
+    expect(landing().y).toBeLessThan(-1);
+    cam.drop = true;
+    run(cam, 60);
+    expect(landing().y).toBeGreaterThan(-1);
+    cam.drop = false;
+    run(cam, 120);
+    expect(landing().y).toBeLessThan(-1);
+  });
+
+  it('pulls back on a rail and looks along it', () => {
+    const cam = new FollowCamera(1.6);
+    run(cam, 120);
+    const before = cam.camera.position.distanceTo(at), gaze = cam.camera.getWorldDirection(new THREE.Vector3()).z;
+    cam.grind = true;
+    run(cam, 120);
+    expect(cam.camera.position.distanceTo(at)).toBeGreaterThan(before + 0.5);
+    expect(cam.camera.getWorldDirection(new THREE.Vector3()).z).toBeGreaterThan(gaze);
+  });
+
+  it('draws in a little as the combo grows, and lets go when it is banked', () => {
+    const cam = new FollowCamera(1.6), far = () => { run(cam, 300); return cam.camera.position.distanceTo(at); };
+    const none = far();
+    cam.combo = 2;
+    expect(far()).toBeCloseTo(none, 2);
+    cam.combo = 3;
+    expect(far()).toBeCloseTo(none - 0.15, 2);
+    cam.combo = 9;
+    expect(far()).toBeCloseTo(none - 0.3, 2);
+    cam.combo = 0;
+    expect(far()).toBeCloseTo(none, 2);
+  });
+
   it('pushes in on a hard landing and is back within half a second', () => {
     const cam = new FollowCamera(1.6);
     run(cam, 60);

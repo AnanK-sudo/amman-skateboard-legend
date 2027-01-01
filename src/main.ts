@@ -184,6 +184,8 @@ const pickSkin = (id: string) => {
 const _head = new THREE.Vector3(), _gaze = new THREE.Quaternion();
 const followCam = new FollowCamera(window.innerWidth / window.innerHeight);
 const trickFraming = new TrickFraming();
+/** Turning harder than this between tricks, the way ahead matters more than the side view */
+const TURNS_AWAY = 0.6;
 const stageCam = new StageCamera();
 const titleDemo = new TitleDemo(skater);
 // Rolling back down a quarter pipe swings the camera behind the rider, which is into the ramp: stop in front of it
@@ -983,12 +985,15 @@ function ride(delta: number): void {
     if (hardCatch) timeWarp.freeze();
   }
   if (skater.consumeBigMoment() && !skater.floats && settings.values.slowMotion && timeWarp.slow()) {
-    followCam.hero = true;
+    // Already looking down at the landing: dropping below the rider from there would be a lurch
+    followCam.hero = !skater.overLanding;
     crowd('watch');
   }
-  if (skater.isGrounded) followCam.hero = false;
+  // The low shot belongs to the top; on the way down the landing matters more
+  if (skater.isGrounded || skater.overLanding) followCam.hero = false;
   // Off something huge the way down matters more than the pose
   followCam.dive = skater.floats;
+  followCam.drop = skater.overLanding && !skater.floats;
 
   // --- The street: a tow behind a vehicle, and going close past vehicles and people ---
   const street = cityTricks.ride(delta, { hold: input.isDown('KeyF') && !grindDetector.isGrinding, pop: input.isDown('Space'), left: input.isDown('KeyA'), right: input.isDown('KeyD') }, wasGrounded, population.flatMap((p) => p.people.spots(p.region.offset)));
@@ -1253,7 +1258,10 @@ function updatePlay(rawDelta: number): void {
   drawRider(delta, pose);
   trackZone();
   const mode = riding ? 'ride' : riderMode.mode === 'bailing' ? 'bail' : 'walk';
-  followCam.update(delta, riding ? _middle : _focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, trickFraming.update(delta, riding ? skater.framingCue : 'off'), skaterModel.chestSide, mode);
+  followCam.grind = riding && skater.grindType !== null;
+  followCam.combo = riding ? trickSystem.comboChain.length : 0;
+  const linking = trickSystem.comboActive && Math.abs(skater.turnInput) < TURNS_AWAY;
+  followCam.update(delta, riding ? _middle : _focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, trickFraming.update(delta, riding ? skater.framingCue : 'off', linking), skaterModel.chestSide, mode);
   const inEyes = followCam.view === 'eyes' && riding && skaterModel.eyes(_head, _gaze, skater.spinAngle);
   skaterModel.headless = inEyes;
   if (inEyes) followCam.throughEyes(delta, _head, _gaze, skater.speed / skater.maxSpeed);
