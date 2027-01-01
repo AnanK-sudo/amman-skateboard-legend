@@ -37,10 +37,12 @@ export interface SettingsData {
   stickFixed: boolean;
   /** Phones: a nudge towards the rail ahead, and along walls */
   steerHelp: boolean;
+  /** Records the riding, to keep the best combo as a video. Off until its cost is known on real devices */
+  clips: boolean;
 }
 
 const KEY = 'anan_skate_settings';
-const DEFAULTS: SettingsData = { time: 'auto', sound: 0.8, music: 0.5, quality: 'auto', view: 'close', shake: 1, wide: 0, height: 'normal', trickCamera: true, blur: true, slowMotion: true, hints: true, ghost: true, turning: 'normal', stickFixed: false, steerHelp: true };
+const DEFAULTS: SettingsData = { time: 'auto', sound: 0.8, music: 0.5, quality: 'auto', view: 'close', shake: 1, wide: 0, height: 'normal', trickCamera: true, blur: true, slowMotion: true, hints: true, ghost: true, turning: 'normal', stickFixed: false, steerHelp: true, clips: false };
 
 /** Player preferences, saved as they change */
 export class Settings {

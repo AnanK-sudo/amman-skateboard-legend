@@ -23,6 +23,7 @@ export class Music {
   private volume = 0;
   private away = true;
   private aside = 0;
+  private feed: MediaStreamAudioDestinationNode | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private barNumber = 0;
   private nextBar = 0;
@@ -81,6 +82,13 @@ export class Music {
     band.build(ctx);
     for (let i = 0; i < bars; i++) band.play(bar(i + 8), i * STEPS * STEP + 0.05);
     return ctx.startRendering();
+  }
+
+  /** What the band plays, for a recording. Null while it has not started */
+  tap(): MediaStream | null {
+    if (!(this.ctx instanceof AudioContext)) return null;
+    if (!this.feed) this.out.connect(this.feed = this.ctx.createMediaStreamDestination());
+    return this.feed.stream;
   }
 
   private follow(): void {

@@ -1,5 +1,6 @@
 import { Screen } from './Screen';
 import { button, el } from './dom';
+import { speak, spoken } from './language';
 import { dailyText, num, recordText } from './boardText';
 import { MEDAL_NAMES } from '@/progression/boards/medals';
 import type { DailyPlan } from '@/progression/boards/daily';
@@ -62,7 +63,7 @@ export class MainMenu extends Screen {
       return chip;
     });
     this.root.append(el('div.panel', null,
-      el('h1', null, el('span', null, 'Amman'), el('span', null, 'Skateboard'), el('span', null, 'Legend')),
+      el('h1', { translate: false }, el('span', null, 'Amman'), el('span', null, 'Skateboard'), el('span', null, 'Legend')),
       el('div.arabic', { lang: 'ar' }, 'أسطورة سكيت عمّان'),
       el('p.pitch', null, 'Skate Amman. Link tricks to score, carry coffee for money, take the spots.'),
       this.play,
@@ -80,6 +81,7 @@ export class MainMenu extends Screen {
       el('h3', null, 'Start in'),
       el('div.row', null, ...this.chips),
       this.record,
+      el('button.chip.tongue', { type: 'button', onclick: () => speak(spoken() === 'ar' ? 'en' : 'ar') }, spoken() === 'ar' ? 'English' : 'العربية'),
     ));
     this.record.style.marginTop = '14px';
     this.setLoading(0, 1);

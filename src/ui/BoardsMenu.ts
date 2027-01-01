@@ -84,7 +84,7 @@ export class BoardsMenu extends Screen {
 
   private row(r: Row, say: (v: number) => string): HTMLElement {
     const tr = el('tr', null,
-      el('td', null, String(r.rank)), el('td', null, el('bdi', null, r.name)), el('td', null, r.house ? 'House score' : this.source.riderName(r.rider)),
+      el('td', null, String(r.rank)), el('td', null, r.house ? r.name : el('bdi', null, r.name)), el('td', null, r.house ? 'House score' : this.source.riderName(r.rider)),
       el('td', null, say(r.score)), el('td', null, r.house ? '' : r.date ? dayOf(r.date) : 'Earlier'));
     tr.className = r.mine ? 'mine' : r.house ? 'house' : '';
     return tr;

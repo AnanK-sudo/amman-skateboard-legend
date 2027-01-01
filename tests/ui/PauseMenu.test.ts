@@ -21,7 +21,7 @@ describe('PauseMenu', () => {
 
   it('offers the lesson again, or a way out of it', () => {
     const menu = new PauseMenu([], cb()), stats = new StatsTracker().getSession();
-    const all = document.querySelectorAll('.screen-pause'), lesson = () => all[all.length - 1].querySelectorAll<HTMLElement>('.btn')[9];
+    const all = document.querySelectorAll('.screen-pause'), lesson = () => [...all[all.length - 1].querySelectorAll<HTMLElement>('.btn')].find((b) => /basics|lesson/.test(b.textContent!))!;
     menu.open(stats, false);
     expect(lesson().textContent).toBe('Learn the basics');
     menu.open(stats, false, false, true);

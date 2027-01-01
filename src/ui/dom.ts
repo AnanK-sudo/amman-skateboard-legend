@@ -1,3 +1,5 @@
+import { tr } from './language';
+
 type Child = Node | string | null;
 
 /** el('div.card.big', { onclick }, 'text', child) */
@@ -17,7 +19,7 @@ export const button = (label: string, onclick: () => void, cls = ''): HTMLButton
 export const keyNames = new Map<string, string>();
 
 /** "(K)" and "(S + J)" in a sentence become what those keys are called here */
-export const sayKeys = (text: string): string => text.replace(/\([^)]*\)/g, (part) => part.replace(/\b(?:[KFJWASD]|Shift)\b/g, (k) => keyNames.get(k) ?? k));
+export const sayKeys = (text: string): string => tr(text).replace(/\([^)]*\)/g, (part) => part.replace(/\b(?:[KFJWASD]|Shift)\b/g, (k) => tr(keyNames.get(k) ?? k)));
 
 /** Chips that show one part of a long panel at a time. A part is a heading and everything up to the next one */
 export function partChips(parts: { name: string; nodes: Element[] }[]): HTMLDivElement {
@@ -32,5 +34,5 @@ export function partChips(parts: { name: string; nodes: Element[] }[]): HTMLDivE
 
 /** "[J] flip" becomes a key cap and text */
 export function withKeys(text: string): (Node | string)[] {
-  return text.split(/(\[[^\]]+\])/).filter(Boolean).map((part) => part.startsWith('[') ? el('kbd', null, keyNames.get(part.slice(1, -1)) ?? part.slice(1, -1)) : part);
+  return tr(text).split(/(\[[^\]]+\])/).filter(Boolean).map((part) => part.startsWith('[') ? el('kbd', null, keyNames.get(part.slice(1, -1)) ?? part.slice(1, -1)) : part);
 }

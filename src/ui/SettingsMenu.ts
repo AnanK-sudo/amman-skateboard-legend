@@ -1,10 +1,14 @@
 import { Screen } from './Screen';
+import { speak, spoken, type Language } from './language';
 import { button, el } from './dom';
 import { isTouch } from './TouchControls';
 import { VIEW_NAMES } from '@/player/cameraViews';
+import { ClipCamera } from '@/core/ClipRecorder';
 import type { Quality, Settings, SettingsData } from '@/core/Settings';
 
 const QUALITIES: [Quality, string][] = [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']];
+
+const LANGUAGES: [Language, string][] = [['en', 'English'], ['ar', 'العربية']];
 
 export class SettingsMenu extends Screen {
   constructor(settings: Settings, onDone: () => void) {
@@ -29,10 +33,15 @@ export class SettingsMenu extends Screen {
       });
       return el('div.set', null, label, el('div.row', null, ...chips));
     };
-    const onOff = (label: string, key: 'trickCamera' | 'blur' | 'slowMotion' | 'hints' | 'ghost' | 'steerHelp') => choice(label, key, [[true, 'On'], [false, 'Off']]);
+    const onOff = (label: string, key: 'trickCamera' | 'blur' | 'slowMotion' | 'hints' | 'ghost' | 'steerHelp' | 'clips') => choice(label, key, [[true, 'On'], [false, 'Off']]);
 
     this.root.append(el('div.panel', null,
       el('h2', null, 'Settings'),
+      el('div.set', null, 'Language', el('div.row', null, ...LANGUAGES.map(([id, name]) => {
+        const chip = el('button.chip', { type: 'button', onclick: () => { if (id !== spoken()) speak(id); } }, name);
+        chip.setAttribute('aria-pressed', String(id === spoken()));
+        return chip;
+      }))),
       slider('Sound', 'sound'),
       slider('Music', 'music'),
       ...(isTouch() ? [
@@ -45,12 +54,13 @@ export class SettingsMenu extends Screen {
       choice('Camera height', 'height', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']]),
       slider('Width of view', 'wide', [-6, 14, 1]),
       onOff('Camera moves for tricks', 'trickCamera'),
-      choice('Camera shake', 'shake', [[0, 'Off'], [0.5, 'Light'], [1, 'Full']]),
+      choice('Camera shake', 'shake', [[0, 'Off'], [0.5, 'Gentle'], [1, 'Full']]),
       choice('Picture', 'quality', QUALITIES),
       onOff('Motion blur', 'blur'),
       onOff('Slow motion', 'slowMotion'),
       onOff('Hints', 'hints'),
       onOff('Ghost of your best run', 'ghost'),
+      ...(ClipCamera.kind ? [onOff('Record your best combo', 'clips')] : []),
       el('div.spacer'),
       el('p', null, 'Auto lowers the picture quality only when the game runs slow.'),
       button('Done', onDone),
