@@ -8,6 +8,7 @@ import { SpotBattles } from '@/progression/runGoals/SpotBattles';
 import { SPOTS } from '@/world/spots';
 import { ZONE_GOALS } from '@/world/zones/layouts/goals';
 import { SKINS } from '@/player/skins';
+import type { TodayGoals } from '@/progression/today/TodayGoals';
 import type { GapTracker } from '@/world/gaps';
 import type { ZoneChoice } from './MainMenu';
 
@@ -17,17 +18,18 @@ const n = (v: number) => Math.floor(v).toLocaleString('en');
 export class GoalsMenu extends Screen {
   private readonly body = el('div.goals-body');
   private readonly note = el('p');
+  private readonly today = el('section.goals-today');
   private readonly chips: HTMLButtonElement[];
   private readonly spots: SpotBattles;
   private zone: string;
 
-  constructor(private readonly zones: ZoneChoice[], private readonly goals: ChallengeManager, private readonly gaps: GapTracker, private readonly save: GoalsSave, onDone: () => void) {
+  constructor(private readonly zones: ZoneChoice[], private readonly goals: ChallengeManager, private readonly gaps: GapTracker, private readonly save: GoalsSave, private readonly day: TodayGoals, onDone: () => void) {
     super('goals', 'Goals');
     this.setOnBack(onDone);
     this.zone = zones[0].id;
     this.spots = new SpotBattles(save.spots);
     this.chips = zones.map((z) => el('button.chip', { type: 'button', onclick: () => this.open(z.id) }));
-    this.root.append(el('div.panel', null, el('h2', null, 'Goals'), el('div.row', null, ...this.chips), this.note, this.body, el('div.spacer'), button('Done', onDone)));
+    this.root.append(el('div.panel', null, el('h2', null, 'Goals'), this.today, el('div.row', null, ...this.chips), this.note, this.body, el('div.spacer'), button('Done', onDone)));
   }
 
   /** Opens on the part of town the player is in */
@@ -39,6 +41,8 @@ export class GoalsMenu extends Screen {
 
   private open(zone: string): void {
     this.zone = zone;
+    this.today.replaceChildren(el('h3', null, 'Today, anywhere in town'), ...this.day.list.map(({ goal, progress, done }) =>
+      this.line(goal.text, done ? 'Done' : `${n(progress)} / ${n(goal.target)}`, done, `JD ${goal.pays}`)));
     this.zones.forEach((z, i) => {
       const [done, all] = this.count(z.id), here = z.id === zone;
       this.chips[i].replaceChildren(z.name, el('small', null, `${done} of ${all}`));
@@ -72,8 +76,8 @@ export class GoalsMenu extends Screen {
     return [done, tricks.length + spots.length + (zone === TOWN ? 0 : 2) + (RUN_TIERS[zone]?.length ?? 0)];
   }
 
-  private line(text: string, state: string, done: boolean): HTMLElement {
-    const row = el('div.goal-line', null, el('span', null, text), el('em', null, state));
+  private line(text: string, state: string, done: boolean, pays: string | null = null): HTMLElement {
+    const row = el('div.goal-line', null, el('span', null, text), pays === null ? null : el('b', null, pays), el('em', null, state));
     row.classList.toggle('done', done);
     return row;
   }

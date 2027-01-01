@@ -1,7 +1,7 @@
 import { tr } from '@/ui/language';
 
 /** A video of one combo, ready to watch or hand on */
-export interface Clip { blob: Blob; links: number; score: number; /** Without the dot */ kind: 'mp4' | 'webm' }
+export interface Clip { blob: Blob; /** 0 when it is no combo */ links: number; score: number; /** Without the dot */ kind: 'mp4' | 'webm' }
 
 /** Seconds of plain riding before the recording starts over: a clip has at most this much before its combo */
 const LEAD = 8;
@@ -62,6 +62,46 @@ export class ClipCamera {
     write(TITLE, 3 * unit, h - 3 * unit, 4);
     pen.textAlign = 'center';
     if (words) write(words, w / 2, h * 0.2, 11);
+  }
+}
+
+/** Makes a video of what is on the screen from now until it is told to finish */
+export class ClipShoot {
+  private rec: MediaRecorder | null = null;
+
+  constructor(private readonly camera: Pick<ClipCamera, 'recorder' | 'draw'>) {}
+
+  get running(): boolean { return this.rec !== null; }
+
+  /** False when this browser cannot. `done` gets null when nothing came of it */
+  start(links: number, score: number, done: (clip: Clip | null) => void): boolean {
+    const rec = this.camera.recorder();
+    if (!rec) return false;
+    let over = false;
+    const end = (clip: Clip | null) => {
+      if (this.rec === rec) this.rec = null;
+      if (!over) { over = true; done(clip); }
+    };
+    rec.onerror = () => end(null);
+    rec.ondataavailable = ({ data }) => end(data.size ? { blob: data, links, score, kind: rec.mimeType.includes('mp4') ? 'mp4' : 'webm' } : null);
+    try { rec.start(); } catch { return false; }
+    this.rec = rec;
+    return true;
+  }
+
+  /** Once a frame, straight after the picture is drawn */
+  draw(dt: number): void { if (this.rec) this.camera.draw(dt, null); }
+
+  finish(): void {
+    const { rec } = this;
+    this.rec = null;
+    if (rec && rec.state !== 'inactive') rec.stop();
+  }
+
+  /** Nobody wants it any more */
+  drop(): void {
+    if (this.rec) this.rec.ondataavailable = this.rec.onerror = null;
+    this.finish();
   }
 }
 

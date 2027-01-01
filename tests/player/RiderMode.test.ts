@@ -29,6 +29,16 @@ function step(mode: RiderMode, w: CANNON.World, seconds: number, input: Partial<
 }
 
 describe('RiderMode', () => {
+  it('can start over already rolling, for another go after a fall', () => {
+    const { mode, skater } = setup();
+    mode.bail('grab');
+    mode.resetToSpawn({ x: 0, y: 0, z: 0 }, 0, 7);
+    expect(mode.mode).toBe('riding');
+    expect(skater.speed).toBe(7);
+    mode.resetToSpawn({ x: 0, y: 0, z: 0 }, 0);
+    expect(skater.speed).toBe(0);
+  });
+
   it('bails: rider and board separate, the board slides on ahead', () => {
     const { w, skater, mode } = setup();
     const at = skater.position.clone();

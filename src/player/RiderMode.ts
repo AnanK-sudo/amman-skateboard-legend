@@ -80,8 +80,8 @@ export class RiderMode {
     this.enter('bailing');
   }
 
-  resetToSpawn(feet: { x: number; y: number; z: number }, yaw: number): void {
-    this.skater.reset(feet, yaw);
+  resetToSpawn(feet: { x: number; y: number; z: number }, yaw: number, speed = 0): void {
+    this.skater.reset(feet, yaw, speed);
     this.enter('riding');
   }
 

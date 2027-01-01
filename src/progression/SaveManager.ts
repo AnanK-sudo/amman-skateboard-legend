@@ -1,5 +1,6 @@
 import type { Stance } from '@/player/anim/mirror';
 import { readPurse, type Purse } from './shop/Wallet';
+import { readToday, type TodaySave } from './today/TodayGoals';
 import { readGoals, type GoalsSave } from './runGoals/goalsSave';
 
 const SAVE_KEY = 'anan_skate_save';
@@ -28,6 +29,8 @@ export interface GameSave {
   purse: Purse;
   /** How far the goals are that are not done yet, by id */
   progress: Record<string, number>;
+  /** The three goals of the day */
+  today: TodaySave;
 }
 
 const DEFAULT_SAVE: GameSave = {
@@ -48,6 +51,7 @@ const DEFAULT_SAVE: GameSave = {
   coffee: { best: 0, delivered: 0, top: [] },
   purse: readPurse({}),
   progress: {},
+  today: readToday(null),
 };
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
@@ -59,6 +63,7 @@ export class SaveManager {
     const top = Array.isArray(kept.coffee?.top) ? kept.coffee.top.map(count).filter((n) => n > 0) : [];
     return { ...DEFAULT_SAVE, ...kept, goals: readGoals(kept.goals), coffee: { best: count(kept.coffee?.best), delivered: count(kept.coffee?.delivered), top },
       // Shifts from before there was a purse are paid now
+      today: readToday(kept.today),
       purse: readPurse(kept.purse, top.reduce((a, b) => a + b, 0)),
       progress: Object.fromEntries(Object.entries(kept.progress ?? {}).map(([id, n]) => [id, count(n)])) };
   }

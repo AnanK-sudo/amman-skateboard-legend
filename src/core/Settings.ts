@@ -30,6 +30,8 @@ export interface SettingsData {
   /** Slow motion, freezes and the big-move camera */
   slowMotion: boolean;
   hints: boolean;
+  /** Phones and gamepads shake with pops, landings and falls */
+  vibration: boolean;
   /** Ride against the best run of the zone */
   ghost: boolean;
   turning: Turning;
@@ -42,7 +44,7 @@ export interface SettingsData {
 }
 
 const KEY = 'anan_skate_settings';
-const DEFAULTS: SettingsData = { time: 'auto', sound: 0.8, music: 0.5, quality: 'auto', view: 'close', shake: 1, wide: 0, height: 'normal', trickCamera: true, blur: true, slowMotion: true, hints: true, ghost: true, turning: 'normal', stickFixed: false, steerHelp: true, clips: false };
+const DEFAULTS: SettingsData = { time: 'auto', sound: 0.8, music: 0.5, quality: 'auto', view: 'close', shake: 1, wide: 0, height: 'normal', trickCamera: true, blur: true, slowMotion: true, hints: true, vibration: true, ghost: true, turning: 'normal', stickFixed: false, steerHelp: true, clips: false };
 
 /** Player preferences, saved as they change */
 export class Settings {

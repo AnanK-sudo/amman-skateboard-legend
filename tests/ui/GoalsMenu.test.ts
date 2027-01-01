@@ -1,5 +1,6 @@
 import { RUN_TIERS } from '@/progression/runGoals/tiers';
 import { describe, it, expect, beforeEach } from 'vitest';
+import { TodayGoals, readToday } from '@/progression/today/TodayGoals';
 import { GoalsMenu } from '@/ui/GoalsMenu';
 import { ChallengeManager } from '@/progression/ChallengeManager';
 import { CHALLENGES } from '@/progression/challenges';
@@ -13,7 +14,7 @@ const ZONES = [{ id: 'skate_park', name: 'Skate Park' }, { id: 'street', name: '
 function open(save = readGoals(null)) {
   const goals = new ChallengeManager(CHALLENGES);
   goals.zone = 'street';
-  const menu = new GoalsMenu(ZONES, goals, new GapTracker(GAPS, new Set()), save, () => undefined);
+  const menu = new GoalsMenu(ZONES, goals, new GapTracker(GAPS, new Set()), save, new TodayGoals(readToday(null), () => Date.parse('2027-01-02')), () => undefined);
   menu.show();
   const chips = [...menu.root.querySelectorAll<HTMLButtonElement>('.chip')];
   return { menu, chips, text: () => menu.root.textContent! };

@@ -84,6 +84,8 @@ export function stickKeys(x: number, y: number, was: ReadonlySet<string>): Set<s
 export interface TouchState {
   riding: boolean;
   walking: boolean;
+  /** Down for long enough to have seen it */
+  fallen?: boolean;
   airborne: boolean;
   /** A signature move is waiting */
   special: boolean;
@@ -139,7 +141,10 @@ export class TouchControls {
     const pause = this.button('', 'pause', 18);
     pause.setAttribute('aria-label', 'Pause');
     this.board = { node: this.button('Get on', 'board', 38), code: null, r: 38, tap: cb.onBoard };
-    this.buttons = [...pads, this.board, { node: pause, code: null, r: 18, tap: () => { setKey('Escape', true); setKey('Escape', false); } }];
+    const key = (code: string) => () => { setKey(code, true); setKey(code, false); };
+    const again: Button = { node: this.button('Again', 'again', 38), code: null, r: 38, tap: key('KeyR') };
+    const replay: Button = { node: this.button('Replay', 'replay', 29), code: null, r: 29, tap: key('KeyP') };
+    this.buttons = [...pads, this.board, again, replay, { node: pause, code: null, r: 18, tap: () => { setKey('Escape', true); setKey('Escape', false); } }];
     this.root.append(this.stick, ...this.buttons.map((b) => b.node));
     document.body.append(el('div.turn-phone', null, el('i'), 'Turn your phone sideways'), this.root);
 
@@ -313,6 +318,7 @@ export class TouchControls {
     if (!this.down || s.airborne || [...this.fingers.values()].some((f) => f.on === 'pad')) this.downSince = Infinity;
     else this.downSince = Math.min(this.downSince, performance.now());
     this.setWalking(!s.riding, s.walking);
+    this.root.classList.toggle('fallen', s.fallen === true);
     this.move.node.classList.toggle('ready', s.special);
   }
 
