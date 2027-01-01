@@ -65,6 +65,8 @@ export function bakeStatic(root: THREE.Object3D): THREE.Mesh[] {
     merged.castShadow = list[0].castShadow;
     merged.receiveShadow = list[0].receiveShadow;
     merged.matrixAutoUpdate = false;
+    // Nobody works out its own place after this, but the root it goes under has one
+    merged.matrixWorldNeedsUpdate = true;
     merged.userData.far = Number(key.split('|', 1)[0]);
     out.push(merged);
     for (const m of list) gone.add(m);
