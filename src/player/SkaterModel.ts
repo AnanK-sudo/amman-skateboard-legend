@@ -72,6 +72,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 const BODY_CENTRE = 0.85;
 /** Nobody turns faster than this, radians a second */
 const FASTEST_TURN = 25;
+/** Most the body leans into a turn, radians, at this speed and over, and how fast it goes over */
+const LEAN = { most: 0.3, at: 11, rate: 9 };
 /** Nor rides faster than this, metres a second */
 const FASTEST_TRAVEL = 40;
 /** The wrist sits this far above the coping */
@@ -133,6 +135,7 @@ export class SkaterModel {
   private falling = false;
   private lastFacing = 0;
   private turning = 0;
+  private leaning = 0;
   /** Radians the rider has turned over the board */
   private bodyYaw = 0;
   /** Metres this rider needs to be higher in a handplant for their arm to be nearly straight */
@@ -338,6 +341,7 @@ export class SkaterModel {
     this.stanceRoot.position.z = riding ? -f.hipShift : 0;
     this.bodyTilt.position.set(0, 0, 0);
     this.bodyTilt.quaternion.identity();
+    this.lean(state, riding && !bail, delta);
 
     this.placeBoard(f, state, sign, delta);
 
@@ -362,6 +366,17 @@ export class SkaterModel {
     this.rideFoot('back', f, state);
     if (turn.plant > 0) this.plantHand(state.feet, turn.plant, delta);
     else this.plantLift = 0;
+  }
+
+  /** Into the turn, about the feet: the faster, the further, as on a bicycle. The feet stay on the board */
+  private lean(state: SkaterAnimState, riding: boolean, delta: number): void {
+    const carving = riding && state.isGrounded && !state.grinding && !state.powerslide;
+    const want = carving ? state.turn * LEAN.most * Math.min(1, state.speed / LEAN.at) : 0;
+    this.leaning = riding ? this.leaning + (want - this.leaning) * (1 - Math.exp(-LEAN.rate * delta)) : 0;
+    if (Math.abs(this.leaning) < 1e-4) return;
+    // About the way the board points, seen from a body standing sideways on it. Turning left leans to +X
+    _v1.set(0, 0, 1).applyAxisAngle(UP, -this.stanceRoot.rotation.y);
+    this.bodyTilt.quaternion.setFromAxisAngle(_v1, -this.leaning);
   }
 
   /** The speed a fall starts with: from the frame before, as the hit itself has already taken it away */
