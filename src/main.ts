@@ -9,7 +9,11 @@ import { InputManager } from '@/core/InputManager';
 import { GamepadInput, releaseKeys, setKey } from '@/core/Gamepad';
 import { PhysicsWorld } from '@/core/PhysicsWorld';
 import { QualityControl } from '@/core/Quality';
-import { ClipCamera, ClipRecorder } from '@/core/ClipRecorder';
+import { ClipCamera, ClipRecorder, ClipShoot } from '@/core/ClipRecorder';
+import { ReplayTape } from '@/player/replay/ReplayTape';
+import { ReplayCamera } from '@/player/replay/ReplayCamera';
+import { Replay } from '@/player/replay/Replay';
+import { ReplayScreen } from '@/ui/ReplayScreen';
 import { ClipScreen } from '@/ui/ClipScreen';
 import { Music } from '@/core/Music';
 import { GAPS, GapTracker } from '@/world/gaps';
@@ -214,7 +218,8 @@ const quality = new QualityControl(renderer, composer, sun, { contact, reflectio
 // --- Sound ---
 const audio = new AudioManager();
 const music = new Music();
-const clips = new ClipRecorder(new ClipCamera(canvas, () => audio.tap(music.tap())), () => hud.tag('Clip kept: see Pause', 'gold', 2.5));
+const clipCamera = new ClipCamera(canvas, () => audio.tap(music.tap()));
+const clips = new ClipRecorder(clipCamera, () => hud.tag('Clip kept: see Pause', 'gold', 2.5));
 let rollSound: ReturnType<typeof audio.playRollLoop> = null;
 let grindSound: ReturnType<typeof audio.playGrindLoop> = null;
 let citySound: ReturnType<typeof audio.playCity> = null;
@@ -248,6 +253,22 @@ const cameraShake = new CameraShake();
 const timeWarp = new TimeWarp();
 const streaks = new SpeedStreaks(document.getElementById('hud')!);
 const cover = new ZoneTransition();
+
+// --- Replay of the last trick ---
+const tape = new ReplayTape();
+const replay = new Replay(tape, skaterModel, new ReplayCamera((from, to) => sightHit(physics.world, from, to)), {
+  pop: () => audio.playOlliePop(0.8),
+  flip: () => audio.playFlipSwoosh(),
+  land: (at) => { audio.playLand(0.7); dust.emit(at.x, at.y, at.z, 8, 0.4, STILL); },
+  fall: () => audio.playBail(),
+  grinding: (dt, { grinding, feet, yaw, speed }) => {
+    if (!grinding) { grindSound?.stop(); grindSound = null; return; }
+    sparks.grind(dt, feet.x, feet.y, feet.z, Math.sin(yaw) * speed, Math.cos(yaw) * speed);
+    grindSound ??= audio.playGrindLoop();
+    grindSound?.update(speed * replay.speed);
+  },
+});
+const shoot = new ClipShoot(clipCamera);
 
 // --- Score and progress ---
 const trickSystem = new TrickSystem();
@@ -402,6 +423,8 @@ let state: 'title' | 'play' | 'stopped' = 'title';
 let stage: Stage | null = 'title';
 let ready = false;
 let city: ReturnType<typeof createDowntownTraffic> | null = null;
+/** What the replay remembers of the cars */
+let cars: THREE.Object3D[] = [];
 
 function openFrom(parent: Screen, child: Screen, view: Stage | null = stage): void {
   parent.hide();
@@ -462,7 +485,7 @@ function stop(): void {
 function pause(): void {
   if (state !== 'play' || cover.isActive) return;
   stop();
-  pauseMenu.open(stats.getSession(), run.active, coffee.shift.active, teaching(), clips.any);
+  pauseMenu.open(stats.getSession(), run.active, coffee.shift.active, teaching(), clips.any, tape.take() !== null);
 }
 
 /** Nothing carried over from the skating before: rank, letters, stale tricks */
@@ -503,6 +526,7 @@ function setLight(): void { timeOfDay.set(run.active && boards.daily ? boards.da
 function placeAt(spot: { x: number; y: number; z: number; yaw: number }): void {
   riderMode.resetToSpawn(spot, spot.yaw);
   ghost.cut();
+  tape.cut();
   gaps.forget();
   cityTricks.forget();
   endGrind();
@@ -618,7 +642,8 @@ const pauseMenu = new PauseMenu(places.map(({ id, name }) => ({ id, name })), {
   onRun: () => { if (run.active) runAgain(); else startRun(); },
   onEndRun: () => { dropCombo(); dropRun(); play(); },
   onShift: () => { if (!coffee.shift.active) { startShift(null); return; } dropCombo(); play(); finishShift(); },
-  onClip: () => { if (!clips.best) return; pauseMenu.hide(); clipScreen.open(clips.best); },
+  onClip: () => { if (!clips.best) return; pauseMenu.hide(); clipScreen.open(clips.best, () => pauseMenu.show()); },
+  onReplay: () => { pauseMenu.hide(); if (!openReplay(() => pauseMenu.show())) pauseMenu.show(); },
   onBoards: () => openFrom(pauseMenu, boardsMenu),
   onGoals: () => openFrom(pauseMenu, goalsMenu),
   onCustomize: () => { openFrom(pauseMenu, customizeMenu, 'rider'); void makePortraits(); },
@@ -654,7 +679,99 @@ const mainMenu = new MainMenu(zoneChoices, zone.id, {
     placeAt(homeOf(zone.region));
   },
 });
-const clipScreen = new ClipScreen(() => pauseMenu.show());
+const clipScreen = new ClipScreen();
+
+/** Set while the replay is on, to where it goes back to */
+let afterReplay: (() => void) | null = null;
+/** The game's own picture, to return to */
+const _shotAt = new THREE.Vector3(), _shotWay = new THREE.Quaternion();
+let _shotFov = 60;
+const replayScreen: ReplayScreen = new ReplayScreen({
+  onPlay: () => { if (replay.ended) replay.seek(replay.take!.from); replay.playing = !replay.playing; },
+  onSeek: (time) => { replay.playing = false; replay.seek(time); },
+  onSpeed: (speed) => { replay.speed = speed; },
+  onView: (view) => { if (view === 'free') replay.camera.takeOver(followCam.camera, replay.middle); else replay.camera.view = view; },
+  onTurn: (x, y) => { if (shoot.running) return; replay.camera.takeOver(followCam.camera, replay.middle); replay.camera.turn(x, y); },
+  onZoom: (by) => { if (shoot.running) return; replay.camera.takeOver(followCam.camera, replay.middle); replay.camera.zoom(by); },
+  onSave: filmReplay,
+  onBack: () => {
+    if (shoot.running) { shoot.drop(); replayScreen.saving = false; replay.playing = false; return; }
+    closeReplay();
+  },
+}, ClipCamera.kind !== null);
+
+/** False with nothing to show. The game is stopped already */
+function openReplay(back: () => void): boolean {
+  if (!replay.open(cars)) return false;
+  afterReplay = back;
+  _shotAt.copy(followCam.camera.position);
+  _shotWay.copy(followCam.camera.quaternion);
+  _shotFov = followCam.camera.fov;
+  boardTrail.clear();
+  ghost.hide();
+  hud.setVisible(false);
+  replayScreen.open(replay.take!);
+  engine.resume();
+  return true;
+}
+
+function closeReplay(): void {
+  const back = afterReplay!, cam = followCam.camera;
+  afterReplay = null;
+  replayScreen.hide();
+  replay.close();
+  stopLoops();
+  engine.pause();
+  hud.setVisible(true);
+  // The picture the menu lies over is the one the game stopped on
+  cam.position.copy(_shotAt);
+  cam.quaternion.copy(_shotWay);
+  cam.fov = _shotFov;
+  cam.clearViewOffset();
+  cam.updateProjectionMatrix();
+  const { feet, yaw } = riderMode.pose();
+  _focus.set(feet.x, feet.y + 0.9, feet.z);
+  shadeGround(feet, yaw);
+  city?.follow();
+  surround();
+  composer.render(1 / 60);
+  back();
+}
+
+/** Plays it from the start, and makes a video of that */
+function filmReplay(): void {
+  const { from, links, score } = replay.take!;
+  const started = shoot.start(links, score, (clip) => {
+    replayScreen.saving = false;
+    if (!clip || !afterReplay) return;
+    replayScreen.hide();
+    stopLoops();
+    engine.pause();
+    clipScreen.open(clip, () => { replayScreen.show(); engine.resume(); });
+  });
+  if (!started) return;
+  replayScreen.saving = true;
+  replay.seek(from);
+  replay.playing = true;
+}
+
+function updateReplay(delta: number): void {
+  const { innerWidth: w, innerHeight: h } = window;
+  // The rider in the middle of what the bar leaves free. A video has the whole picture
+  if (shoot.running) followCam.camera.clearViewOffset();
+  else followCam.camera.setViewOffset(w, h, 0, replayScreen.covered / 2, w, h);
+  replay.update(delta, followCam.camera);
+  const { look } = replay;
+  _focus.copy(look.feet).setY(look.feet.y + 0.9);
+  shadeGround(look.feet, look.yaw);
+  const step = replay.playing ? delta * replay.speed : 0;
+  dust.update(step);
+  sparks.update(step);
+  if (!replay.playing) { grindSound?.stop(); grindSound = null; }
+  city?.follow();
+  surround();
+  replayScreen.update(replay.time, replay.playing, replay.speed, replay.camera.view);
+}
 const settingsMenu = new SettingsMenu(settings, () => closeTo(settingsMenu));
 const goalsMenu = new GoalsMenu([...zoneChoices, { id: TOWN, name: 'Around town' }], goals, gaps, save.goals, () => closeTo(goalsMenu));
 const boardsMenu = new BoardsMenu(zoneChoices, { store: boards.store, here: () => runZone().id, today: () => boards.today(), riderName: (id) => SKINS.find((s) => s.id === id)?.name ?? '' }, () => closeTo(boardsMenu));
@@ -720,6 +837,7 @@ Promise.all([
     // After the map is drawn and the scenery merged: these move
     city = createDowntownTraffic(physics.world, (id) => library.instance(id));
     cityTricks.traffic = city.traffic;
+    cars = city.traffic.vehicles.map((v) => v.vehicle.mesh);
     scene.add(...city.meshes);
     vehicleLights = new VehicleLights(city.traffic.vehicles);
     lamps = new Lamps(openWorld.lampHeads(), openWorld.floods());
@@ -824,6 +942,7 @@ const BAIL_WORDS: Record<BailReason, string> = { unfinished: 'Trick not finished
 
 /** Rider and board separate; the combo is lost. A wall hit passes the speed it was hit at */
 function bail(reason: BailReason, impactSpeed?: number, why = BAIL_WORDS[reason]): void {
+  tape.ended('fall');
   riderMode.bail(reason, impactSpeed);
   cityTricks.forget();
   endGrind();
@@ -944,6 +1063,7 @@ function cashOut(): void {
   sessionScore += score;
   run.onCombo(score, links);
   clips.banked(links, score);
+  tape.ended('combo', links, score);
   refreshScore();
   if (links > 1) {
     hud.say(`${links} trick combo`, { points: score });
@@ -1195,8 +1315,12 @@ function drawRider(delta: number, pose: ReturnType<RiderMode['pose']>): void {
   _focus.set(pose.feet.x, pose.feet.y + 0.9, pose.feet.z);
   // The middle of the body: on a wall it is out over the ramp, not above the board
   _middle.set(0, 0.9, 0).applyQuaternion(skaterModel.group.quaternion).add(pose.feet);
-  const under = contactUnder(physics.world, pose.feet.x, pose.feet.y, pose.feet.z, pose.yaw, pose.feet.y + 0.3);
-  if (under) groundShadow.update(pose.feet.x, under.y, pose.feet.z, Math.max(0, pose.feet.y - under.y), under);
+  shadeGround(pose.feet, pose.yaw);
+}
+
+function shadeGround({ x, y, z }: THREE.Vector3, yaw: number): void {
+  const under = contactUnder(physics.world, x, y, z, yaw, y + 0.3);
+  if (under) groundShadow.update(x, under.y, z, Math.max(0, y - under.y), under);
 }
 
 /** What lives around the rider, whoever is in control */
@@ -1216,7 +1340,11 @@ function updateWorld(delta: number, pickUp: boolean): void {
     showPickups();
   }
   drive(delta);
-  // Sun shadows and sky follow the rider across the city
+  surround();
+}
+
+/** Sun shadows and sky follow the rider across the city */
+function surround(): void {
   lamps?.update(_focus);
   followSun(sun, timeOfDay.sunOffset, _focus, followCam.camera);
   sky.position.copy(followCam.camera.position);
@@ -1290,6 +1418,7 @@ function updatePlay(rawDelta: number): void {
   }
   if (input.justPressed('Tab') && coffee.shift.active) hud.tag('No short cuts with coffee on your back');
   else if (input.justPressed('Tab')) { void travel(zones[(zones.indexOf(zone) + 1) % zones.length]); return; }
+  if (input.justPressed('KeyP')) { stop(); if (openReplay(play)) return; play(); }
   if (input.justPressed('KeyR')) retry();
   if (input.justPressed('KeyV')) { settings.set('view', nextView(settings.values.view)); hud.tag(`Camera: ${viewName(settings.values.view)}`); }
   if (input.justPressed('KeyC') && riderMode.mode === 'riding') { hud.tag(skater.toggleCruise() ? 'Cruising' : 'Cruise off'); did.add('cruise'); }
@@ -1317,6 +1446,7 @@ function updatePlay(rawDelta: number): void {
 
   const pose = riderMode.pose();
   drawRider(delta, pose);
+  if (city) tape.record(delta, look, cars, riding && !skater.isAirborne && skater.grindType === null, trickSystem.comboActive);
   trackZone();
   const mode = riding ? 'ride' : riderMode.mode === 'bailing' ? 'bail' : 'walk';
   followCam.grind = riding && skater.grindType !== null && settings.values.trickCamera;
@@ -1448,6 +1578,7 @@ const engine = new Engine({
       }
     }
     if (state === 'play') updatePlay(delta);
+    else if (afterReplay) updateReplay(delta);
     else if (stage) updateStage(delta, stage);
     input.update();
   },
@@ -1464,6 +1595,8 @@ const engine = new Engine({
     motionBlur.enabled = quality.has('blur') && settings.values.blur && state === 'play';
     if (motionBlur.enabled) motionBlur.movers = whatMoves(engine.delta);
     composer.render(engine.delta);
+    shoot.draw(engine.delta);
+    if (shoot.running && replay.ended) shoot.finish();
     if (state === 'play' && settings.values.clips && ready) clips.update(engine.delta, trickSystem.comboActive, riderMode.mode !== 'riding' || (!skater.isAirborne && skater.grindType === null));
   },
 });
@@ -1513,5 +1646,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { clips, renderer, composer, scene, sun, followCam, skater, riderMode, grindDetector, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, vapour, reflections, water, particles, motionBlur, lens, clouds, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { clips, tape, replay, shoot, renderer, composer, scene, sun, followCam, skater, riderMode, grindDetector, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, vapour, reflections, water, particles, motionBlur, lens, clouds, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
 }

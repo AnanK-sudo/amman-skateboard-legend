@@ -10,7 +10,10 @@ export class ClipScreen extends Screen {
   private url = '';
   private file: File | null = null;
 
-  constructor(private readonly onDone: () => void) {
+  /** Where Back goes */
+  private onDone: () => void = () => {};
+
+  constructor() {
     super('clip', 'Your clip');
     const back = () => { this.hide(); this.close(); this.onDone(); };
     this.setOnBack(back);
@@ -20,8 +23,9 @@ export class ClipScreen extends Screen {
     this.root.append(el('div.panel', null, el('h2', null, 'Your clip'), this.about, el('div.clip-row', null, this.video, el('div', null, save, this.share, button('Back', back)))));
   }
 
-  open(clip: Clip): void {
-    this.about.textContent = `${clip.links} trick combo, ${clip.score.toLocaleString('en')} points. Gone when you close the game, so save what you like.`;
+  open(clip: Clip, onDone: () => void): void {
+    this.onDone = onDone;
+    this.about.textContent = clip.links < 2 ? 'Gone when you close the game, so save what you like.' : `${clip.links} trick combo, ${clip.score.toLocaleString('en')} points. Gone when you close the game, so save what you like.`;
     this.file = new File([clip.blob], `amman-skate-${clip.score}.${clip.kind}`, { type: clip.blob.type.split(';')[0] || `video/${clip.kind}` });
     this.url = URL.createObjectURL(this.file);
     this.video.src = this.url;

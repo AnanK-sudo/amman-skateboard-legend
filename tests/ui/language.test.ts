@@ -20,6 +20,7 @@ import { Settings } from '@/core/Settings';
 import { SettingsMenu } from '@/ui/SettingsMenu';
 import { PauseMenu } from '@/ui/PauseMenu';
 import { MainMenu } from '@/ui/MainMenu';
+import { ReplayScreen } from '@/ui/ReplayScreen';
 import { TrickList } from '@/ui/TrickList';
 
 /** Left in Latin letters on purpose: keys, multipliers, ranks, the word to collect */
@@ -44,10 +45,11 @@ describe('Arabic', () => {
 
   it('has every word on the menus', () => {
     const zones = [{ id: 'street', name: 'Street Spot' }];
-    const screens = [new SettingsMenu(new Settings(), vi.fn()), new PauseMenu(zones, cb()), new MainMenu(zones, 'street', cb()), new TrickList(vi.fn()), new TrickList(vi.fn(), true)];
+    const screens = [new SettingsMenu(new Settings(), vi.fn()), new PauseMenu(zones, cb()), new MainMenu(zones, 'street', cb()), new TrickList(vi.fn()), new TrickList(vi.fn(), true), new ReplayScreen(cb(), true)];
     // Said whole, with the key in it, before it comes apart
     const around = new Set([' again', 'Let go of ']);
     expect(left(screens.flatMap((s) => wordsOf(s.root)).filter((t) => !around.has(t)))).toEqual([]);
+    expect(left(['Pause', 'Your last trick', 'Your last fall', 'Your last ride', 'Gone when you close the game, so save what you like.'])).toEqual([]);
     expect(left(['[J] again', 'Let go of [F]'])).toEqual([]);
   });
 

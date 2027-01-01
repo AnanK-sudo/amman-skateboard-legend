@@ -33,7 +33,13 @@ export const AR: Record<string, string> = {
   'Motion blur': 'غباش السرعة', 'Slow motion': 'تصوير بطيء', Hints: 'نصايح', 'Ghost of your best run': 'شبح أحسن جولة إلك', 'Record your best combo': 'صوّر أحسن كومبو',
   'Auto lowers the picture quality only when the game runs slow.': '«لحالها» بتنزّل جودة الصورة بس لما اللعبة تبطّئ.',
 
+  // --- Replay ---
+  Replay: 'الإعادة', 'Watch the replay': 'شوف الإعادة', 'Watch the last trick again': 'شوف آخر حركة كمان مرة',
+  Play: 'شغّل', Half: 'نص السرعة', Slow: 'بطيء', Follow: 'وراه', Tripod: 'واقفة مكانها', 'On the board': 'عند اللوح', Free: 'على كيفك',
+  'Your last trick': 'آخر حركة إلك', 'Your last fall': 'آخر وقعة إلك', 'Your last ride': 'آخر مشوار إلك',
+
   // --- Clip ---
+  'Gone when you close the game, so save what you like.': 'بروح لما تسكّر اللعبة، فاحفظ اللي بعجبك.',
   'Save the video': 'احفظ الفيديو', Share: 'شاركه', 'Clip kept: see Pause': 'الفيديو انحفظ: بتلاقيه لما توقّف اللعبة',
   '{} trick combo, {} points. Gone when you close the game, so save what you like.': 'كومبو {حركتين|حركات|حركة}، {2:} نقطة. بروح لما تسكّر اللعبة، فاحفظ اللي بعجبك.',
 
