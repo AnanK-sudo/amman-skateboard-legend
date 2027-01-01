@@ -23,7 +23,7 @@ import { MainMenu } from '@/ui/MainMenu';
 import { TrickList } from '@/ui/TrickList';
 
 /** Left in Latin letters on purpose: keys, multipliers, ranks, the word to collect */
-const LATIN = /\[[^\]]*\]|\((?:[KFJWASD]|Shift)[^)]*\)|\bx ?\d|\bK\b|D إلى S\+|A-M-M-A-N|SHABAB|English/g;
+const LATIN = /\[[^\]]*\]|\((?:[KFJWASD]|Shift)[^)]*\)|\bx ?\d|\bK\b|D لـ S\+|A-M-M-A-N|SHABAB|English/g;
 const left = (texts: Iterable<string>) => [...new Set([...texts].map(toArabic).filter((t) => /[A-Za-z]/.test(t.replace(LATIN, ''))))];
 const cb = () => new Proxy({}, { get: () => vi.fn() }) as never;
 
@@ -67,8 +67,8 @@ describe('Arabic', () => {
     expect(toArabic('2 trick combo')).toBe('كومبو حركتين');
     expect(toArabic('5 trick combo')).toBe('كومبو 5 حركات');
     expect(toArabic('12 trick combo')).toBe('كومبو 12 حركة');
-    expect(toArabic('Goal done: Flip It, JD 5')).toBe('تحقق الهدف: اقلبها، 5 د.أ');
-    expect(toArabic('Double Kickflip + 50-50 + Manual')).toBe('كيك فليب مزدوج + 50-50 + مانيوال');
+    expect(toArabic('Goal done: Flip It, JD 5')).toBe('خلّصت الهدف: اقلبها، 5 دينار');
+    expect(toArabic('Double Kickflip + 50-50 + Manual')).toBe('كيك فليب دبل + 50-50 + مانيوال');
     expect(toArabic('12,000')).toBe('12,000');
     expect(toArabic('ABDOUN42')).toBe('ABDOUN42');
   });
@@ -81,6 +81,11 @@ describe('Arabic', () => {
       placeText({ made: null } as never), placeText({ made: { rank: 2, period: 'week' }, ahead: { points: 300, mine: false, name: 'Teta' } } as never), placeText({ made: { rank: 3, period: 'all' }, ahead: { points: 300, mine: true } } as never),
       beatText(0, 0, { run: 0, combo: 0 } as never, false), beatText(500, 0, before as never, true), beatText(5000, 900, before as never, false), beatText(5000, 900, { run: 0, combo: 0 } as never, true),
     ])).toEqual([]);
+  });
+
+  it('speaks as people do in Amman, not as a book does', () => {
+    const fusha = /(?<![\u0600-\u06FF])(?:الآن|سوف|لم|لن|ليس|ليست|هذا|هذه|ذلك|الذي|التي|حيث|أين|ماذا|لماذا|اضغط|المس|نفّذ|انعطف|اذهب|أيضاً|فقط|أفضل|شيء|شيئاً|جدار|الجدار|من دون|يمكنك|عندما|لكي)(?![\u0600-\u06FF])/;
+    expect(Object.values(AR).filter((ar) => fusha.test(ar))).toEqual([]);
   });
 
   it('leaves no gap in a translation', () => {
@@ -107,8 +112,8 @@ describe('the page in Arabic', () => {
     document.body.append(line);
     document.querySelector('p')!.textContent = 'Shop';
     await Promise.resolve();
-    expect(line.textContent).toBe('اضغط W باستمرار لتنطلق');
-    expect(document.querySelector('p')!.textContent).toBe('المتجر');
+    expect(line.textContent).toBe('ضلّك كابس W عشان تمشي');
+    expect(document.querySelector('p')!.textContent).toBe('المحل');
     expect(document.documentElement.lang).toBe('ar');
   });
 });
