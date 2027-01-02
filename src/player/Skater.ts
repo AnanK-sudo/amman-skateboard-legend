@@ -3,7 +3,7 @@ import * as CANNON from 'cannon-es';
 import { PushCycle, type PushPhase } from './anim/PushCycle';
 import { RIDER_PROBE, STEP_HEIGHT, groundHit, resolveWalls, sampleContact, type Contact } from './physicsRays';
 import { slopeAccel, takeoffVelocity, equivalentDrop, PUSH_MAX_PITCH, VERT_PITCH, LAUNCH_BEND } from './slope';
-import { TRICKS, withMoreTurns } from './tricks/catalog';
+import { TRICKS, TRICK_LIST, withMoreTurns } from './tricks/catalog';
 import { MOVES, isSignature, moveFor, moveTurned } from './tricks/moves';
 import { progressWithMoreTurns } from './anim/flipCurve';
 import { ManualBalance } from './tricks/ManualBalance';
@@ -141,6 +141,16 @@ const DROP_IN_MAX = 7;
 /** Just past the coping, where the wheels meet the face */
 const OVER_LIP = 0.03;
 const GRAB_IN = 0.12;
+/** A trick after another in the same air: how much air a flip and a grab need, what is kept for the landing, and how much faster the first may finish */
+const CHAIN_FLIP = 0.28;
+const CHAIN_GRAB = 0.3;
+const CHAIN_SPARE = 0.05;
+const HURRY_MOST = 2.2;
+/** Shortest time between two grinds on the same rail */
+const SWAP_AFTER = 0.25;
+/** Walls one air can go between */
+const WALLS_AN_AIR = 3;
+const GRINDS = TRICK_LIST.filter((t) => t.family === 'grind' && t.dir).map((t) => t.id);
 const MANUAL_MIN_SPEED = 0.5;
 /** Good wheels on smooth ground: share of the speed lost each second, and a little more that stops a slow board in the end */
 const ROLL_DRAG = 0.05;
@@ -258,8 +268,8 @@ export class Skater {
   private _slopeRoll = 0;
   /** The wall being ridden: its normal, and which side of the rider it is on (1 right) */
   private wall: { x: number; z: number; side: 1 | -1; time: number } | null = null;
-  /** One wall ride an air */
-  private wallSpent = false;
+  /** The walls ridden in this air; never the same one twice running */
+  private walls: { x: number; z: number }[] = [];
   private popGrace = 0;
   /** Sideways speed in the air after letting go of a rail */
   private driftX = 0;
@@ -304,7 +314,7 @@ export class Skater {
   /** 1 turns left, -1 right */
   private moveSide = 1;
   private movedTurns = 0;
-  private queuedMove: { signature: boolean; twist: number; left: number; plant: boolean } | null = null;
+  private queuedMove: { signature: boolean; twist: number; forward: boolean; left: number; plant: boolean } | null = null;
   private moveResult: MoveResult | null = null;
   private plantY: number | null = null;
 
@@ -337,6 +347,12 @@ export class Skater {
   private flipId: string | null = null;
   private flipTimer = 0;
   private flipDuration = 0.5;
+  /** Asked for while another trick was still going: starts as soon as the feet, or the hand, are free */
+  private nextTrick: { id: string; grab: boolean; tapped: boolean } | null = null;
+  /** How much faster the flip before it finishes */
+  private hurry = 1;
+  private chained = false;
+  private swapLeft = 0;
   private ollieTimer = -1;
   private ollieDuration = 0.5;
   private grabId: string | null = null;
@@ -547,7 +563,7 @@ export class Skater {
 
   /** J again in the middle of a flip: one more turn, and it takes longer */
   addFlipTurn(): boolean {
-    const more = this.flipId && this.flipTimer < this.flipDuration * FLIP_CATCH ? withMoreTurns(this.flipId) : null;
+    const more = !this.nextTrick && this.flipId && this.flipTimer < this.flipDuration * FLIP_CATCH ? withMoreTurns(this.flipId) : null;
     if (!more) return false;
     const from = Number(more.slice(-1)) - 1;
     const progress = progressWithMoreTurns(this.flipTimer / this.flipDuration, from, from + 1);
@@ -559,11 +575,84 @@ export class Skater {
   }
 
   /**
+   * J in the air. A flip at once if the feet are free; the same flip again, or J alone, adds a turn to the one going;
+   * another one is thrown as soon as this one is caught. aimed: a direction was held
+   */
+  pressFlip(id: string, aimed: boolean): 'now' | 'next' | null {
+    // One more without the time for it would throw away what is already landed
+    if (this.airTricks.length > 0 && !this.flipId && this.flightLeft < CHAIN_FLIP) return null;
+    if (this.startFlip(id)) return 'now';
+    const going = this.flipId && (TRICKS[this.flipId].base ?? this.flipId);
+    if ((!aimed || going === id) && this.addFlipTurn()) return 'now';
+    return this.chain(id, false) ? 'next' : null;
+  }
+
+  /** L in the air: now, or as soon as the feet have caught the board */
+  pressGrab(id: string): boolean { return this.startGrab(id) || this.chain(id, true); }
+
+  /** Lines a trick up behind the one going, if there is the air for both: it never costs the landing */
+  private chain(id: string, grab: boolean): boolean {
+    if (!this.airborne || this.wall || this.nextTrick || (!this.flipId && !this.grabId) || (this.moveId && grab)) return false;
+    const before = this.flipId ? Math.max(0, this.flipDuration * FLIP_CATCH - this.flipTimer) : GRAB_IN - Math.max(0, this.grabReleaseTimer);
+    const room = this.flightLeft - CHAIN_SPARE - (grab ? CHAIN_GRAB : CHAIN_FLIP);
+    if (room < before / (this.flipId ? HURRY_MOST : 1)) return false;
+    this.hurry = this.flipId ? Math.max(1, before / Math.max(room, 1e-3)) : 1;
+    this.releaseGrab();
+    this.nextTrick = { id, grab, tapped: false };
+    return true;
+  }
+
+  private playNext(): void {
+    const next = this.nextTrick;
+    this.nextTrick = null;
+    this.hurry = 1;
+    if (!next) return;
+    this.chained = next.grab ? this.startGrab(next.id) : this.startFlip(next.id);
+    if (next.tapped) this.releaseGrab();
+  }
+
+  /** True once, when a trick that was waiting for the one before it has begun */
+  consumeChained(): boolean { const c = this.chained; this.chained = false; return c; }
+
+  /** L on a rail: over into another grind, without leaving it. null: whichever comes next */
+  swapGrind(to: string | null): boolean {
+    const now = this._grindType;
+    if (now === null || this.airborne || this.swapLeft > 0) return false;
+    const id = to && to !== now ? to : GRINDS[(GRINDS.indexOf(now) + 1) % GRINDS.length];
+    this._grindType = id;
+    this.swapLeft = SWAP_AFTER;
+    // The weight comes back over the board. The key that chose the grind does not lean yet
+    this.balance.nudge(-this.balance.value / 2);
+    this.leanReady = { plus: false, minus: false };
+    this.started.push(id);
+    return true;
+  }
+
+  /** L, or Q and E, in a manual: half way round on two wheels and down onto the other pair */
+  pivot(): boolean {
+    if (!this.manualId || this.revertTimer >= 0) return false;
+    this.manualId = this.manualId === 'manual' ? 'nose_manual' : 'manual';
+    this.revertTimer = 0;
+    this._fakie = !this._fakie;
+    this.balance.start(this.manualLevel + 1, this.rider.manualCalm);
+    this.leanReady = { plus: false, minus: false };
+    this.started.push('pivot');
+    return true;
+  }
+
+  /**
    * K: the move for where the rider is, now or within a moment. On the way up a quarter pipe it waits
    * for the lip. consumeMove says what came of it.
    */
-  pressMove(signature: boolean, twist: number): void {
+  pressMove(signature: boolean, twist: number, forward = false): void {
     if (this.manualId || this.moveId || this.stall || this.towed) return;
+    if (this.wall) {
+      this.leaveWall(true);
+      const { min, max } = MOVES.wall_flip, time = this.flightLeft * 0.9;
+      if (time < min) this.moveResult = 'short';
+      else this.beginMove('wall_flip', Math.min(time, max), 0);
+      return;
+    }
     if (this._grindType !== null) {
       if (MOVE_GRINDS.includes(this._grindType)) return;
       const id = moveFor('rail', signature);
@@ -573,7 +662,7 @@ export class Skater {
       return;
     }
     const plant = !this.airborne && this.pitch > PLANT_PITCH;
-    this.queuedMove = { signature, twist, left: MOVE_EARLY, plant };
+    this.queuedMove = { signature, twist, forward, left: MOVE_EARLY, plant };
   }
 
   consumeMove(): MoveResult | null { const r = this.moveResult; this.moveResult = null; return r; }
@@ -584,7 +673,7 @@ export class Skater {
     if (this.flipId) return;
     this.queuedMove = null;
     const left = this.flightLeft;
-    const place = this.offPipe || left > BIG_AIR ? (q.twist ? 'bigAirTwist' : 'bigAir') : 'ollie';
+    const place = this.offPipe || left > BIG_AIR ? (q.forward ? (q.twist ? 'bigAirRoll' : 'bigAirForward') : q.twist ? 'bigAirTwist' : 'bigAir') : 'ollie';
     const id = moveFor(place, q.signature);
     const { min, max } = MOVES[id];
     if (left * 0.97 < min) { this.moveResult = 'short'; return; }
@@ -612,11 +701,14 @@ export class Skater {
   /** Pops if grounded; ignored while another flip is still turning */
   startFlip(id: string, popVelocity = FLIP_POP * this.rider.pop): boolean {
     // In a somersault the board can flip as well
-    if (this.flipId || this.manualId || this.grabId || (this.moveId && !(this.airborne && MOVES[this.moveId].flips))) return false;
+    if (this.flipId || this.manualId || this.grabId || (this.moveId && !(this.airborne && (MOVES[this.moveId].flips || MOVES[this.moveId].rolls)))) return false;
+    // Kicked off the wall with it
+    if (this.wall) this.leaveWall(true);
     if (!this.airborne) this.pop(popVelocity, false);
     this.flipId = id;
     this.flipTimer = 0;
-    this.flipDuration = this.stretchedDuration();
+    this.hurry = 1;
+    this.flipDuration = this.airTricks.length > 0 ? THREE.MathUtils.clamp(this.flightLeft * 0.85, CHAIN_FLIP, 0.8) : this.stretchedDuration();
     this.airTricks.push(id);
     return true;
   }
@@ -638,6 +730,7 @@ export class Skater {
   }
 
   releaseGrab(): void {
+    if (this.nextTrick?.grab) this.nextTrick.tapped = true;
     if (this.grabId && this.grabHeldNow) {
       this.grabHeldNow = false;
       this.grabReleaseTimer = 0;
@@ -654,17 +747,18 @@ export class Skater {
 
   /**
    * Shift: sets a manual down, or starts one. In the air it waits for the landing, and just before or
-   * after landing back on a quarter pipe it is a revert.
+   * after landing back on a quarter pipe it is a revert. 'revert' asks for one anywhere.
    */
   pressShift(manualId: string): void {
     if (this.endManual() || this._grindType !== null || this.stall || this.towed) return;
     if (this.airborne) this.queuedShift = { id: manualId, left: SHIFT_EARLY };
-    else if (this.revertLeft > 0) this.revert();
+    else if (this.revertLeft > 0 || manualId === 'revert') this.revert();
     else if (this.startManual(manualId)) this.started.push(manualId);
   }
 
   /** The board turns around under the same direction of travel */
   private revert(): void {
+    if (this.revertTimer >= 0 || this._speed < MANUAL_MIN_SPEED) return;
     this.revertLeft = 0;
     this.revertTimer = 0;
     this._fakie = !this._fakie;
@@ -815,7 +909,10 @@ export class Skater {
     this.drop.left = 0;
     this.towed = false;
     this.wall = null;
-    this.wallSpent = false;
+    this.walls = [];
+    this.nextTrick = null;
+    this.hurry = 1;
+    this.chained = false;
     this.flipId = null;
     this.grabId = null;
     this.grabHeldNow = false;
@@ -886,6 +983,7 @@ export class Skater {
 
   private step(delta: number, input: SkaterInput): void {
     this.drop.left = Math.max(0, this.drop.left - delta);
+    this.swapLeft = Math.max(0, this.swapLeft - delta);
     if (!input.stall) this.stallSpent = false;
     if (this.stall) { this.holdStall(delta, input); return; }
     if (input.stall && this.catchCoping(input.stall)) return;
@@ -1152,10 +1250,10 @@ export class Skater {
     if (this.moveId && (this.moveTimer += delta) >= this.moveDuration) this.endMove();
     if (this.flipId) {
       const before = this.flipTimer;
-      this.flipTimer += delta;
+      this.flipTimer += delta * this.hurry;
       const at = this.flipDuration * FLIP_CATCH;
       if (before < at && this.flipTimer >= at) this.caught = this.flipId;
-      if (this.flipTimer >= this.flipDuration) this.flipId = null;
+      if (this.flipTimer >= (this.nextTrick ? at : this.flipDuration)) { this.flipId = null; this.playNext(); }
     }
     if (this.ollieTimer >= 0) {
       this.ollieTimer += delta;
@@ -1167,7 +1265,7 @@ export class Skater {
         if (this.grabTimer > GRAB_IN) this.grabTicksTotal += delta * 10;
       } else {
         this.grabReleaseTimer += delta;
-        if (this.grabReleaseTimer >= GRAB_IN) { this.grabId = null; this.grabReleaseTimer = -1; }
+        if (this.grabReleaseTimer >= GRAB_IN) { this.grabId = null; this.grabReleaseTimer = -1; this.playNext(); }
       }
     }
     if (this.manualId) {
@@ -1368,17 +1466,19 @@ export class Skater {
   }
 
   private catchWall(): void {
-    if (this.wallSpent || this.offPipe || this.flipId || this.grabId || this.moveId || this._speed < GRIND_MIN_ENTRY) return;
+    if (this.walls.length >= WALLS_AN_AIR || this.offPipe || this.flipId || this.grabId || this.moveId || this._speed < GRIND_MIN_ENTRY) return;
     for (const side of [1, -1] as const) {
       const w = this.wallBeside(side, WALL_REACH / WALL_ALONG);
-      if (!w) continue;
+      const last = this.walls[this.walls.length - 1];
+      if (!w || (last && last.x * w.x + last.z * w.z > 0.5)) continue;
       const facing = Math.sin(this._yaw) * w.x + Math.cos(this._yaw) * w.z;
       // Leaving it, or straight into it
       if (facing > 0.1 || facing < -Math.sqrt(1 - WALL_ALONG ** 2) || w.gap * Math.sqrt(1 - facing ** 2) > WALL_REACH) continue;
       // Along the wall, the way the rider was going
       this._yaw = Math.atan2(-w.z * side, w.x * side);
       this.wall = { x: w.x, z: w.z, side, time: 0 };
-      this.wallSpent = true;
+      this.walls.push({ x: w.x, z: w.z });
+      this.driftX = this.driftZ = 0;
       this.verticalVel = THREE.MathUtils.clamp(this.verticalVel, WALL_LIFT, WALL_LIFT * 1.8);
       this._spinAngle = 0;
       this.started.push('wallride');
@@ -1391,17 +1491,22 @@ export class Skater {
     wall.time += delta;
     const jump = input.ollieHeld && !this.wasOllieHeld;
     if (!w || jump || !input.wallHeld || wall.time > WALL_TIME * this.rider.wallTime || !this.airborne) {
-      this.wall = null;
-      const push = jump ? WALL_PUSH : 1;
-      this.driftX = wall.x * push;
-      this.driftZ = wall.z * push;
-      if (jump && this.airborne) { this.verticalVel = FLIP_POP * this.rider.pop; this.ollied = true; }
+      this.leaveWall(jump);
       return;
     }
     // Drawn in until the wheels are on it
     const off = (w.gap - RIDER_PROBE.radius - WALL_GAP) * Math.min(1, 12 * delta);
     this.body.position.x -= wall.x * off;
     this.body.position.z -= wall.z * off;
+  }
+
+  /** jump: kicked off it, up and away */
+  private leaveWall(jump: boolean): void {
+    const { x, z } = this.wall!, push = jump ? WALL_PUSH : 1;
+    this.wall = null;
+    this.driftX = x * push;
+    this.driftZ = z * push;
+    if (jump && this.airborne) { this.verticalVel = FLIP_POP * this.rider.pop; this.ollied = true; }
   }
 
   private pop(velocity: number, ollie: boolean): void {
@@ -1481,7 +1586,9 @@ export class Skater {
     this.floating = !this.airborne && this._speed > FLOAT_SPEED && velocity > FLOAT_UP;
     this.slideSide = this.slideAt = 0;
     this.fromFakie = this._fakie;
-    this.wallSpent = false;
+    this.walls = [];
+    this.nextTrick = null;
+    this.hurry = 1;
     this.offPipe = false;
     this.airTurn = 0;
     this.bigMoment = 'gone';
@@ -1543,6 +1650,8 @@ export class Skater {
     this._speed = Math.abs(alongSurface);
     this.pitch = alongSurface < 0 ? -p : p;
     this.flipId = null;
+    this.nextTrick = null;
+    this.hurry = 1;
     this.grabId = null;
     this.grabHeldNow = false;
     this.ollieTimer = -1;

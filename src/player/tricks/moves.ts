@@ -2,15 +2,17 @@
  * The K moves. Where the rider is picks the move, and a full special meter swaps in its signature version.
  * Scores and names are in the catalog; this is how long each takes and how the body turns.
  */
-export type MovePlace = 'bigAir' | 'bigAirTwist' | 'lip' | 'rail' | 'ollie';
+export type MovePlace = 'bigAir' | 'bigAirTwist' | 'bigAirForward' | 'bigAirRoll' | 'lip' | 'rail' | 'ollie';
 
 export interface MoveDef {
   /** Shortest time it can be done in; with less air than this left it is refused */
   min: number;
   /** With plenty of air it takes this long */
   max: number;
-  /** Somersaults, backward */
+  /** Somersaults, backward; below 0 forward */
   flips?: number;
+  /** Turns over the side, like a barrel */
+  rolls?: number;
   /** Half turns of rider and board together */
   halfTurns?: number;
   /** Radians the whole rider lays over to the side at the middle of the move */
@@ -24,6 +26,10 @@ export interface MoveDef {
 export const MOVES: Record<string, MoveDef> = {
   backflip:      { min: 0.6,  max: 1.0,  flips: 1 },
   mctwist:       { min: 0.75, max: 1.15, flips: 1, halfTurns: 3 },
+  front_flip:    { min: 0.6,  max: 1.0,  flips: -1 },
+  barrel_roll:   { min: 0.65, max: 1.05, rolls: 1 },
+  // Kicked off a wall, which throws no higher than an ollie
+  wall_flip:     { min: 0.45, max: 0.7,  flips: 1 },
   handplant:     { min: 0.95, max: 0.95, plant: true, halfTurns: 1 },
   body_varial:   { min: 0.36, max: 0.6,  bodyTurns: 1 },
   seven_hills:   { min: 0.85, max: 1.3,  flips: 2 },
@@ -35,6 +41,8 @@ export const MOVES: Record<string, MoveDef> = {
 const AT: Record<MovePlace, [normal: string, signature: string]> = {
   bigAir:      ['backflip', 'seven_hills'],
   bigAirTwist: ['mctwist', 'amman_900'],
+  bigAirForward: ['front_flip', 'seven_hills'],
+  bigAirRoll:  ['barrel_roll', 'amman_900'],
   lip:         ['handplant', 'citadel_plant'],
   rail:        ['bluntslide', 'darkslide'],
   ollie:       ['body_varial', 'qahwa_flip'],
@@ -82,7 +90,7 @@ export function bodyTurn(id: string, progress: number): BodyTurn {
   return {
     ...NONE,
     pitch: (m.flips ?? 0) * Math.PI * 2 * s,
-    roll: (m.layOver ?? 0) * Math.sin(Math.PI * s),
+    roll: (m.layOver ?? 0) * Math.sin(Math.PI * s) + (m.rolls ?? 0) * Math.PI * 2 * s,
     body: (m.bodyTurns ?? 0) * Math.PI * 2 * s,
   };
 }

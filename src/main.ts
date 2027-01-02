@@ -24,7 +24,7 @@ import { GAPS, GapTracker } from '@/world/gaps';
 import { HEIGHTS, Settings } from '@/core/Settings';
 import { AudioManager } from '@/core/AudioManager';
 import { panOf } from '@/core/hearing';
-import { Skater, type SkaterInput } from '@/player/Skater';
+import { Skater, trickName, type SkaterInput } from '@/player/Skater';
 import { RiderMode } from '@/player/RiderMode';
 import { SafeSpot } from '@/player/SafeSpot';
 import { CityTricks } from '@/player/city/CityTricks';
@@ -124,6 +124,7 @@ import { CustomizeMenu } from '@/ui/CustomizeMenu';
 import { SettingsMenu } from '@/ui/SettingsMenu';
 import { GoalsMenu } from '@/ui/GoalsMenu';
 import { TrickList } from '@/ui/TrickList';
+import { NEW_TRICK_PAYS, TrickBook } from '@/progression/TrickBook';
 import { ResultScreen } from '@/ui/ResultScreen';
 import { ShiftScreen } from '@/ui/ShiftScreen';
 import { jd } from '@/ui/CoffeeHud';
@@ -313,6 +314,7 @@ goals.loadProgress(save.progress);
 const unlockManager = new UnlockManager(save.completedChallenges);
 const today = new TodayGoals(save.today);
 const wallet = new Wallet(save.purse, save.unlockedBoards);
+const book = new TrickBook(save.tricks);
 void boards.importShift(save.coffee.best, 0).catch(() => {});
 /** What the rider wears, rides and leaves behind them */
 function dressUp({ worn, board: deck }: { worn: Worn; board: string }): void {
@@ -393,6 +395,9 @@ const hints = touch ? new Hints([
   { text: 'In the air, slide sideways to spin', done: () => did.has('spin') },
   { text: '[Shift] rolls on two wheels', done: () => did.has('manual') },
   { text: 'Off a ramp, tap [K] in the air', done: () => did.has('move') },
+  { text: 'Hold [J] and flick it a way: another flip', done: () => did.has('flicked') },
+  { text: 'Tap [J] and then [L] in one jump', done: () => did.has('chain') },
+  { text: 'On a rail, tap [L] to change the grind', done: () => did.has('swap') },
   { text: 'Pause to try a two-minute run', done: () => did.has('run') },
 ], true, 'anan_skate_hints_touch') : new Hints([
   { text: '[W] to push, [A] [D] to steer', done: () => did.has('push') },
@@ -402,6 +407,8 @@ const hints = touch ? new Hints([
   { text: 'Hold [F] beside a rail or ledge to grind, balance with [A] [D]', done: () => did.has('grind') },
   { text: '[Shift] lifts into a manual. Balance with [W] [S]', done: () => did.has('manual') },
   { text: 'Link different tricks before the bar runs out: each one multiplies', done: () => did.has('combo') },
+  { text: 'In one jump, press [J] and then [A] + [J] or [L]: two tricks', done: () => did.has('chain') },
+  { text: 'On a rail or in a manual, press [L] to change the trick', done: () => did.has('swap') },
   { text: 'Ride straight up a quarter pipe holding [F] to stop on the edge. Let go to drop back in', done: () => did.has('stall') },
   { text: 'Go up a quarter pipe and press [K] in the air', done: () => did.has('move') },
 ]);
@@ -874,7 +881,7 @@ const trickList: TrickList = new TrickList(() => {
   if (!listFromRide) { closeTo(trickList); return; }
   listFromRide = false;
   play();
-}, onPhone);
+}, onPhone, () => book.landed);
 const result = new ResultScreen({ onAgain: () => { result.hide(); runAgain(); }, onDone: play, onTag: (text) => boards.rename(text) });
 
 const shiftResult = new ShiftScreen({ onAgain: () => { shiftResult.hide(); startShift(null); }, onDone: play });
@@ -1018,6 +1025,8 @@ function wallBeside(side: 1 | -1): number | null {
 const GRIND_METRE = 30;
 const MANUAL_SECOND = 120;
 const STALL_SECOND = 260;
+/** Each revert leaves this much of the time a combo stays open */
+const REVERT_TIRES = 0.8;
 
 /** Room kept between a vehicle and the middle of the rider, and the speed at which its nose knocks them down */
 const RIDER_WIDTH = 0.32;
@@ -1143,6 +1152,11 @@ function reportLanded(big = false): void {
     if (/_[23]$/.test(t.ids[0])) goals.onTrickLanded('double');
     stats.onTrickLanded();
     style.land(t.ids[0], t.points);
+    if (book.add(t.ids[0])) {
+      wallet.earn(NEW_TRICK_PAYS);
+      showMoney(true);
+      hud.tag(`New trick: ${trickName(t.ids[0])}, JD ${NEW_TRICK_PAYS}`, 'green', 2.5);
+    }
     if (signature && word.land(t.ids[0], run.active) && word.held) { hud.tag(`${WORD}: special is on the house`, 'gold', 3); audio.playSpecial(); }
     runGoals.landed(t, skater.position, zone.id);
     // A stall or a grind may have earned a fraction more already
@@ -1184,6 +1198,9 @@ function showGoals(): void {
   // One of the day's among them, first when it has just moved: a phone shows only the first
   const left = today.list.filter((t) => !t.done), day = left.find((t) => t.goal.id === today.lately) ?? left[0];
   if (day) list.splice(day.goal.id === today.lately ? 0 : 1, 0, { id: `today_${day.goal.id}`, text: `Today: ${day.goal.text}`, progress: day.progress, target: day.goal.target, combo: false });
+  // And a trick never landed yet, with its keys, so there is always something new to go for
+  const fresh = book.next();
+  if (fresh) list.splice(2, 0, { id: `book_${fresh.id}`, text: `New to you: ${fresh.name} (${fresh.keys})`, progress: 0, target: 1, combo: false });
   hud.setGoals(list);
 }
 
@@ -1265,19 +1282,30 @@ function ride(delta: number): void {
   const presses = readTricks(touch?.tricks(input) ?? input);
   // On the ground J charges and flips on release (in Skater); in the air it flips at once
   // J again in the middle of a flip adds a turn
-  if (presses.flip && skater.isAirborne && (skater.startFlip(presses.flip) || skater.addFlipTurn())) { audio.playFlipSwoosh(); did.add('flip'); }
-  if (presses.move) skater.pressMove(special.ready, presses.move.twist);
-  if (presses.step && skater.isGrounded) { if (skater.startStep(presses.step)) { audio.playOlliePop(); haptics.feel('pop'); did.add('step'); } }
-  else if (presses.grab) skater.startGrab(presses.grab);
+  if (presses.flip && skater.isAirborne) {
+    const flipped = skater.pressFlip(presses.flip, presses.aimed);
+    if (flipped === 'now') { audio.playFlipSwoosh(); did.add('flip'); }
+    else if (flipped === 'next') did.add('chain');
+  }
+  if (presses.move) skater.pressMove(special.ready, presses.move.twist, presses.move.forward);
+  // On a rail and on two wheels L changes one trick into another
+  const railed = skater.grindType !== null || skater.manualTrick !== null;
+  if (presses.swap && railed) {
+    if (skater.swapGrind(presses.swap.to) || skater.pivot()) { audio.playCatch(); haptics.feel('catch'); did.add('swap'); }
+  } else if (presses.step && skater.isGrounded) { if (skater.startStep(presses.step)) { audio.playOlliePop(); haptics.feel('pop'); did.add('step'); } }
+  else if (presses.grab) skater.pressGrab(presses.grab);
   if (presses.grabReleased) skater.releaseGrab();
   // Shift lifts into a manual and sets it down again, or reverts on a quarter pipe
   skater.manualLevel = trickSystem.manualsInCombo;
   if (presses.manual) skater.pressShift(presses.manual);
+  // Q and E spin in the air; on the ground the same turn is a revert, and on two wheels a pivot
+  if (skater.isGrounded && (input.justPressed('KeyQ') || input.justPressed('KeyE')) && !skater.pivot()) skater.pressShift('revert');
   const wasGrounded = skater.isGrounded;
   _takeoff.copy(skater.position).sub(zone.region.offset);
   skater.chest = skaterModel.chestSide > 0 ? 1 : -1;
   skater.update(delta, readInput(presses.flipHeld, presses.stall));
   if (skater.consumeFlipPop()) { audio.playOlliePop(); haptics.feel('pop'); audio.playFlipSwoosh(); did.add('flip'); }
+  if (skater.consumeChained()) audio.playFlipSwoosh();
   if (wasGrounded && skater.isAirborne && input.justReleased('Space')) { audio.playOlliePop(); haptics.feel('pop'); did.add('ollie'); }
   if (wasGrounded && skater.isAirborne) gaps.leave(_takeoff.x, _takeoff.z);
   const sliding = Math.abs(skater.powerslide) > 0.4;
@@ -1293,6 +1321,7 @@ function ride(delta: number): void {
     if (skater.speed > 3 && Math.abs(touch.steer) > 0.2) did.add('steer');
     if (skater.isAirborne && (input.isDown('KeyQ') || input.isDown('KeyE'))) did.add('spin');
     if (run.active) did.add('run');
+    if (touch.flicking) did.add('flicked');
     if (skater.braking && skater.speed > 1) did.add('brake');
   }
   if (skater.manualTrick !== null) did.add('manual');
@@ -1389,6 +1418,7 @@ function ride(delta: number): void {
     if (skater.manualTrick !== null && trickSystem.comboActive) trickSystem.extend(delta * MANUAL_SECOND);
     for (const id of skater.consumeStarted()) {
       trickSystem.landTrick(id);
+      if (id === 'revert' || id === 'pivot') audio.playSlide();
       if (!isStall(id)) continue;
       did.add('stall');
       audio.playLand(0.6);
@@ -1399,8 +1429,11 @@ function ride(delta: number): void {
   // Only plain riding runs the combo down, and then it is banked
   // With thumbs only, a half-pipe rolls on by itself: up and down it with no trick for a while is plain riding too
   idle = TRICK_KEYS.some((k) => input.isDown(k)) ? 0 : idle + delta;
-  const linking = ((skater.isAirborne || skater.onRamp) && !(touch && idle > IDLE_RAMP)) || skater.grindType !== null || skater.manualTrick !== null || skater.stallTrick !== null || cityTricks.linking || street.passed;
-  if (comboWindow.update(delta, trickSystem.comboActive, linking, skater.rider.flow * (marked?.slow ?? 1))) cashOut();
+  const linking = ((skater.isAirborne || skater.onRamp) && !(touch && idle > IDLE_RAMP)) || skater.grindType !== null || skater.manualTrick !== null || skater.stallTrick !== null || cityTricks.linking || street.passed || sliding;
+  // Crouched for the next pop the time runs at half speed. Turning on the spot holds a combo for less each time
+  const window = skater.rider.flow * (marked?.slow ?? 1) * REVERT_TIRES ** trickSystem.revertsInCombo;
+  if (comboWindow.update(skater.crouched ? delta / 2 : delta, trickSystem.comboActive, linking, window)) cashOut();
+  hud.setPick(skater.framingCue === 'charge' && presses.flipHeld ? trickName(presses.flipHeld) : null);
   special.update(delta, trickSystem.comboActive);
   safeSpot.update(delta, skater);
   Object.assign(skater.home, safeSpot.spot);
@@ -1413,6 +1446,7 @@ function land(landing: NonNullable<ReturnType<Skater['consumeLanding']>>): void 
   if (trickSystem.landAir({ ...landing, airTurn }, fakieBefore, quality).length > 0) showQuality(quality);
   skater.landClean(landing.halfTurns + landing.moveTurns);
   clearGaps();
+  if (landing.airTricks.length > 1) hud.tag(`${landing.airTricks.length} tricks in one jump`, 'gold');
   const level = landingLevel(landing, trickSystem.comboMultiplier);
   landWith(level, quality === 'perfect');
   if (level === 'big') reportLanded(true);

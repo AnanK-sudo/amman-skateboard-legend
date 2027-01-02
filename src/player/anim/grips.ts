@@ -11,6 +11,8 @@ const HELD: Grip['at'] = [0.04, 0.2, 0.72, 0.9];
 const GRIPS: Record<string, Grip> = {
   boneless: { back: 'toe', at: [0, 0.1, 0.62, 0.78] },
   backflip: { back: 'toe', at: HELD },
+  front_flip: { back: 'toe', at: HELD },
+  barrel_roll: { front: 'heel', at: HELD },
   mctwist: { front: 'heel', at: HELD },
   seven_hills: { front: 'toe', back: 'toe', at: HELD },
   amman_900: { back: 'toe', at: HELD },

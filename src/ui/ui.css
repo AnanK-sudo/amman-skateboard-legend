@@ -78,6 +78,10 @@
 
 .hud-balance { position: relative; width: 260px; height: 14px; margin: 0 34px; outline: 3px solid var(--ink); background: linear-gradient(90deg, var(--red), var(--gold) 26%, var(--green) 42% 58%, var(--gold) 74%, var(--red)); }
 .hud-balance i { position: absolute; top: -7px; left: calc(50% - 4px); width: 8px; height: 28px; background: var(--paper); outline: 3px solid var(--ink); }
+.hud-pick { font: 400 30px/1 var(--display, inherit); color: var(--gold); text-shadow: 0 2px 0 var(--ink); }
+.landed { color: var(--green); }
+.landed::after { content: ' \2713'; }
+.trick-tally { color: var(--gold); font-weight: 700; }
 .hud-prompt { font-weight: 700; font-size: 22px; background: var(--ink-soft); padding: 7px 16px; text-align: center; }
 kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; text-align: center; padding: 0.3em 0.45em 0.34em; margin: 0 0.12em; background: var(--paper); color: var(--ink); border-bottom: 3px solid var(--stone); }
 .hud-speed { font: 30px/1 var(--display); text-shadow: 0 2px 0 var(--ink), 0 0 8px rgba(23, 19, 15, 0.8); font-variant-numeric: tabular-nums; }
@@ -560,6 +564,8 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
 .has-touch .hud-low .row > kbd { display: none; }
 .has-touch .hud-balance { width: 150px; height: 8px; outline-width: 2px; }
 .has-touch .hud-balance i { top: -5px; left: calc(50% - 3px); width: 6px; height: 18px; outline-width: 2px; }
+
+.has-touch .hud-pick { font-size: 22px; }
 .has-touch .hud-prompt { font-size: 15px; line-height: 1.2; padding: 4px 11px 5px; }
 .has-touch .hud-prompt kbd { border-bottom-width: 0; padding: 0.14em 0.4em 0.2em; }
 .has-touch .hud-prompt.offer { font-size: 18px; padding: 9px 18px 10px; background: var(--orange); color: var(--ink); }

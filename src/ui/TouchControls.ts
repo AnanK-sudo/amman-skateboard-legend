@@ -42,6 +42,14 @@ const BRAKE_AFTER = 200;
 /** A finger that moved less than this, for less time than this, tapped */
 const TAP_MOVE = 10, TAP_TIME = 300;
 
+/** A thumb that moves this far on Flip or Grab, in pixels, picks the trick that way, as on a real board */
+const FLICK_PICK = 15;
+/** In the air those two wait this long to see whether the thumb moves */
+const FLICK_WAIT = 80;
+const FLICKED = new Set(['KeyJ', 'KeyL']);
+/** Eight ways, from straight up and round to the right */
+const WAYS = [['KeyW'], ['KeyW', 'KeyD'], ['KeyD'], ['KeyS', 'KeyD'], ['KeyS'], ['KeyS', 'KeyA'], ['KeyA'], ['KeyW', 'KeyA']];
+
 interface Pad { label: string; code: string; /** Middle, from the bottom right corner */ right: number; bottom: number; r: number }
 
 /** The four that every trick needs in a ring round the thumb, the other two further in */
@@ -59,7 +67,7 @@ const STICK_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
 type Button = { node: HTMLButtonElement; code: string | null; r: number; tap?: () => void };
 type Finger =
   | { on: 'stick' }
-  | { on: 'pad'; button: Button }
+  | { on: 'pad'; button: Button; /** Where a thumb on Flip or Grab came down, and whether the key waits for its way */ from?: { x: number; y: number }; waits?: number; flicked?: boolean }
   | { on: 'tap'; button: Button }
   | { on: 'view'; x: number; y: number; fromX: number; fromY: number; at: number };
 
@@ -119,6 +127,9 @@ export class TouchControls {
   fixed = false;
   private look = { x: 0, y: 0 };
   private late = 0;
+  /** The way the thumb on Flip or Grab went */
+  private flick: ReadonlySet<string> | null = null;
+  get flicking(): boolean { return this.flick !== null; }
   /** Full tilt: on foot that is running */
   far = false;
   /** How far the stick is pushed to the side, -1 left to 1 right */
@@ -183,8 +194,14 @@ export class TouchControls {
       this.fingers.set(e.pointerId, { on: 'tap', button });
       button.node.classList.add('on');
     } else if (button) {
-      this.fingers.set(e.pointerId, { on: 'pad', button });
-      this.press(button, true);
+      const f: Finger = { on: 'pad', button };
+      this.fingers.set(e.pointerId, f);
+      if (FLICKED.has(button.code!)) f.from = { x, y };
+      // On the ground Flip charges from the first moment; anything else is thrown at once, so it waits for its way
+      if (f.from && (this.airborne || button.code === 'KeyL')) {
+        button.node.classList.add('on');
+        f.waits = window.setTimeout(() => { f.waits = undefined; this.press(button, true); }, FLICK_WAIT);
+      } else this.press(button, true);
     } else if (x < window.innerWidth * STICK_ZONE && ![...this.fingers.values()].some((f) => f.on === 'stick')) {
       this.fingers.set(e.pointerId, { on: 'stick' });
       const home = this.stick.getBoundingClientRect();
@@ -203,6 +220,15 @@ export class TouchControls {
     if (!f) return;
     if (f.on === 'stick') this.aim(x, y);
     else if (f.on === 'pad') {
+      if (f.from) {
+        const dx = x - f.from.x, dy = y - f.from.y;
+        if (Math.hypot(dx, dy) >= FLICK_PICK) {
+          f.flicked = true;
+          this.flick = new Set(WAYS[(Math.round(Math.atan2(dx, -dy) / (Math.PI / 4)) + 8) % 8]);
+          if (f.waits !== undefined) { clearTimeout(f.waits); f.waits = undefined; this.press(f.button, true); }
+        }
+        return;
+      }
       // A thumb slides from one button to the next: jump into flip is one stroke
       const next = this.hit(x, y);
       if (!next || next === f.button || next.tap) return;
@@ -226,8 +252,11 @@ export class TouchControls {
     this.fingers.delete(e.pointerId);
     if (!f) return;
     if (f.on === 'stick') this.rest();
-    else if (f.on === 'pad') this.press(f.button, false);
-    else if (f.on === 'tap') {
+    else if (f.on === 'pad') {
+      // Gone before the wait was over: a tap
+      if (f.waits !== undefined) { clearTimeout(f.waits); this.press(f.button, true); }
+      this.press(f.button, false);
+    } else if (f.on === 'tap') {
       f.button.node.classList.remove('on');
       if (e.type === 'pointerup' && this.hit(e.clientX, e.clientY) === f.button) f.button.tap!();
     } else if (e.type === 'pointerup' && e.timeStamp - f.at < TAP_TIME && Math.hypot(e.clientX - f.fromX, e.clientY - f.fromY) < TAP_MOVE) this.tapHud(e.clientX, e.clientY);
@@ -320,6 +349,8 @@ export class TouchControls {
     this.setWalking(!s.riding, s.walking);
     this.root.classList.toggle('fallen', s.fallen === true);
     this.move.node.classList.toggle('ready', s.special);
+    // Read by now, this frame
+    if (this.flick && ![...this.fingers.values()].some((f) => f.on === 'pad' && f.flicked)) this.flick = null;
   }
 
   /** Down is the brake, not the way to a trick */
@@ -333,6 +364,8 @@ export class TouchControls {
 
   /** The keys as tricks should read them: up only counts as a direction when it was flicked, not while pushing along, and the sides when pushed well over, not while steering */
   tricks(k: Keys): Keys {
+    const { flick } = this;
+    if (flick) return { isDown: (code) => (STICK_KEYS.includes(code) ? flick.has(code) : k.isDown(code)), justPressed: (code) => k.justPressed(code), justReleased: (code) => k.justReleased(code) };
     const flicked = this.airUp || performance.now() - this.upSince < FLICK;
     return {
       isDown: (code) => k.isDown(code) && (code !== 'KeyW' || flicked) && (this.sideways >= SIDE_TRICK || (code !== 'KeyA' && code !== 'KeyD')),
@@ -354,11 +387,12 @@ export class TouchControls {
     if (on) return;
     // Fingers still down when a menu opens let go here
     for (const f of this.fingers.values()) {
-      if (f.on === 'pad') this.press(f.button, false);
+      if (f.on === 'pad') { clearTimeout(f.waits); this.press(f.button, false); }
       if (f.on === 'tap') f.button.node.classList.remove('on');
     }
     this.fingers.clear();
     clearTimeout(this.late);
+    this.flick = null;
     this.rest();
     setKey('KeyQ', false);
     setKey('KeyE', false);

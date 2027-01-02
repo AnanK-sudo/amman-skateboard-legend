@@ -4,12 +4,12 @@ import { ComboWindow } from '@/player/ComboWindow';
 const DT = 1 / 60;
 
 describe('ComboWindow', () => {
-  it('banks once after 0.8 s of plain riding', () => {
+  it('banks once after 1.5 s of plain riding', () => {
     const w = new ComboWindow();
     let t = 0;
     while (!w.update(DT, true, false)) t += DT;
-    expect(t).toBeGreaterThan(0.77);
-    expect(t).toBeLessThan(0.83);
+    expect(t).toBeGreaterThan(1.47);
+    expect(t).toBeLessThan(1.53);
     expect(w.update(DT, true, false)).toBe(false);
   });
 

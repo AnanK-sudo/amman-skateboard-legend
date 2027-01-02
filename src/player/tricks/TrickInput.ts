@@ -12,6 +12,10 @@ export interface TrickPresses {
   /** J held: the flip a release would throw (on the ground J charges the pop) */
   flipHeld: string | null;
   grab: string | null;
+  /** The same press on a rail: the grind to change to, or null for whichever comes next */
+  swap: { to: string | null } | null;
+  /** A direction was held with it, so that very trick is meant */
+  aimed: boolean;
   /** The same press on the ground: a trick off one foot */
   step: string | null;
   grabReleased: boolean;
@@ -19,9 +23,10 @@ export interface TrickPresses {
   grind: string | null;
   /** The same direction, for the coping of a ramp ridden straight up */
   stall: string | null;
+  /** Shift just pressed: a manual, or with S a revert */
   manual: string | null;
-  /** K just pressed, with A or D held for the twisting version: 1 left, -1 right, 0 neither */
-  move: { twist: -1 | 0 | 1 } | null;
+  /** K just pressed, with A or D held for the twisting version: 1 left, -1 right, 0 neither. forward: with S, over the front */
+  move: { twist: -1 | 0 | 1; forward: boolean } | null;
 }
 
 export function heldDirection(k: Keys): Dir {
@@ -50,11 +55,13 @@ export function readTricks(k: Keys): TrickPresses {
     // A tap shorter than a frame still counts as held for that frame: a minimal charge, not a lost flip
     flipHeld: k.isDown('KeyJ') || k.justPressed('KeyJ') ? pick('flip', dir) : null,
     grab: k.justPressed('KeyL') ? pick('grab', dir) : null,
+    swap: k.justPressed('KeyL') ? { to: dir === 'none' ? null : pick('grind', dir) } : null,
+    aimed: dir !== 'none',
     step: k.justPressed('KeyL') ? pick('step', dir) : null,
     grabReleased: k.justReleased('KeyL'),
     grind: k.isDown('KeyF') ? pick('grind', dir) : null,
     stall: k.isDown('KeyF') ? pick('stall', dir) : null,
-    move: k.justPressed('KeyK') ? { twist: (k.isDown('KeyA') ? 1 : 0) - (k.isDown('KeyD') ? 1 : 0) as -1 | 0 | 1 } : null,
-    manual: shift ? (dir.startsWith('W') ? 'nose_manual' : 'manual') : null,
+    move: k.justPressed('KeyK') ? { twist: (k.isDown('KeyA') ? 1 : 0) - (k.isDown('KeyD') ? 1 : 0) as -1 | 0 | 1, forward: dir.startsWith('S') } : null,
+    manual: shift ? (dir.startsWith('W') ? 'nose_manual' : dir.startsWith('S') ? 'revert' : 'manual') : null,
   };
 }

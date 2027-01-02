@@ -155,6 +155,14 @@ export const AR: Record<string, string> = {
   'Coffee Cup': 'كاسة قهوة', Console: 'جهاز ألعاب', 'Digital Camera': 'كاميرا ديجيتال', Hamburger: 'همبرغر', 'Ice Cream': 'بوظة', Pizza: 'بيتزا', Radio: 'راديو', Sushi: 'سوشي', 'VR Goggles': 'نظارات في آر', 'Walkie Talkie': 'ووكي توكي',
 
   // --- Tricks ---
+  'Laser Flip': 'ليزر فليب', 'Front Flip': 'فرونت فليب', 'Barrel Roll': 'باريل رول', 'Wall Flip': 'فليب عن الحيط', Pivot: 'بيفوت', 'Late {}': '{} ليت',
+  '{} tricks in one jump': '{حركتين|حركات|حركة} بنطّة وحدة', 'New trick: {}, JD {}': 'حركة جديدة: {}، {} دينار', 'New to you: {}': 'لسا ما عملتها: {}',
+  'Trick book: {} of {} landed. Each new one pays JD {}': 'دفتر الحركات: عملت {} من {}. وكل حركة جديدة بـ {} دينار',
+  'Another flip before landing: both count': 'فليب تانية قبل ما تنزل: التنتين بينحسبوا', 'After a flip: into a grab, and back with [J]': 'بعد الفليب: امسك اللوح، وارجع فليب مع [J]',
+  'Revert, any time: keeps the combo open': 'ريفيرت، بأي وقت: بخلّي الكومبو مفتوح', 'Change to another grind, with a direction or without': 'غيّر لزحلقة تانية، مع جهة أو بدون', 'Flip or grab off the wall': 'فليب أو مسكة عن الحيط', 'Wall Flip, off the wall': 'فليب عن الحيط',
+  'Pivot, round onto the other wheels': 'بيفوت، لفّ عالعجلين التانيين', 'Front Flip, off a quarter pipe': 'فرونت فليب، عن الكوارتر', 'Barrel Roll, off a quarter pipe': 'باريل رول، عن الكوارتر',
+  'Hold and flick that way: picks the trick too': 'اكبس وانقف لهالجهة: برضو بتختار الحركة', 'Hold [J] and flick it a way: another flip': 'اكبس [J] وانقفها لأي جهة: فليب تانية', 'Tap [J] and then [L] in one jump': 'اكبس [J] وبعدها [L] بنفس النطّة', 'On a rail, tap [L] to change the grind': 'عالريل، اكبس [L] عشان تغيّر الزحلقة',
+  'In one jump, press [J] and then [A] + [J] or [L]: two tricks': 'بنفس النطّة، اكبس [J] وبعدها [A] + [J] أو [L]: حركتين', 'On a rail or in a manual, press [L] to change the trick': 'عالريل أو بالمانيوال، اكبس [L] عشان تغيّر الحركة',
   Ollie: 'أولي', Kickflip: 'كيك فليب', Impossible: 'إمبوسيبل', Heelflip: 'هيل فليب', 'Pop Shove-it': 'بوب شوفيت', '360 Shove-it': '360 شوفيت', 'Varial Flip': 'فاريال فليب', '360 Flip': '360 فليب', Hardflip: 'هارد فليب',
   'Double {}': '{} دبل', 'Triple {}': '{} تربل', 'Quad {}': '{} كواد', Indy: 'إندي', Nosegrab: 'نوز غراب', Tailgrab: 'تيل غراب', Melon: 'ميلون', Method: 'ميثود', Stalefish: 'ستيل فيش', Judo: 'جودو', Benihana: 'بينيهانا', Airwalk: 'إير ووك',
   Nosegrind: 'نوز غرايند', Boardslide: 'بورد سلايد', Lipslide: 'ليب سلايد', Crooked: 'كروكد', Smith: 'سميث', Noseslide: 'نوز سلايد', Tailslide: 'تيل سلايد', 'Axle Stall': 'أكسل ستول', 'Rock to Fakie': 'روك تو فيكي', 'Tail Stall': 'تيل ستول', 'Smith Stall': 'سميث ستول', 'Feeble Stall': 'فيبل ستول', 'Nose Stall': 'نوز ستول', Disaster: 'ديزاستر', 'Blunt to Fakie': 'بلنت تو فيكي', 'Pivot to Fakie': 'بيفوت تو فيكي',

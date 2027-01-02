@@ -41,8 +41,8 @@ export const FIRST_RIDE: RideStep[] = [
   { keys: 'Press [J] for a kickflip, without [W]', thumbs: 'Tap [J] for a kickflip', did: 'flip' },
   { keys: 'Get up speed with [W] and fly off the ramp in the light', thumbs: 'Push up for speed and fly off the ramp', at: { x: 150.5, z: 7.5 }, over: { x: 162.5, z: 7.5 } },
   { keys: 'Roll along the rail in the light and hold [F]', thumbs: 'Roll along the rail and hold [F]', at: { x: 160.8, z: -4.5 }, did: 'grind' },
-  { keys: 'Do two different tricks in a row: they multiply', thumbs: 'Two tricks in a row multiply', slow: 3, did: 'combo' },
-  { keys: 'Do a trick, then [Enter] to bank the points', thumbs: 'Do a trick, then tap its points to bank them', open: { keys: 'Now [Enter]', thumbs: 'Now tap the points' }, slow: 5, did: 'bank' },
+  { keys: 'Do two different tricks in a row: they multiply', thumbs: 'Two tricks in a row multiply', slow: 2, did: 'combo' },
+  { keys: 'Do a trick, then [Enter] to bank the points', thumbs: 'Do a trick, then tap its points to bank them', open: { keys: 'Now [Enter]', thumbs: 'Now tap the points' }, slow: 3, did: 'bank' },
 ];
 
 /** The first two minutes: one thing to do at a time, at a marked spot, until the player can skate. Given once, and again when asked for */

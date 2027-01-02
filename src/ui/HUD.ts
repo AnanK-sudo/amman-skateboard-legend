@@ -44,6 +44,7 @@ export class HUD {
   private readonly balance = el('div.hud-balance', null, this.needle);
   private readonly balanceRow = el('div.row', null, this.balanceKeys[0], this.balance, this.balanceKeys[1]);
   private readonly prompt = el('div.hud-prompt');
+  private readonly pick = el('div.hud-pick');
   private readonly speed = el('div.hud-speed');
   /** Last values written, so an unchanged frame never touches the page */
   private readonly last = new Map<string, string>();
@@ -63,10 +64,10 @@ export class HUD {
       el('div.hud-tr', null, this.zone, map?.canvas ?? null, this.found, phone ? null : this.goals),
       el('div.hud-top', null, this.clock),
       el('div.hud-mid', null, this.sayBox, phone ? null : this.tagBox),
-      el('div.hud-low', null, this.prompt, this.balanceRow, this.combo),
+      el('div.hud-low', null, this.pick, this.prompt, this.balanceRow, this.combo),
       el('div.hud-bl', null, this.speed),
     );
-    for (const e of [this.rival, this.goals, this.clock, this.combo, this.balanceRow, this.prompt, this.found, this.rank, this.word]) e.hidden = true;
+    for (const e of [this.rival, this.goals, this.clock, this.combo, this.balanceRow, this.prompt, this.pick, this.found, this.rank, this.word]) e.hidden = true;
     this.setSpeed(0);
   }
 
@@ -211,6 +212,13 @@ export class HUD {
     this.prompt.classList.toggle('offer', offer);
     this.toggle(this.prompt, text !== null);
     this.prompt.replaceChildren(...withKeys(text ?? ''));
+  }
+
+  /** The flip that letting go would throw, while it is being picked */
+  setPick(name: string | null): void {
+    if (!this.changed('pick', name ?? '')) return;
+    this.toggle(this.pick, name !== null);
+    this.pick.textContent = name ?? '';
   }
 
   /** Balance needle, -1 to 1, with the key that moves it each way; null hides the bar */

@@ -65,6 +65,8 @@ const FLIP_BODY: Record<string, FlipBody> = {
   tre_flip: { front: [0.34, -0.06], back: [-0.14, 0.2], frontLift: 0.2, backLift: 0.2, joints: { hips: [-4, 0, 10], spine: [-6, 12, 18], frontArm: [0, -10, 40], backArm: [0, 10, 22], head: [26, -8, -8] } },
   // Board comes up between the legs: front knee to the chest, back leg out
   hardflip: { front: [0.1, 0.12], back: [-0.26, 0.08], frontLift: 0.46, backLift: 0.1, joints: { hips: [4, 0, 14], spine: [10, 0, 14], frontArm: [0, 0, 44], backArm: [0, -14, -34], head: [18, -10, -6] } },
+  // The tre flip turned inside out: front heel kicks through, back foot sweeps the other way, chest opens
+  laser_flip: { front: [0.3, 0.3], back: [-0.18, -0.24], frontLift: 0.22, backLift: 0.22, joints: { hips: [-8, 0, -8], spine: [-8, -16, -10], frontArm: [0, -36, 30], backArm: [0, 26, -22], head: [26, 6, 0] } },
   // Back leg carries the board over: back knee high, front leg out of the way, folded toward the nose
   impossible: { front: [0.26, 0.2], back: [0.04, 0.12], frontLift: 0.12, backLift: 0.46, joints: { hips: [8, 0, -12], spine: [14, 0, -18], frontArm: [0, -20, -40], backArm: [0, 10, -44], head: [14, -4, 10] } },
 };
@@ -195,6 +197,12 @@ const ANIMS: Record<string, TrickAnimDef> = {
   },
   // Tight, chin in, back hand on the board
   backflip: heldMove({ ...GRAB_REACH['back:toe'], frontArm: [0, 0, 30], head: [-20, 0, 0] }, 0.36),
+  // Chin to the chest, rolled up into a ball over the nose
+  front_flip: heldMove({ ...GRAB_REACH['back:toe'], spine: [40, -6, 0], frontArm: [0, 30, -20], head: [30, 0, 0] }, 0.4),
+  // Arms thrown across the chest, the way a diver starts a twist
+  barrel_roll: heldMove({ ...GRAB_REACH['front:heel'], backArm: [0, 50, 40], backForeArm: [0, 30, 0], head: [8, 24, 0] }, 0.36),
+  // Laid out long off the wall, eyes looking for the ground
+  wall_flip: heldMove({ spine: [-16, 0, 0], frontArm: [0, 0, 34], backArm: [0, 0, -34], head: [-26, 0, 0] }, 0.2),
   // Front hand on the heel edge, looking over the shoulder into the spin
   mctwist: heldMove({ ...GRAB_REACH['front:heel'], backArm: [0, -20, -30], head: [4, 40, 0], neck: [0, 18, 0] }, 0.34, t => ({ roll: -0.25 * arc(t) })),
   // Both hands in, as small as it goes

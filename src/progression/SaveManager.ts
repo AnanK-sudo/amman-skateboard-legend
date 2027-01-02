@@ -29,6 +29,8 @@ export interface GameSave {
   purse: Purse;
   /** How far the goals are that are not done yet, by id */
   progress: Record<string, number>;
+  /** Ids of every trick ever landed */
+  tricks: string[];
   /** The three goals of the day */
   today: TodaySave;
 }
@@ -51,6 +53,7 @@ const DEFAULT_SAVE: GameSave = {
   coffee: { best: 0, delivered: 0, top: [] },
   purse: readPurse({}),
   progress: {},
+  tricks: [],
   today: readToday(null),
 };
 
@@ -64,6 +67,7 @@ export class SaveManager {
     return { ...DEFAULT_SAVE, ...kept, goals: readGoals(kept.goals), coffee: { best: count(kept.coffee?.best), delivered: count(kept.coffee?.delivered), top },
       // Shifts from before there was a purse are paid now
       today: readToday(kept.today),
+      tricks: Array.isArray(kept.tricks) ? [...new Set(kept.tricks.filter((t) => typeof t === 'string'))] : [],
       purse: readPurse(kept.purse, top.reduce((a, b) => a + b, 0)),
       progress: Object.fromEntries(Object.entries(kept.progress ?? {}).map(([id, n]) => [id, count(n)])) };
   }
