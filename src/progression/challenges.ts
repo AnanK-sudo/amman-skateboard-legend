@@ -39,6 +39,7 @@ export const CHALLENGES: Challenge[] = [
   { id: 'wadi_gaps',         zone: 'wadi',       name: 'Bridge Builder',    type: 'gap',            target: 5,     description: 'Clear all 5 gaps in the Wadi' },
   { id: 'street_hippie_3',  zone: 'street',     name: 'Mind Your Head',    type: 'trick_count',    target: 3,     description: 'Hippie jump over 3 rails (A + L before one)', trickName: 'hippie_over' },
   { id: 'park_wallie_3',    zone: 'skate_park', name: 'Up and Over',       type: 'trick_count',    target: 3,     description: 'Land 3 wallies (L just before a low wall)', trickName: 'wallie' },
+  { id: 'amman_wallplant_3', zone: 'old_amman', name: 'No Way Through',    type: 'trick_count',    target: 3,     description: 'Land 3 wallplants (L just before a tall wall)', trickName: 'wallplant' },
   { id: 'town_first',        zone: TOWN,         name: 'First Order',       type: 'trick_count',    target: 1,     description: 'Deliver a tray of coffee from a cart',      trickName: 'delivery' },
   { id: 'town_hot_5',        zone: TOWN,         name: 'Still Hot',         type: 'trick_count',    target: 5,     description: 'Deliver 5 trays while they are hot',        trickName: 'delivery_hot' },
   { id: 'town_shift_6',      zone: TOWN,         name: 'Double Shift',      type: 'trick_count',    target: 1,     description: 'Deliver 6 trays in one shift',              trickName: 'shift_6' },

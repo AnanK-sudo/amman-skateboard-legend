@@ -10,7 +10,11 @@ interface Grip { front?: Spot; back?: Spot; at: [reach: number, hold: number, dr
 const HELD: Grip['at'] = [0.04, 0.2, 0.72, 0.9];
 const GRIPS: Record<string, Grip> = {
   boneless: { back: 'toe', at: [0, 0.1, 0.62, 0.78] },
-  fastplant: { front: 'heel', at: [0, 0.1, 0.66, 0.82] },
+  // On the nose: a hand on the heel edge would be between the board and the camera
+  fastplant: { front: 'nose', at: [0, 0.1, 0.66, 0.82] },
+  wallplant: { back: 'toe', at: [0, 0.12, 0.62, 0.8] },
+  andrecht: { front: 'heel', at: HELD },
+  eggplant: { back: 'toe', at: HELD },
   backflip: { back: 'toe', at: HELD },
   front_flip: { back: 'toe', at: HELD },
   barrel_roll: { front: 'heel', at: HELD },

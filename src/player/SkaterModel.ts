@@ -397,7 +397,7 @@ export class SkaterModel {
     this.rideFoot('front', f, state);
     this.rideFoot('back', f, state);
     this.closeHands();
-    if (turn.plant > 0) this.plantHand(state.feet, turn.plant, delta);
+    if (turn.plant > 0) this.plantHand(state.somersault?.id === 'eggplant' || state.trick === 'eggplant' ? 'front' : 'back', state.feet, turn.plant, delta);
     else this.plantLift = 0;
   }
 
@@ -518,16 +518,16 @@ export class SkaterModel {
     if (Math.abs(rate) < FASTEST_TURN) this.turning += (rate - this.turning) * (1 - Math.exp(-25 * delta));
   }
 
-  /** The back hand holds the coping, which is where the feet left it */
-  private plantHand(lip: THREE.Vector3, weight: number, delta: number): void {
+  /** A hand holds the coping, which is where the feet left it */
+  private plantHand(hand: 'front' | 'back', lip: THREE.Vector3, weight: number, delta: number): void {
     const rig = this.rig!;
-    const shoulder = rig.shoulderWorld('back', new THREE.Vector3());
+    const shoulder = rig.shoulderWorld(hand, new THREE.Vector3());
     const { upper, lower } = rig.armLengths();
     // Riders come in many sizes: settle onto the height that suits this arm
     this.plantLift += (lip.y + HAND_ABOVE + (upper + lower) * 0.92 - shoulder.y) * Math.min(1, 10 * delta);
     const pole = this.pole().negate();
-    const { knee: elbow, ankle: hand } = solveTwoBone(shoulder, lip.clone().addScaledVector(UP, HAND_ABOVE), pole, upper, lower);
-    rig.aimArm('back', elbow, hand, pole, weight);
+    const { knee: elbow, ankle: wrist } = solveTwoBone(shoulder, lip.clone().addScaledVector(UP, HAND_ABOVE), pole, upper, lower);
+    rig.aimArm(hand, elbow, wrist, pole, weight);
   }
 
   private fallFrame(rig: Rig, state: SkaterAnimState): FallFrame {

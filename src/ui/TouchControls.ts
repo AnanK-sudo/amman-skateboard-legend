@@ -198,7 +198,7 @@ export class TouchControls {
       this.fingers.set(e.pointerId, f);
       if (FLICKED.has(button.code!)) f.from = { x, y };
       // On the ground Flip charges from the first moment; anything else is thrown at once, so it waits for its way
-      if (f.from && (this.airborne || button.code === 'KeyL')) {
+      if (f.from && (this.airborne || button.code !== 'KeyJ')) {
         button.node.classList.add('on');
         f.waits = window.setTimeout(() => { f.waits = undefined; this.press(button, true); }, FLICK_WAIT);
       } else this.press(button, true);

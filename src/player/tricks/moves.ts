@@ -2,7 +2,7 @@
  * The K moves. Where the rider is picks the move, and a full special meter swaps in its signature version.
  * Scores and names are in the catalog; this is how long each takes and how the body turns.
  */
-export type MovePlace = 'bigAir' | 'bigAirTwist' | 'bigAirForward' | 'bigAirRoll' | 'lip' | 'rail' | 'ollie' | 'ollieForward' | 'ollieSide';
+export type MovePlace = 'bigAir' | 'bigAirTwist' | 'bigAirForward' | 'bigAirRoll' | 'lip' | 'lipForward' | 'lipSide' | 'rail' | 'ollie' | 'ollieForward' | 'ollieSide';
 
 export interface MoveDef {
   /** Shortest time it can be done in; with less air than this left it is refused */
@@ -31,6 +31,8 @@ export const MOVES: Record<string, MoveDef> = {
   // Kicked off a wall, which throws no higher than an ollie
   wall_flip:     { min: 0.45, max: 0.7,  flips: 1 },
   handplant:     { min: 0.95, max: 0.95, plant: true, halfTurns: 1 },
+  andrecht:      { min: 0.95, max: 0.95, plant: true, halfTurns: 1 },
+  eggplant:      { min: 1.05, max: 1.05, plant: true, halfTurns: 1 },
   body_varial:   { min: 0.36, max: 0.6,  bodyTurns: 1 },
   // One foot off, the other holds the board
   ollie_north:   { min: 0.3,  max: 0.6 },
@@ -47,6 +49,8 @@ const AT: Record<MovePlace, [normal: string, signature: string]> = {
   bigAirForward: ['front_flip', 'seven_hills'],
   bigAirRoll:  ['barrel_roll', 'amman_900'],
   lip:         ['handplant', 'citadel_plant'],
+  lipForward:  ['eggplant', 'citadel_plant'],
+  lipSide:     ['andrecht', 'citadel_plant'],
   rail:        ['bluntslide', 'darkslide'],
   ollie:       ['body_varial', 'qahwa_flip'],
   ollieForward: ['ollie_north', 'qahwa_flip'],

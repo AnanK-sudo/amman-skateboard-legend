@@ -116,3 +116,45 @@ describe('One foot', () => {
     for (const id of ['hippie', 'fastplant', 'wallie', 'ollie_north', 'ollie_south']) { expect(animFor(id), id).not.toBeNull(); expect(TRICKS[id], id).toBeDefined(); }
   });
 });
+
+describe('Wallplant', () => {
+  const wall = (z: number, turn = 0) => (world: CANNON.World) => {
+    const b = new CANNON.Body({ type: CANNON.Body.STATIC, shape: new CANNON.Box(new CANNON.Vec3(8, 2, 0.5)) });
+    b.position.set(0, 2, z + 0.5);
+    b.quaternion.setFromEuler(0, turn, 0);
+    world.addBody(b);
+  };
+  it('turns a wall straight ahead into a way back, wherever the key was pressed', () => {
+    for (const speed of [4, 7, 10]) for (let z = 0.8; z < Math.min(7.5, speed * 0.7); z += 0.3) {
+      const s = ride(speed, wall(z)), at = `${speed} ${z.toFixed(1)}`;
+      s.startStep('boneless');
+      expect(play(s), at).toMatchObject({ tricks: ['wallplant'], clean: true, hit: false });
+      expect(Math.cos(s.yaw), at).toBeLessThan(-0.99);
+      expect(s.spinAngle, at).toBeCloseTo(0, 1);
+      expect(s.speed, at).toBeGreaterThan(3);
+      expect(s.feet.z, at).toBeLessThan(z);
+    }
+  });
+  it('bounces off a wall that stands at an angle like a ball would', () => {
+    const s = ride(7, wall(3, 0.4));
+    s.startStep('boneless');
+    expect(play(s)).toMatchObject({ tricks: ['wallplant'], clean: true, hit: false });
+    expect(Math.abs(Math.cos(s.yaw) + Math.cos(0.8))).toBeLessThan(0.02);
+  });
+});
+
+describe('K in a manual', () => {
+  it('takes the free foot off, counts once, and puts it back', () => {
+    const s = ride(7);
+    s.startManual('manual');
+    s.pressMove(false, 0);
+    expect(s.manualTrick).toBe('one_foot_manual');
+    expect(s.consumeStarted()).toEqual(['one_foot_manual']);
+    s.pressMove(false, 0);
+    expect(s.manualTrick).toBe('manual');
+    expect(s.consumeStarted()).toEqual([]);
+    s.pressMove(false, 0);
+    s.pivot();
+    expect(s.manualTrick).toBe('nose_manual');
+  });
+});
