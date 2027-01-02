@@ -133,3 +133,10 @@ export function wall(game: any, [x0, z0, x1, z1]: [number, number, number, numbe
   game.physics.world.addBody(body);
   game.physics.refresh();
 }
+
+/** Something solid between the rider's chest and the camera, or the camera inside it: how far off the camera it is, metres. 0 is a free view */
+export function blocked(game: any): number {
+  const eye = game.followCam.camera.position, s = game.skater.position, hit = new CANNON.RaycastResult();
+  const ray = (a: any, b: any) => game.physics.world.raycastClosest(new CANNON.Vec3(a.x, a.y, a.z), new CANNON.Vec3(b.x, b.y, b.z), { collisionFilterMask: 1, skipBackfaces: true }, hit);
+  return ray({ x: s.x, y: s.y + 0.3, z: s.z }, eye) ? +hit.hitPointWorld.distanceTo(new CANNON.Vec3(eye.x, eye.y, eye.z)).toFixed(2) || 0.01 : 0;
+}

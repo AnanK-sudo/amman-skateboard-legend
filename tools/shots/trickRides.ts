@@ -17,6 +17,11 @@ export const RIDES: Ride[] = [
   { name: 'wallflip', at: AT_WALL, speed: 8, frames: 120, from: 20, walls: [WALL], keys: { 2: '+Space', 20: '-Space', 22: '+KeyF', 52: '+KeyJ', 55: '-KeyJ -KeyF' } },
   { name: 'wallkick', at: AT_WALL, speed: 8, frames: 120, from: 20, walls: [WALL], keys: { 2: '+Space', 20: '-Space', 22: '+KeyF', 52: '+KeyK', 55: '-KeyK -KeyF' } },
   { name: 'walls', at: AT_WALL, speed: 8, frames: 150, from: 20, walls: [WALL, OTHER], keys: { 2: '+Space', 20: '-Space', 22: '+KeyF', 52: '+Space', 55: '-Space', 95: '+KeyJ', 98: '-KeyJ -KeyF' } },
+  // The game's own walls: two alleys of Old Amman, a side wall and the shop fronts downtown
+  { name: 'alley', at: [-207, 0, -54, Math.PI - 0.35], speed: 8, frames: 130, from: 15, keys: { 2: '+Space', 20: '-Space', 22: '+KeyF', 48: '+Space', 51: '-Space', 85: '+KeyJ', 88: '-KeyJ -KeyF' } },
+  { name: 'alleyflip', at: [-109, 0, -64, -0.35], speed: 8, frames: 120, from: 15, keys: { 2: '+Space', 20: '-Space', 22: '+KeyF', 52: '+KeyJ', 55: '-KeyJ -KeyF' } },
+  { name: 'downkick', at: [-15, 0, -43, Math.PI - 0.35], speed: 8, frames: 120, from: 15, keys: { 2: '+Space', 20: '-Space', 22: '+KeyF', 52: '+KeyK', 55: '-KeyK -KeyF' } },
+  { name: 'shopflip', at: [48, 0.25, -39, -EAST - 0.35], speed: 8, frames: 120, from: 15, keys: { 2: '+Space', 20: '-Space', 22: '+KeyF', 52: '+KeyJ', 55: '-KeyJ -KeyF' } },
   { name: 'laser', at: ROAD, speed: 8, frames: 100, from: 20, keys: { 9: '+KeyS +KeyD', 10: '+KeyJ', 28: '-KeyJ', 30: '-KeyS -KeyD' } },
   { name: 'manual', at: ROAD, speed: 8, frames: 170, from: 10, keys: { 10: '+ShiftLeft', 14: '-ShiftLeft', 50: '+KeyL', 54: '-KeyL', 95: '+KeyJ', 110: '-KeyJ' } },
   { name: 'grind', at: [164, 0, -4.2, -EAST], speed: 9, frames: 130, from: 5, keys: { 2: '+Space', 18: '-Space', 20: '+KeyF', 46: '+KeyD +KeyS +KeyL', 50: '-KeyL -KeyD -KeyS', 64: '+KeyA +KeyL', 68: '-KeyL -KeyA', 84: '-KeyF' } },

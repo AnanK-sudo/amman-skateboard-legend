@@ -61,9 +61,9 @@ for (const ride of RIDES.filter((r) => which === 'all' || which.split(',').inclu
       w.__step(1);
       const s = g.skater;
       if (!watch) return { air: s.isAirborne };
-      const { sight } = await import(/* @vite-ignore */ '/src/dev/trickSight.ts' as string);
+      const { sight, blocked } = await import(/* @vite-ignore */ '/src/dev/trickSight.ts' as string);
       const bf = g.scene.getObjectByName('boardFlip').rotation;
-      return { trick: s.trick, t: +s.trickProgress.toFixed(3), air: s.isAirborne, grind: s.grindType, wall: s.wallRiding, fakie: s.fakie, mode: g.riderMode.mode, y: +s.feet.y.toFixed(2), x: +s.feet.x.toFixed(2), z: +s.feet.z.toFixed(2), speed: +s.speed.toFixed(1), turn: +bf.x.toFixed(2), chain: g.trickSystem.comboChain.join(' + '), dist: +g.followCam.camera.position.distanceTo(s.position).toFixed(2), yaw: +g.followCam.getCameraYaw().toFixed(3), ...sight(g) };
+      return { trick: s.trick, t: +s.trickProgress.toFixed(3), air: s.isAirborne, grind: s.grindType, wall: s.wallRiding, fakie: s.fakie, mode: g.riderMode.mode, y: +s.feet.y.toFixed(2), x: +s.feet.x.toFixed(2), z: +s.feet.z.toFixed(2), speed: +s.speed.toFixed(1), turn: +bf.x.toFixed(2), chain: g.trickSystem.comboChain.join(' + '), dist: +g.followCam.camera.position.distanceTo(s.position).toFixed(2), yaw: +g.followCam.getCameraYaw().toFixed(3), blocked: blocked(g), ...sight(g) };
     }, { watch });
     if (up < 0 && row.air) up = f;
     if (watch) rows.push({ f, ...row });
@@ -74,7 +74,7 @@ for (const ride of RIDES.filter((r) => which === 'all' || which.split(',').inclu
   const tricks = rows.filter((r) => (r.trick !== 'none' && r.trick !== 'ollie') || r.grind), mean = (v: (r: any) => number) => tricks.reduce((a, r) => a + v(r), 0) / Math.max(1, tricks.length);
   const share = (k: 'board' | 'left' | 'right') => Math.round(100 * mean((r) => r[k].seen / Math.max(1, r[k].all)));
   const clear = tricks.filter((r) => r.board.seen > r.board.all * 0.5 && r.left.seen > r.left.all * 0.3 && r.right.seen > r.right.all * 0.3).length;
-  console.log(ride.name.padEnd(12), `frames ${tricks.length}  clear ${Math.round((100 * clear) / Math.max(1, tricks.length))}%  board ${Math.round(mean((r) => r.board.long))} px long, ${Math.round(mean((r) => r.board.seen))} px seen (${share('board')}%)  feet ${Math.round(mean((r) => r.left.seen + r.right.seen))} px (${share('left')}% ${share('right')}%)  rider ${Math.round(100 * mean((r) => r.tall))}%  under text ${Math.round(mean((r) => r.under))}  dist ${mean((r) => r.dist).toFixed(2)}  landing out of picture ${tricks.filter((r) => r.air && Math.max(Math.abs(r.land[0]), Math.abs(r.land[1])) > 0.97).length}  end ${rows.at(-1)?.mode} ${rows.map((r) => r.chain).filter(Boolean).at(-1)}`);
+  console.log(ride.name.padEnd(12), `frames ${tricks.length}  clear ${Math.round((100 * clear) / Math.max(1, tricks.length))}%  board ${Math.round(mean((r) => r.board.long))} px long, ${Math.round(mean((r) => r.board.seen))} px seen (${share('board')}%)  feet ${Math.round(mean((r) => r.left.seen + r.right.seen))} px (${share('left')}% ${share('right')}%)  rider ${Math.round(100 * mean((r) => r.tall))}%  under text ${Math.round(mean((r) => r.under))}  dist ${mean((r) => r.dist).toFixed(2)}  landing out of picture ${tricks.filter((r) => r.air && Math.max(Math.abs(r.land[0]), Math.abs(r.land[1])) > 0.97).length}  camera blocked ${rows.filter((r) => r.blocked).length}/${rows.length}  end ${rows.at(-1)?.mode} ${rows.map((r) => r.chain).filter(Boolean).at(-1)}`);
 }
 writeFileSync(join(OUT, `${size}-${skin}.json`), JSON.stringify(all));
 await browser.close();
