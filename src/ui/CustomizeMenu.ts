@@ -65,8 +65,11 @@ export class CustomizeMenu extends Screen {
   }
 
   /** Outfits only tint the original skater, so they show for that one */
-  addSkinRow(skins: SkinDef[], equipped: string, onPick: (id: string) => void): void {
-    let riding = skins.find((s) => s.id === equipped) ?? skins[0];
+  /** onPick tells whether that rider could be loaded; if not, the one before stays picked */
+  addSkinRow(skins: SkinDef[], equipped: string, onPick: (id: string) => Promise<boolean>): void {
+    let riding = skins.find((s) => s.id === equipped) ?? skins[0], sure = riding, picks = 0, surest = 0;
+    const sorry = el('p', { hidden: true });
+    sorry.setAttribute('role', 'status');
     const tiles = skins.map((skin) => {
       const img = el('img', { alt: skin.name });
       img.style.visibility = 'hidden';
@@ -79,7 +82,17 @@ export class CustomizeMenu extends Screen {
         if (skin === riding) return;
         this.showRider(skin, riding);
         mark(skin);
-        onPick(skin.id);
+        sorry.hidden = true;
+        const n = ++picks;
+        void onPick(skin.id).then((ok) => {
+          if (ok) { if (n > surest) { sure = skin; surest = n; } return; }
+          // Another one was picked meanwhile
+          if (riding !== skin) return;
+          mark(sure);
+          this.showRider(sure);
+          sorry.textContent = `${skin.name} could not be loaded. Try again with internet.`;
+          sorry.hidden = false;
+        });
       });
       return tile;
     });
@@ -93,7 +106,7 @@ export class CustomizeMenu extends Screen {
       this.outfits.hidden = skin.character !== null;
     };
     this.skinRow = el('div.riders', null, ...tiles);
-    this.body.prepend(el('h3', null, 'Rider'), this.skinRow);
+    this.body.prepend(el('h3', null, 'Rider'), this.skinRow, sorry);
     mark(riding);
     this.showRider(riding);
   }

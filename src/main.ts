@@ -1,3 +1,4 @@
+import { assetUrl } from '@/core/assetUrl';
 import { countLoads, keepForOffline } from '@/core/offline';
 import * as THREE from 'three';
 import '@/ui/ui.css';
@@ -69,7 +70,7 @@ import { CloudDome } from '@/shaders/clouds';
 import { createHills } from '@/world/Hills';
 import { lookAtPlants } from '@/world/foliage/farView';
 import { mapShapes } from '@/world/mapShapes';
-import { library } from '@/world/assets/AssetLibrary';
+import { kitUrl, library } from '@/world/assets/AssetLibrary';
 import { Crowd } from '@/world/people/Crowd';
 import { Pedestrians, type Reaction } from '@/world/people/Pedestrians';
 import { SaveManager } from '@/progression/SaveManager';
@@ -807,11 +808,11 @@ const shiftResult = new ShiftScreen({ onAgain: () => { shiftResult.hide(); start
 const customizeMenu = new CustomizeMenu(customization, () => skaterModel.setBodyColor(customization.getStyle().shirtColor));
 customizeMenu.setOnClose(() => closeTo(customizeMenu));
 if (skins.length > 1) {
-  customizeMenu.addSkinRow(skins, skinById(save.skin, skins).id, (id) => {
+  customizeMenu.addSkinRow(skins, skinById(save.skin, skins).id, (id) => skinSwitcher.swap(skinById(id, skins), () => {
+    skater.rider = tuningOf(id);
     save.skin = id;
     SaveManager.save(save);
-    void pickSkin(id);
-  });
+  }).catch(() => false));
 } else customizeMenu.showRider(skins[0]);
 customizeMenu.addDeckRow(DECKS, () => save.unlockedBoards, save.equippedBoard, (id) => {
   save.equippedBoard = id;
@@ -840,7 +841,10 @@ let portraitsMade = false;
 async function makePortraits(): Promise<void> {
   if (portraitsMade || skins.length < 2) return;
   portraitsMade = true;
-  const items = await Promise.all(skins.map(async (s) => ({ id: s.id, root: await skinLoader.fresh(s) })));
+  const there = await Promise.all(skins.map((s) => skinLoader.has(s)));
+  // Without internet some may be missing: looked for again the next time
+  portraitsMade = there.every(Boolean);
+  const items = await Promise.all(skins.filter((_, i) => there[i]).map(async (s) => ({ id: s.id, root: await skinLoader.fresh(s) })));
   for (const [id, url] of renderPortraits(items)) customizeMenu.setSkinPortrait(id, url);
 }
 
@@ -886,7 +890,7 @@ Promise.all([
   ready = true;
   mainMenu.setLoading(1, 1);
   // Once the title has settled: most of it comes straight out of the browser's cache
-  setTimeout(() => void keepForOffline().then((news) => { keptNews = news; }), 5000);
+  setTimeout(() => void keepForOffline([assetUrl('models/skater.fbx'), ...skins.flatMap((s) => (s.character ? [kitUrl(`people/${s.character}`)] : []))]).then((news) => { keptNews = news; }), 5000);
 }).catch((e) => console.error('[boot] the city failed to load', e));
 
 // --- Riding: state that lasts a trick ---

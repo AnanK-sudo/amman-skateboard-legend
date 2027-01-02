@@ -114,6 +114,8 @@ function prepare(root: THREE.Object3D, kit: string): void {
   }
 }
 
+export const kitUrl = (kit: string): string => assetUrl(KITS[kit]?.url ?? `assets/kits/${kit}.glb`);
+
 export class AssetLibrary {
   private readonly loader: KitLoader;
   private readonly pending = new Map<string, Promise<void>>();
@@ -165,8 +167,7 @@ export class AssetLibrary {
   private ensure(kit: string): Promise<void> {
     let p = this.pending.get(kit);
     if (!p) {
-      const url = assetUrl(KITS[kit]?.url ?? `assets/kits/${kit}.glb`);
-      p = this.loader.load(url).then(
+      p = this.loader.load(kitUrl(kit)).then(
         (root) => { prepare(root, kit); this.roots.set(kit, root); },
         (err) => { this.pending.delete(kit); console.warn(`[AssetLibrary] kit ${kit} unavailable:`, String(err)); },
       );

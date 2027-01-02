@@ -49,7 +49,7 @@ describe('CustomizeMenu', () => {
 
     it('marks the equipped rider, picks another and moves the mark', () => {
       const picks: string[] = [];
-      menu.addSkinRow(skins, 'teta', (id) => picks.push(id));
+      menu.addSkinRow(skins, 'teta', async (id) => { picks.push(id); return true; });
       expect(pressed('[data-skin]').map((b) => b.dataset.skin)).toEqual(['teta']);
       get('[data-skin=alien]').click();
       expect(picks).toEqual(['alien']);
@@ -57,7 +57,7 @@ describe('CustomizeMenu', () => {
     });
 
     it('compares the rider you look at with the one you ride, and after picking still with the one you had', () => {
-      menu.addSkinRow(skins, 'teta', () => {});
+      menu.addSkinRow(skins, 'teta', async () => true);
       const card = get('.rider-card'), stat = (key: string) => get(`[data-stat=${key}]`);
       expect(card.textContent).toContain('Teta');
       expect(card.querySelectorAll('.up, .down')).toHaveLength(0);
@@ -81,12 +81,27 @@ describe('CustomizeMenu', () => {
 
     it('picks once, however often the same rider is pressed, and opens on the rider you have', () => {
       const picks: string[] = [];
-      menu.addSkinRow(skins, 'alien', (id) => picks.push(id));
+      menu.addSkinRow(skins, 'alien', async (id) => { picks.push(id); return true; });
       expect([...document.querySelectorAll<HTMLElement>('[data-first]')].map((b) => b.dataset.skin)).toEqual(['alien']);
       get('[data-skin=teta]').click();
       get('[data-skin=teta]').click();
       expect(picks).toEqual(['teta']);
       expect([...document.querySelectorAll<HTMLElement>('[data-first]')].map((b) => b.dataset.skin)).toEqual(['teta']);
+    });
+
+    it('goes back to the rider you have, and says so, when the new one cannot be loaded', async () => {
+      menu.addSkinRow(skins, 'teta', async (id) => id === 'original');
+      get('[data-skin=alien]').click();
+      await new Promise((r) => setTimeout(r));
+      expect(pressed('[data-skin]').map((b) => b.dataset.skin)).toEqual(['teta']);
+      expect(get('.rider-card').textContent).toContain('Teta');
+      expect(get('[role=status]').textContent).toBe('Alien could not be loaded. Try again with internet.');
+      get('[data-skin=original]').click();
+      await new Promise((r) => setTimeout(r));
+      expect(get('[role=status]').hidden).toBe(true);
+      get('[data-skin=alien]').click();
+      await new Promise((r) => setTimeout(r));
+      expect(pressed('[data-skin]').map((b) => b.dataset.skin)).toEqual(['original']);
     });
 
     it('shows the only rider there is without a row to pick from', () => {
@@ -96,7 +111,7 @@ describe('CustomizeMenu', () => {
     });
 
     it('shows a portrait once it arrives', () => {
-      menu.addSkinRow(skins, 'teta', () => {});
+      menu.addSkinRow(skins, 'teta', async () => true);
       menu.setSkinPortrait('alien', 'data:image/png;base64,AAAA');
       const img = get<HTMLImageElement>('[data-skin=alien] img');
       expect(img.getAttribute('src')).toBe('data:image/png;base64,AAAA');
@@ -105,7 +120,7 @@ describe('CustomizeMenu', () => {
     });
 
     it('offers outfits only for the original skater', () => {
-      menu.addSkinRow(skins, 'teta', () => {});
+      menu.addSkinRow(skins, 'teta', async () => true);
       expect(get('[data-presets]').hidden).toBe(true);
       get('[data-skin=original]').click();
       expect(get('[data-presets]').hidden).toBe(false);

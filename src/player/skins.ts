@@ -34,7 +34,7 @@ export function skinById(id: string, list: SkinDef[]): SkinDef {
   return list.find((s) => s.id === id) ?? list[0];
 }
 
-type SkinLib = Pick<AssetLibrary, 'preload' | 'instance'>;
+type SkinLib = Pick<AssetLibrary, 'preload' | 'instance' | 'has'>;
 
 export class SkinLoader {
   private readonly lib: SkinLib;
@@ -63,6 +63,14 @@ export class SkinLoader {
     return { root: this.originalInGame, tintable: true };
   }
 
+  /** Whether this very rider can be shown, and not another in their place */
+  async has(def: SkinDef): Promise<boolean> {
+    if (!def.character) return this.originalRoot().then(() => true, () => false);
+    const id = `people/${def.character}`;
+    await this.lib.preload([id]);
+    return this.lib.has(id);
+  }
+
   /** A copy in rest pose: the in-game rider is posed, and a rig built on a posed copy would take that pose as rest */
   async fresh(def: SkinDef): Promise<THREE.Object3D> {
     const root = def.character ? await this.person(def) : null;
@@ -82,24 +90,40 @@ export class SkinLoader {
   }
 
   private originalRoot(): Promise<THREE.Object3D> {
-    this.original ??= this.loadOriginal();
+    // Without internet it may fail now and work later
+    this.original ??= this.loadOriginal().catch((err) => { this.original = null; throw err; });
     return this.original;
   }
 }
 
 export class SkinSwitcher {
-  private readonly loader: Pick<SkinLoader, 'load'>;
+  private readonly loader: Pick<SkinLoader, 'load' | 'has'>;
   private readonly apply: (skin: LoadedSkin) => void;
-  private latest = 0;
+  private asked = 0;
+  private worn = 0;
 
-  constructor(loader: Pick<SkinLoader, 'load'>, apply: (skin: LoadedSkin) => void) {
+  constructor(loader: Pick<SkinLoader, 'load' | 'has'>, apply: (skin: LoadedSkin) => void) {
     this.loader = loader;
     this.apply = apply;
   }
 
-  async pick(def: SkinDef): Promise<void> {
-    const n = ++this.latest;
+  /** Somebody else stands in for a rider that fails to load */
+  pick(def: SkinDef): Promise<void> { return this.put(def, ++this.asked); }
+
+  /** False when that rider cannot be had: the one on the board stays. `taken` runs once they are on it */
+  async swap(def: SkinDef, taken: () => void): Promise<boolean> {
+    const n = ++this.asked;
+    if (!(await this.loader.has(def))) return false;
+    await this.put(def, n, taken);
+    return true;
+  }
+
+  /** The last one asked for that could be had wins, in whatever order they load */
+  private async put(def: SkinDef, n: number, taken?: () => void): Promise<void> {
     const skin = await this.loader.load(def);
-    if (n === this.latest) this.apply(skin);
+    if (n < this.worn) return;
+    this.worn = n;
+    this.apply(skin);
+    taken?.();
   }
 }
