@@ -14,6 +14,8 @@ export interface PauseMenuCallbacks {
   onClip: () => void;
   /** The last trick again */
   onReplay: () => void;
+  /** The screen for riding with a friend */
+  onFriend: () => void;
   onBoards: () => void;
   onGoals: () => void;
   onCustomize: () => void;
@@ -54,6 +56,7 @@ export class PauseMenu extends Screen {
       el('h2', null, 'Paused'),
       this.stats,
       resume, this.replay, this.run, this.endRun, this.shift, this.clip,
+      button('Ride with a friend', cb.onFriend),
       button('Boards', cb.onBoards),
       button('Goals', cb.onGoals),
       button('Rider and board', cb.onCustomize),

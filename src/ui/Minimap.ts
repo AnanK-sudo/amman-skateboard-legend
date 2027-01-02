@@ -23,6 +23,8 @@ export class Minimap implements MapView {
   spots: MapSpot[] = [];
   /** A way to go, from the rider on; its end is marked, at the edge when it is further than the map */
   way: { x: number; z: number }[] = [];
+  /** Somebody riding along, kept on the edge when they are further than the map */
+  friend: { x: number; z: number } | null = null;
 
   /** shapes are drawn in order, lines (rails and ledges) on top */
   setWorld(bounds: { x0: number; x1: number; z0: number; z1: number }, shapes: MapShape[], lines: MapLine[]): void {
@@ -107,6 +109,16 @@ export class Minimap implements MapView {
       if (px < 0 || pz < 0 || px > s || pz > s) continue;
       c.beginPath();
       c.arc(px, pz, 8, 0, Math.PI * 2);
+      c.fill();
+    }
+    if (this.friend) {
+      const dx = (this.friend.x - x) * k, dz = (this.friend.z - z) * k, out = Math.max(1, Math.max(Math.abs(dx), Math.abs(dz)) / (s / 2 - 16));
+      c.fillStyle = '#4fd1c5';
+      c.strokeStyle = '#17130f';
+      c.lineWidth = 5;
+      c.beginPath();
+      c.arc(s / 2 + dx / out, s / 2 + dz / out, 12, 0, Math.PI * 2);
+      c.stroke();
       c.fill();
     }
     c.save();

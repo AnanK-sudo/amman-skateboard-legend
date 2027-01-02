@@ -13,6 +13,7 @@ export interface MainMenuCallbacks {
   onRun: () => void;
   onDaily: () => void;
   onShift: () => void;
+  onFriend: () => void;
   onBoards: () => void;
   onGoals: () => void;
   onCustomize: () => void;
@@ -71,6 +72,7 @@ export class MainMenu extends Screen {
       this.run,
       this.shift,
       this.daily,
+      button('Ride with a friend', cb.onFriend),
       button('Boards', cb.onBoards),
       button('Goals', cb.onGoals),
       button('Rider and board', cb.onCustomize),
