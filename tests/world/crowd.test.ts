@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { readFileSync } from 'fs';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
-import { Crowd } from '@/world/people/Crowd';
+import { Crowd, spread } from '@/world/people/Crowd';
 import { THE_WADI_CROWD, THE_WADI_PEOPLE } from '@/world/zones/layouts/theWadi.people';
 import { THE_WADI_LAYOUT } from '@/world/zones/layouts/theWadi';
 import { TheWadi } from '@/world/zones/TheWadi';
@@ -68,6 +68,14 @@ describe('Crowd', () => {
 });
 
 describe('The crowd at the Wadi', () => {
+  it('never puts the same person twice within sight of each other', () => {
+    for (const [kinds, apart] of [[14, 3.4], [8, 2.4]] as const) {
+      const spots = kinds === 8 ? THE_WADI_CROWD.filter((_, i) => i % 3 !== 1) : THE_WADI_CROWD, who = spread(spots, kinds);
+      spots.forEach((s, i) => spots.forEach((o, j) => { if (j > i && who[i] === who[j]) expect(Math.hypot(s.x - o.x, s.z - o.z), `${i} ${j} of ${kinds}`).toBeGreaterThan(apart); }));
+      expect(new Set(who).size).toBe(kinds);
+    }
+  });
+
   it('stands on the ground, apart from each other, out of the way of riders and furniture', () => {
     const world = new CANNON.World();
     new TheWadi().load(new THREE.Scene(), world);

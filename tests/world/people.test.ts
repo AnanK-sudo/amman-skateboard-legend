@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { SKIN_CHARACTERS } from '@/player/skins';
 import * as THREE from 'three';
+import { readFileSync } from 'fs';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { stepAlongRoute, routeLength, avoidState, pickCharacters, type Route } from '@/world/people/walk';
 import { Pedestrians } from '@/world/people/Pedestrians';
 
@@ -134,6 +136,34 @@ describe('Pedestrians', () => {
       peds.react('flinch', far);
       expect(walker.reaction).toBe('flinch');
     });
+  });
+
+  it('keeps a planted foot where it is, and both feet when standing', () => {
+    const bytes = readFileSync('public/models/skater.fbx');
+    const real = () => { const r = new FBXLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, ''); r.scale.setScalar(0.01); return r; };
+    for (const pace of [1, 1.3, 1.6]) {
+      const peds = new Pedestrians({ instance: real, peopleIds: () => ['people/A', 'people/B'] }), away = new THREE.Vector3(60, 0, 0);
+      const straight: Route = { points: [[0, 0, 0], [0, 0, 40]], speed: pace };
+      peds.spawn(new THREE.Scene(), { walkers: [{ character: 'A', route: straight, offset: 0 }], idlers: [{ character: 'B', x: 5, z: 0, rotY: 1 }] });
+      const people = (peds as unknown as { people: { root: THREE.Object3D; phase: number }[] }).people;
+      const feet = people.map(({ root }) => ['LeftToeBase', 'RightToeBase'].map((n) => root.getObjectByName(`mixamorig${n}`)!));
+      const at = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+      for (let i = 0; i < 90; i++) peds.update(1 / 60, away);
+      let was = feet.map((f) => f.map(at)), low = 0, slid = 0, stood = 0;
+      for (let i = 0; i < 180; i++) {
+        peds.update(1 / 60, away);
+        const now = feet.map((f) => f.map(at));
+        // Whichever foot is lower carries the weight
+        const down = now[0][0].y < now[0][1].y ? 0 : 1;
+        if (now[0][down].y < 0.05) { low++; slid += Math.abs(now[0][down].z - was[0][down].z); }
+        for (const f of [0, 1]) stood = Math.max(stood, now[1][f].distanceTo(was[1][f]));
+        was = now;
+      }
+      expect(low, `${pace}`).toBeGreaterThan(120);
+      // Walked 3 to 5 m in that time
+      expect(slid, `${pace}`).toBeLessThan(0.35);
+      expect(stood, `${pace}`).toBeLessThan(0.002);
+    }
   });
 
   it('crosses the road only when the lights say so, and waits on the other side', () => {

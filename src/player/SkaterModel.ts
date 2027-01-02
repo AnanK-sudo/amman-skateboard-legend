@@ -13,6 +13,7 @@ import { solveTwoBone } from './anim/FootIK';
 import { bodyTurn } from './tricks/moves';
 import { STANCE_YAW, stanceSign, type Stance } from './anim/mirror';
 import { easeInOut } from './anim/tricks';
+import { gripOf, gripPoint, type Spot } from './anim/grips';
 import { WALK, walkFoot, type FootStep } from './anim/walkCycle';
 import { BOARD, buildBoard, type BoardRig } from './board/BoardMesh';
 import { litMaterial } from '@/shaders/GraffitiMaterial';
@@ -82,6 +83,10 @@ const FASTEST_TRAVEL = 40;
 /** The wrist sits this far above the coping */
 const HAND_ABOVE = 0.07;
 
+/** Reaching for the board: how much of the arm is used, the furthest the hips go down for it, and how fast a hand that lets go early comes off */
+const GRAB = { arm: 0.97, drop: 0.34, rate: 8 };
+const HANDS = ['front', 'back'] as const;
+
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion();
@@ -117,6 +122,9 @@ export class SkaterModel {
   /** The board lives in the scene so it can leave the rider */
   private boardRoot: THREE.Group;
   private boardGroup: THREE.Group;
+  private readonly grips: Record<'front' | 'back', { spot: Spot; weight: number; wrist: THREE.Vector3; left: THREE.Vector3; out: THREE.Vector3 }> = {
+    front: { spot: 'toe', weight: 0, wrist: new THREE.Vector3(), left: new THREE.Vector3(), out: new THREE.Vector3() }, back: { spot: 'toe', weight: 0, wrist: new THREE.Vector3(), left: new THREE.Vector3(), out: new THREE.Vector3() },
+  };
   /** Pitch and lift; the feet follow this */
   private boardPitch: THREE.Group;
   /** Flips, shove-its, wraps and carve roll; the feet do not follow this */
@@ -372,10 +380,52 @@ export class SkaterModel {
       this.mountFoot('back', state);
       return;
     }
+    this.holdBoard(state, f, delta);
     this.rideFoot('front', f, state);
     this.rideFoot('back', f, state);
+    this.closeHands();
     if (turn.plant > 0) this.plantHand(state.feet, turn.plant, delta);
     else this.plantLift = 0;
+  }
+
+  /** Which hands are on the board and where. The hips go down as far as the arm is short, before the feet are placed */
+  private holdBoard(state: SkaterAnimState, f: PoseFrame, delta: number): void {
+    const rig = this.rig!, { upper, lower } = rig.armLengths(), reach = (upper + lower) * GRAB.arm;
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.bodyTilt.getWorldQuaternion(_q1));
+    let drop = 0;
+    for (const hand of HANDS) {
+      const g = this.grips[hand], want = f.state === 'grind' ? null : gripOf(state.trick, state.trickProgress, hand);
+      if (want) { g.spot = want.spot; g.weight = want.weight; } else g.weight = Math.max(0, g.weight - GRAB.rate * delta);
+      if (g.weight <= 0) continue;
+      if (want) {
+        const { wrist, out } = gripPoint(g.spot, hand), side = this.stance === 'regular' ? 1 : -1;
+        this.boardFlip.localToWorld(g.wrist.set(wrist[0], wrist[1], wrist[2] * side));
+        g.out.set(out[0], out[1], out[2] * side).applyQuaternion(this.boardFlip.getWorldQuaternion(_q2));
+        this.bodyTilt.worldToLocal(g.left.copy(g.wrist));
+      } else this.bodyTilt.localToWorld(g.wrist.copy(g.left)); // Let go: from where it was on the body, however the board moves on
+      // Straight down by d, the shoulder is an arm's length from the board
+      const gap = rig.shoulderWorld(hand, new THREE.Vector3()).sub(g.wrist), high = gap.dot(up), beside = gap.lengthSq() - high * high;
+      drop = Math.max(drop, g.weight * Math.min(GRAB.drop, high - Math.sqrt(Math.max(0, reach * reach - beside))));
+    }
+    if (drop <= 0) return;
+    rig.setHipDrop(f.hipDrop + drop);
+    this.group.updateMatrixWorld(true);
+  }
+
+  private closeHands(): void {
+    const rig = this.rig!, { upper, lower } = rig.armLengths();
+    for (const hand of HANDS) {
+      const g = this.grips[hand];
+      if (g.weight <= 0) continue;
+      // The elbow goes back and out past its own side of the body, clear of the knees
+      const away = new THREE.Vector3(0, 0, hand === 'front' ? 1 : -1).applyQuaternion(this.pivot.getWorldQuaternion(_q1));
+      const pole = this.pole().negate().addScaledVector(away, 0.9).normalize();
+      const { knee: elbow, ankle: wrist } = solveTwoBone(rig.shoulderWorld(hand, new THREE.Vector3()), g.wrist, pole, upper, lower);
+      rig.aimArm(hand, elbow, wrist, pole, g.weight);
+      // Fingers over the edge and round under it
+      const down = new THREE.Vector3(0, -1, 0).applyQuaternion(this.boardFlip.getWorldQuaternion(_q1));
+      rig.pointHand(hand, down.addScaledVector(g.out, -0.45).normalize(), g.weight);
+    }
   }
 
   /** Into the turn, about the feet: the faster, the further, as on a bicycle. The feet stay on the board */

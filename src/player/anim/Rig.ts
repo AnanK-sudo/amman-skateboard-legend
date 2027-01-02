@@ -167,6 +167,9 @@ export class Rig {
   }
 
   /** The foot's world rotation if it kept its rest orientation relative to the character */
+  /** How high the ankle is above the soles on this character */
+  ankleHeight(): number { return THREE.MathUtils.clamp(this.bones.get(legBoneNames('front', this.stance).foot)!.restPos.y, 0.05, 0.16); }
+
   restFootWorld(limb: Limb, out: THREE.Quaternion): THREE.Quaternion {
     const b = this.bones.get(legBoneNames(limb, this.stance).foot)!;
     return this.root.getWorldQuaternion(out).multiply(b.rest);
@@ -242,6 +245,17 @@ export class Rig {
     if (axis.lengthSq() < 1e-6) axis.set(-1, 0, 0).applyQuaternion(rootQ);
     const bend = new THREE.Quaternion().setFromAxisAngle(axis.normalize(), (want - now) * weight);
     this.setBoneWorld(ha, rootInv.multiply(bend.multiply(handQ)), rootQ.clone().invert());
+  }
+
+  /** Turns the wrist so the fingers point this way in the world, over the posed hand by weight */
+  pointHand(limb: Limb, way: THREE.Vector3, weight = 1): void {
+    const n = armBoneNames(limb, this.stance), lo = this.bones.get(n.lower)!, ha = this.bones.get(n.hand)!;
+    ha.bone.updateWorldMatrix(true, false);
+    const rootQ = this.root.getWorldQuaternion(new THREE.Quaternion()), rootInv = rootQ.clone().invert();
+    const handQ = ha.bone.getWorldQuaternion(new THREE.Quaternion());
+    const fingers = ha.restPos.clone().sub(lo.restPos).normalize().applyQuaternion(rootInv.clone().multiply(handQ).multiply(ha.rest.clone().invert())).applyQuaternion(rootQ);
+    const bend = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(fingers, way), weight);
+    this.setBoneWorld(ha, rootInv.clone().multiply(bend.multiply(handQ)), rootInv);
   }
 
   /** World positions of the bones that must stay above ground */
