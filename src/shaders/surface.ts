@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { patch, worldVaryings } from './patch';
 import { wettable } from './wet';
+import { SCAN_PARS, scanUniforms, type Scan } from './scans';
 
 /**
  * Built surfaces drawn from world position instead of texture coordinates, so nothing stretches on a ramp,
@@ -79,12 +80,26 @@ float tone = 1.0 + broad * 0.45;
 vec3 shade = vec3(1.0);
 // Metres up from the face, and how dull it is
 float relief = 0.0, dull = 0.85;
+vec3 scan = vec3(1.0); vec2 lean = vec2(0.0);
+`;
+
+/** What was scanned lies over what is drawn: the grain, pits and stains that no noise has. metres: across one picture. deep: how strongly it leans */
+const laid = (metres: number, deep: number): string => `
+  scanAt(scanShade, scanRelief, sp / ${metres.toFixed(2)}, n2.g, scan, lean);
+  lean *= ${deep.toFixed(2)};`;
+/** How much of the drawn clouds and grain is left once there is a scan */
+const SCANNED_END = /* glsl */ `
+scan = mix(vec3(1.0), scan, scanned); lean *= scanned;
+float lit = dot(scan, vec3(0.3, 0.59, 0.11));
+dull += (1.0 - clamp(lit, 0.5, 1.5)) * 0.22;
 `;
 
 /** Trowelled, with soft clouds and the odd darker stain */
 const CONCRETE = /* glsl */ `
-    tone += (n2.g - 0.5) * 0.4 + (n1.g - 0.5) * 0.26 + (n1.r - 0.5) * 0.16 + grain * 0.12;
-    tone -= smoothstep(0.58, 0.85, n2.r) * 0.18;
+    float drawn = mix(1.0, 0.4, scanned);
+    tone += ((n2.g - 0.5) * 0.4 + (n1.g - 0.5) * 0.26 + (n1.r - 0.5) * 0.16 + grain * 0.12) * drawn;
+    tone -= smoothstep(0.58, 0.85, n2.r) * 0.18 * drawn;
+    ${laid(2.6, 0.9)}
     shade = mix(vec3(1.03, 1.0, 0.95), vec3(0.97, 1.0, 1.03), n2.b);
     relief = n1.r * 0.004 + n2.r * 0.02;
     // Polished where wheels go most
@@ -108,7 +123,10 @@ const BODY: Record<SurfaceKind, string> = {
     vec2 size = vec2(0.9);
     vec2 cell = sp / size;
     float id = surfHash(floor(cell));
-    tone += (id - 0.5) * 0.24 + (n1.g - 0.5) * 0.3 + (n2.g - 0.5) * 0.2 + grain * 0.14;
+    float drawn = mix(1.0, 0.35, scanned);
+    tone += (id - 0.5) * 0.24 + ((n1.g - 0.5) * 0.3 + (n2.g - 0.5) * 0.2 + grain * 0.14) * drawn;
+    // Each slab was cut from another part of the quarry
+    ${laid(1.9, 0.8)}
     float joint = surfJoint(cell, size, 0.012);
     tone -= joint * 0.34;
     relief = n1.r * 0.006 - joint * 0.006 + id * 0.002;
@@ -117,25 +135,34 @@ const BODY: Record<SurfaceKind, string> = {
   `,
   // Cut limestone: courses on walls, broad flags on the ground
   stone: /* glsl */ `
+    if (scanned < 0.5) {}
+    else if (flatFace) { lean = texture2D(scanRelief, sp / 2.7).rg * 2.0 - 1.0; scan = scanColour(texture2D(scanShade, sp / 2.7).rgb); }
+    else { lean = (texture2D(wallRelief, sp / 2.1).rg * 2.0 - 1.0) * 1.1; scan = scanColour(texture2D(wallShade, sp / 2.1).rgb); }
+    // Far off, the same wall over and over would show: it evens out
+    scan = mix(scan, vec3(1.0), smoothstep(35.0, 130.0, vViewPosition.z) * 0.75 + 0.15);
+    // The scan has joints of its own
+    float drawn = 1.0 - scanned;
     vec2 size = flatFace ? vec2(1.1, 0.8) : vec2(0.78, 0.36);
     vec2 cell = sp / size;
     cell.x += floor(cell.y) * 0.5 + surfHash(vec2(floor(cell.y), 3.0)) * 0.2;
     float id = surfHash(floor(cell));
-    tone += (id - 0.5) * 0.3 + (n1.r - 0.5) * 0.3 + (n2.g - 0.5) * 0.2 + grain * 0.12;
-    float joint = surfJoint(cell, size, 0.011);
+    tone += ((id - 0.5) * 0.3 + (n1.r - 0.5) * 0.3 + grain * 0.12) * drawn + (n2.g - 0.5) * 0.2;
+    float joint = surfJoint(cell, size, 0.011) * drawn;
     tone -= joint * 0.36;
-    relief = n1.r * 0.014 + grain * 0.002 - joint * 0.012;
-    dull = 0.78 + (id - 0.5) * 0.2;
-    shade = mix(vec3(1.06, 0.98, 0.9), vec3(0.98, 1.0, 1.0), surfHash(floor(cell) + 5.0));
+    relief = (n1.r * 0.014 + grain * 0.002) * drawn - joint * 0.012;
+    dull = 0.78 + (id - 0.5) * 0.2 * drawn;
+    shade = mix(vec3(1.07, 1.0, 0.95), mix(vec3(1.06, 0.98, 0.9), vec3(0.98, 1.0, 1.0), surfHash(floor(cell) + 5.0)), drawn);
   `,
   plaster: /* glsl */ `
-    tone += (n2.g - 0.5) * 0.17 + (n1.r - 0.5) * 0.1 + grain * 0.05;
+    tone += (n2.g - 0.5) * 0.17 + (n1.r - 0.5) * 0.1 * (1.0 - scanned) + grain * 0.05;
+    ${laid(2.4, 0.9)}
     shade = mix(vec3(1.03, 1.0, 0.95), vec3(1.0), n2.b);
     relief = n1.r * 0.006;
     dull = 0.9;
   `,
   asphalt: /* glsl */ `
-    tone += (n2.g - 0.5) * 0.2 + (n1.r - 0.5) * 0.1 + grain * 0.2 + (texture2D(surfNoise, sp * 0.55).a - 0.5) * 0.34;
+    tone += (n2.g - 0.5) * 0.2 + (n1.r - 0.5) * 0.1 + (grain * 0.2 + (texture2D(surfNoise, sp * 0.55).a - 0.5) * 0.34) * mix(1.0, 0.2, scanned);
+    ${laid(1.6, 0.9)}
     tone -= smoothstep(0.7, 0.95, n2.r) * 0.12;
     relief = grain * 0.004 + n1.r * 0.006;
     dull = 0.88 - smoothstep(0.7, 0.95, n2.r) * 0.25;
@@ -153,6 +180,9 @@ const GLOSS: Partial<Record<SurfaceKind, number>> = { asphalt: 0, slab: 0.1, pav
 /** Metres at which the relief starts to fade and is gone, before it can shimmer */
 const RELIEF = [16, 34];
 
+/** What lies on the ground, and what stands up where that is another thing */
+const SCAN: Record<SurfaceKind, [Scan, Scan?]> = { concrete: ['concrete'], slab: ['concrete'], paving: ['concrete'], stone: ['flags', 'blocks'], plaster: ['plaster'], asphalt: ['asphalt'] };
+
 export function createSurface(kind: SurfaceKind, color: number, light = 1): THREE.MeshStandardMaterial {
   const key = `${kind}|${color}|${light}`;
   const hit = cache.get(key);
@@ -160,13 +190,14 @@ export function createSurface(kind: SurfaceKind, color: number, light = 1): THRE
   const mat = new THREE.MeshStandardMaterial({ color, metalness: 0 });
   mat.color.multiplyScalar(light);
   patch(mat, `surface-${kind}`, (shader) => {
-    shader.uniforms.surfNoise = { value: surfaceNoise() };
+    const [ground, wall] = SCAN[kind];
+    Object.assign(shader.uniforms, { surfNoise: { value: surfaceNoise() } }, scanUniforms(ground, wall));
     worldVaryings(shader);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${PARS}`)
-      .replace('#include <map_fragment>', `${START}${BODY[kind]}\ndiffuseColor.rgb *= tone * shade;`)
+      .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${PARS}${SCAN_PARS}${wall ? 'uniform sampler2D wallShade, wallRelief;' : ''}`)
+      .replace('#include <map_fragment>', `${START}${BODY[kind]}${SCANNED_END}\ndiffuseColor.rgb *= tone * shade * scan;`)
       .replace('#include <roughnessmap_fragment>', DULL)
-      .replace('#include <normal_fragment_maps>', `normal = surfBump(normal, -vViewPosition, relief * (1.0 - smoothstep(${RELIEF[0]}.0, ${RELIEF[1]}.0, vViewPosition.z)));`);
+      .replace('#include <normal_fragment_maps>', `normal = surfBump(normal, -vViewPosition, relief * (1.0 - smoothstep(${RELIEF[0]}.0, ${RELIEF[1]}.0, vViewPosition.z)));\nnormal = scanLean(normal, normalize(vWorldN), lean, flatFace);`);
   });
   const gloss = GLOSS[kind];
   if (gloss !== undefined) wettable(mat, gloss);
@@ -177,16 +208,19 @@ export function createSurface(kind: SurfaceKind, color: number, light = 1): THRE
 /** Stones in the tar, and the darker lines tyres leave, over a road picture too small to show them */
 export function gritty<T extends THREE.MeshStandardMaterial>(mat: T): T {
   return patch(mat, 'gritty', (shader) => {
-    shader.uniforms.surfNoise = { value: surfaceNoise() };
+    Object.assign(shader.uniforms, { surfNoise: { value: surfaceNoise() } }, scanUniforms('asphalt'));
     worldVaryings(shader);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <clipping_planes_pars_fragment>', '#include <clipping_planes_pars_fragment>\nuniform sampler2D surfNoise;')
+      .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\nuniform sampler2D surfNoise;${SCAN_PARS}vec2 tarLean = vec2(0.0);`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (vWorldN.y > 0.7) normal = scanLean(normal, normalize(vWorldN), tarLean, true);')
       .replace('#include <map_fragment>', `#include <map_fragment>
       {
         vec2 sp = vWorldP.xz;
         float stones = (texture2D(surfNoise, sp * 0.55).a - 0.5) * 0.5 + (texture2D(surfNoise, sp * 2.3).a - 0.5) * 0.3;
         float wear = (texture2D(surfNoise, sp * 0.045).g - 0.5) * 0.35 + (texture2D(surfNoise, sp * 0.32).r - 0.5) * 0.2;
-        diffuseColor.rgb *= 1.0 + stones + wear;
+        vec3 tar; scanAt(scanShade, scanRelief, sp / 1.6, texture2D(surfNoise, sp * 0.045 + 0.37).g, tar, tarLean);
+        tarLean *= 0.8 * scanned;
+        diffuseColor.rgb *= (1.0 + stones * mix(1.0, 0.25, scanned) + wear) * mix(vec3(1.0), tar, scanned);
       }`);
   });
 }

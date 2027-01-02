@@ -6,6 +6,7 @@ import { library, type AssetLibrary } from './assets/AssetLibrary';
 import type { GrindPath } from '@/player/grindMerge';
 import { MAST } from './objects/FloodMast';
 import { bakeStatic } from './geometry/bakeStatic';
+import { STANDS } from '@/core/environment';
 import { readyCoarse } from './geometry/coarse';
 import { GroundShades, type Shade } from './objects/groundShade';
 
@@ -103,6 +104,8 @@ export class OpenWorld {
       if (fewer) { fewer.boundingSphere = mesh.geometry.boundingSphere!.clone(); this.blocks.push({ mesh, at, from: COARSE + radius, whole: mesh.geometry, coarse: fewer }); }
       if (mesh.userData.far) this.small.push({ mesh, at, until: (mesh.userData.far as number) + radius });
     }
+    // Trees too, which are not merged
+    for (const r of this.regions) r.root.traverse((o) => { if (o.castShadow) o.layers.enable(STANDS); });
   }
 
   /** Leaves out the small things far from the eye, and draws the rest with fewer faces there. near: how much of the usual distance they are kept for */

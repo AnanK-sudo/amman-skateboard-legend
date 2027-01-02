@@ -2,7 +2,7 @@ import { assetUrl } from '@/core/assetUrl';
 import { countLoads, keepForOffline } from '@/core/offline';
 import * as THREE from 'three';
 import '@/ui/ui.css';
-import { createSky, createLightRig, createComposer, SkyLight, followSun } from '@/core/environment';
+import { createSky, createLightRig, createComposer, SkyLight, followSun, CityShadow } from '@/core/environment';
 import { TimeOfDay } from '@/core/TimeOfDay';
 import { createMurals } from '@/world/Murals';
 import { Lamps } from '@/world/Lamps';
@@ -63,7 +63,9 @@ import { breeze } from '@/shaders/wind';
 import { Water } from '@/world/water/Water';
 import { LensPass } from '@/effects/LensPass';
 import { MOST_MOVERS, MotionBlurPass, type Mover } from '@/effects/MotionBlurPass';
-import { softenShadows } from '@/shaders/softShadow';
+import { shadeTheTown, softenShadows } from '@/shaders/softShadow';
+import { Opening } from '@/ui/Opening';
+import { loadScans } from '@/shaders/scans';
 import { keepPictureSound } from '@/shaders/soundPicture';
 import { VapourPass } from '@/effects/VapourPass';
 import { CloudDome } from '@/shaders/clouds';
@@ -138,6 +140,7 @@ countLoads();
 
 // --- Renderer and scene ---
 softenShadows();
+shadeTheTown();
 keepPictureSound();
 startLanguage();
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -160,9 +163,11 @@ const sky = createSky(scene, clouds);
 const lightRig = createLightRig(scene);
 const skyLight = new SkyLight(renderer, scene, sky);
 const sun = lightRig.sun;
+/** Plenty on a small screen, and half the memory */
+const townShadow = new CityShadow(lightRig.fill, renderer, isTouch() ? 2048 : 3072);
 let lamps: Lamps | null = null;
 let vehicleLights: VehicleLights | null = null;
-const timeOfDay = new TimeOfDay(scene, sky, lightRig, clouds, (level) => { lamps?.set(level); vehicleLights?.set(level); skyLight.refresh(); });
+const timeOfDay = new TimeOfDay(scene, sky, lightRig, clouds, (level, sunOffset) => { lamps?.set(level); vehicleLights?.set(level); skyLight.refresh(); townShadow.refresh(sunOffset); });
 scene.add(createHills());
 
 const settings = new Settings();
@@ -220,19 +225,45 @@ const trickFraming = new TrickFraming();
 const TURNS_AWAY = 0.6;
 const stageCam = new StageCamera();
 const titleDemo = new TitleDemo(skater);
+const SEEN = 'anan_skate_seen_opening';
+/** Whoever has never been here sees the town at its best, whatever the hour is */
+const newcomer = (() => { try { return !localStorage.getItem(SEEN); } catch { return false; } })();
+const opening: Opening = new Opening(() => {
+  mainMenu.opening = false;
+  focusPass.enabled = stage !== null;
+});
+/** Takes the picture that stood there while loading away, and starts the film. short: nobody is to wait for it */
+function raiseCurtain(film: boolean): void {
+  const poster = document.getElementById('poster');
+  poster?.classList.add('gone');
+  setTimeout(() => poster?.remove(), 1200);
+  if (!film || state !== 'title' || !mainMenu.isVisible || matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  mainMenu.opening = true;
+  focusPass.enabled = false;
+  opening.start(newcomer);
+  try { localStorage.setItem(SEEN, '1'); } catch { /* seen again next time */ }
+  const skip = (e: Event) => {
+    for (const kind of ['keydown', 'pointerdown']) window.removeEventListener(kind, skip, { capture: true });
+    if (!opening.on) return;
+    e.preventDefault();
+    e.stopPropagation();
+    opening.end();
+  };
+  for (const kind of ['keydown', 'pointerdown']) window.addEventListener(kind, skip, { capture: true });
+}
 // Rolling back down a quarter pipe swings the camera behind the rider, which is into the ramp: stop in front of it
 followCam.occluder = stageCam.occluder = (from, to) => sightHit(physics.world, from, to);
-const { composer, aberration, focusPass, contact } = createComposer(renderer, scene, followCam.camera, skaterModel.group.position);
+const { composer, aberration, focusPass, contact, grade, finish } = createComposer(renderer, scene, followCam.camera, skaterModel.group.position);
 const reflections = new ReflectionPass(followCam.camera);
 composer.addPass(reflections, 1);
-const vapour = new VapourPass(followCam.camera, sun, clouds.cube);
+const vapour = new VapourPass(followCam.camera, sun, clouds.cube, lightRig.fill);
 composer.addPass(vapour, 3);
 const motionBlur = new MotionBlurPass(followCam.camera), lens = new LensPass();
 composer.addPass(motionBlur, 4);
 composer.addPass(lens, 5);
 /** Played with thumbs on glass */
 const onPhone = isTouch();
-const quality = new QualityControl(renderer, composer, sun, { contact, reflections, vapour, lens }, onPhone);
+const quality = new QualityControl(renderer, composer, sun, { contact, reflections, vapour, lens, finish }, onPhone);
 
 // --- Sound ---
 const audio = new AudioManager();
@@ -560,7 +591,7 @@ async function showRecord(): Promise<void> {
 }
 
 /** A daily run brings its own light */
-function setLight(): void { timeOfDay.set(run.active && boards.daily ? boards.daily.time : settings.values.time); }
+function setLight(): void { timeOfDay.set(run.active && boards.daily ? boards.daily.time : newcomer && settings.values.time === 'auto' ? 'sunset' : settings.values.time); }
 
 /** Puts the rider on the board there, with nothing held over from before */
 function placeAt(spot: { x: number; y: number; z: number; yaw: number }, speed = 0): void {
@@ -953,7 +984,7 @@ Promise.all([
     lamps = new Lamps(openWorld.lampHeads(), openWorld.floods());
     scene.add(lamps.group);
     vapour.lamps = lamps.lights;
-    timeOfDay.set(settings.values.time);
+    setLight();
     for (const r of openWorld.regions) void createMurals(r.zone.config.id).then((m) => r.root.add(m));
     for (const p of population) {
       p.people.lights = city.signals;
@@ -966,6 +997,7 @@ Promise.all([
     placeAt(homeOf(zone.region));
   }),
   skinReady,
+  loadScans(onPhone),
 ]).then(async () => {
   // The materials of the other parts of town too, or arriving there stops the game for seconds. Made for the picture the composer draws into
   renderer.setRenderTarget(composer.inputBuffer);
@@ -976,6 +1008,8 @@ Promise.all([
   for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
   ready = true;
   mainMenu.setLoading(1, 1);
+  const friendly = invitation || keptRide() !== null;
+  raiseCurtain(!friendly);
   if (invitation) {
     // Kept out of the address, or a reload would ask again
     history.replaceState(history.state, '', location.pathname + location.search);
@@ -1599,7 +1633,14 @@ function updateStage(delta: number, view: Stage): void {
   if (ready) updateWorld(delta, false);
   const panel = document.querySelector<HTMLElement>('.screen:not([hidden]) .panel');
   skaterModel.headless = false;
-  stageCam.update(delta, followCam.camera, view, pose.feet, pose.yaw, panel?.offsetWidth ?? 0);
+  stageCam.update(delta, followCam.camera, view, pose.feet, pose.yaw, (panel?.offsetWidth ?? 0) * opening.settled);
+  if (opening.on) {
+    const cam = followCam.camera;
+    opening.update(delta, cam, pose.feet);
+    followSun(sun, timeOfDay.sunOffset, opening.look, cam);
+    sky.position.copy(cam.position);
+    openWorld.cull(cam.position, onPhone ? 0.6 : 1);
+  }
   boardTrail.clear();
 }
 
@@ -1807,6 +1848,7 @@ const engine = new Engine({
     particles.update(engine.delta, quality.air, followCam.camera.position, timeOfDay.sunOffset, sun.color, state === 'play' && riderMode.mode === 'riding' ? riderMode.pose().feet : AWAY, state === 'play' ? boardGoing() : STILL, splash ? Math.min(1, splash.speed / 9) : 0);
     vapour.look = timeOfDay.vapour;
     lens.look = timeOfDay.lens;
+    grade.look = timeOfDay.grade;
     motionBlur.enabled = quality.has('blur') && settings.values.blur && state === 'play';
     if (motionBlur.enabled) motionBlur.movers = whatMoves(engine.delta);
     composer.render(engine.delta);
@@ -1837,6 +1879,8 @@ window.addEventListener('hashchange', () => { if (codeIn(location.hash)) locatio
 for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, () => { touched = true; music.unlock(); }, { capture: true });
 document.addEventListener('focusin', (e) => { if (touched && state !== 'play' && e.target instanceof HTMLButtonElement) audio.playMenu(); });
 document.addEventListener('click', (e) => { if (touched && (e.target as HTMLElement).closest?.('button, a')) audio.playMenu(true); }, { capture: true });
+// Gives the graphics memory back at once: browsers hold on to it for a while, and a few loads in a row fill it up
+window.addEventListener('pagehide', (e) => { if (!e.persisted) renderer.forceContextLoss(); });
 window.addEventListener('resize', () => {
   quality.resize();
   followCam.camera.aspect = window.innerWidth / window.innerHeight;
@@ -1870,5 +1914,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { friends, friendRider, clips, landingMarks, trickGlow, tape, replay, shoot, renderer, composer, scene, sun, followCam, skater, riderMode, grindDetector, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, vapour, reflections, water, particles, motionBlur, lens, clouds, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { engine, opening, grade, friends, friendRider, clips, landingMarks, trickGlow, tape, replay, shoot, renderer, composer, scene, sun, followCam, skater, riderMode, grindDetector, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, vapour, reflections, water, particles, motionBlur, lens, clouds, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
 }

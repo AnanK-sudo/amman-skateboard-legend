@@ -206,6 +206,25 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
   .screen-menu h1 { margin-bottom: 8px; }
 }
 
+/* ---------- Title ---------- */
+/* The town goes on behind the menu: dark enough to read on, and no wall. During the film it is only a shade behind the name */
+@property --dark { syntax: '<number>'; inherits: false; initial-value: 1; }
+.screen-menu .panel { --dark: 1; background: linear-gradient(to right, rgba(23, 19, 15, calc(0.93 * var(--dark))), rgba(23, 19, 15, calc(0.84 * var(--dark))) 62%, rgba(23, 19, 15, calc(0.45 * var(--dark))) 88%, transparent); transition: --dark 0.9s ease-out; }
+/* Written from the edge that fades, so it fades later */
+html[lang='ar'] .screen-menu .panel { background: linear-gradient(to right, rgba(23, 19, 15, calc(0.72 * var(--dark))), rgba(23, 19, 15, calc(0.9 * var(--dark))) 40%, rgba(23, 19, 15, calc(0.86 * var(--dark))) 90%, transparent); }
+.screen-menu .panel > * { transition: opacity 0.5s 0.15s, translate 0.6s 0.1s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.screen-menu .panel h1, .screen-menu .panel .arabic { text-shadow: 0 2px 18px rgba(23, 19, 15, 0.55); }
+/* The film: black above and below, the name, nothing else */
+.screen-menu::before, .screen-menu::after { content: ''; position: fixed; left: 0; right: 0; height: 9vh; background: #0d0a08; transition: translate 0.9s cubic-bezier(0.6, 0, 0.2, 1); pointer-events: none; z-index: -1; }
+.screen-menu::before { top: 0; translate: 0 -100%; }
+.screen-menu::after { bottom: 0; translate: 0 100%; }
+.screen-menu.opening::before, .screen-menu.opening::after { translate: 0 0; }
+.screen-menu.opening .panel { --dark: 0.62; pointer-events: none; overflow: hidden; }
+.screen-menu.opening .panel > :not(h1, .arabic) { opacity: 0; translate: -24px 0; transition: none; }
+.screen-menu.opening .panel > h1 { translate: 0 9vh; }
+.screen-menu.opening .panel > .arabic { translate: 0 9vh; }
+@media (prefers-reduced-motion: reduce) { .screen-menu .panel, .screen-menu .panel > *, .screen-menu::before, .screen-menu::after { transition: none; } }
+
 /* ---------- Touch ---------- */
 /* The controls need the long side below: no portrait layout */
 .turn-phone { display: none; position: fixed; inset: 0; z-index: 110; background: var(--ink); color: var(--paper); font: 400 30px/1.2 var(--display); text-align: center; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 24px; }

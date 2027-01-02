@@ -171,7 +171,9 @@ export const CLOUDS = /* glsl */ `
   uniform sampler2D cloudsWas, cloudsNow; uniform float cloudsTurn;
   vec3 overcast(vec3 behind, vec3 d, vec3 lit, vec3 shade) {
     vec2 at = d.xz / (1.0 + max(d.y, 0.0)) * 0.5 + 0.5;
-    vec4 c = mix(texture2D(cloudsWas, at), texture2D(cloudsNow, at), cloudsTurn);
+    // The map has the grain of the march in it, which the places round about even out
+    vec4 c = vec4(0.0);
+    for (int i = 0; i < 5; i++) { vec2 o = at + (i == 0 ? vec2(0.0) : i == 1 ? vec2(1.3, 0.5) : i == 2 ? vec2(-0.5, 1.3) : i == 3 ? vec2(-1.3, -0.5) : vec2(0.5, -1.3)) / ${MAP}.0; c += mix(textureLod(cloudsWas, o, 0.0), textureLod(cloudsNow, o, 0.0), cloudsTurn) * 0.2; }
     // Those far away are lost in the haze
     float near = smoothstep(0.015, 0.2, d.y);
     return behind * mix(1.0, c.a, near) + (lit * c.r + shade * c.g) * near;
