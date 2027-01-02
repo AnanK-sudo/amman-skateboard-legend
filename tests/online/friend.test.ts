@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { VERSION, codeIn, linkFor, newCode, pack, readCombo, readHello, unpack } from '@/online/wire';
+import { VERSION, codeIn, keepRide, keptRide, linkFor, newCode, pack, readCombo, readHello, unpack } from '@/online/wire';
 import { FriendRide, type FriendState } from '@/online/FriendRide';
 import { BEHIND, FriendRider } from '@/online/FriendRider';
 import type { LineEvents } from '@/online/line';
@@ -43,17 +43,19 @@ describe('what two games say to each other', () => {
   });
 });
 
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); sessionStorage.clear(); });
+
 /** Two rides with a wire between them */
 function pair(version = VERSION) {
-  const ends: LineEvents[] = [], log: [FriendState[], number[]][] = [], rides: FriendRide[] = [], riders = [0, 1].map(() => ({ add: vi.fn(), dress: vi.fn(), leave: vi.fn() }));
+  const ends: LineEvents[] = [], log: [FriendState[], number[]][] = [], answers = { now: true }, rides: FriendRide[] = [], riders = [0, 1].map(() => ({ add: vi.fn(), dress: vi.fn(), leave: vi.fn() }));
   for (const i of [0, 1]) {
     log.push([[], []]);
     rides.push(new FriendRide(riders[i], () => ({ skin: 'original', stance: 'goofy', deck: 'default', worn: {} }), { changed: (s) => log[i][0].push(s), combo: (p) => log[i][1].push(p) }, async (_code, on) => {
       ends[i] = on;
-      return { row: (d) => ends[1 - i]?.row(d), say: (d) => ends[1 - i]?.say(i && 'version' in d ? { ...d, version } : d), close: () => ends[1 - i]?.gone() };
+      return { row: (d) => ends[1 - i]?.row(d), say: (d) => ends[1 - i]?.say(i && 'version' in d ? { ...d, version } : d), close: () => ends[1 - i]?.gone(), alive: async () => answers.now };
     }));
   }
-  return { rides, riders, log, ends, meet: async () => { await rides[0].start(); await rides[1].start(rides[0].code); ends[0].here(); ends[1].here(); } };
+  return { rides, riders, log, ends, answers, meet: async () => { await rides[0].start(); await rides[1].start(rides[0].code); ends[0].here(); ends[1].here(); } };
 }
 
 describe('riding with a friend', () => {
@@ -88,6 +90,64 @@ describe('riding with a friend', () => {
     await rides[0].start();
     ends[0].blocked();
     expect(rides[0].state).toBe('blocked');
+  });
+});
+
+describe('a phone that loses its friend', () => {
+  it('says there is no internet, and goes on under the same code when it is back', async () => {
+    const { rides, ends } = pair(), net = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await rides[0].start();
+    const code = rides[0].code;
+    expect(rides[0].state).toBe('offline');
+    net.mockReturnValue(true);
+    ends[0].reach(true);
+    expect(rides[0].state).toBe('looking');
+    ends[0].reach(false);
+    expect(rides[0].state).toBe('offline');
+    expect(rides[0].code).toBe(code);
+  });
+
+  it('tries again when not even the library could be loaded, and not after stopping', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const open = vi.fn().mockRejectedValue(new Error('no chunk')), ride = new FriendRide({ add: vi.fn(), dress: vi.fn(), leave: vi.fn() }, () => ({ skin: 'original', stance: 'goofy', deck: 'default', worn: {} }), { changed: () => {}, combo: () => {} }, open);
+    await ride.start();
+    expect(ride.state).toBe('offline');
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(open).toHaveBeenCalledTimes(2);
+    await ride.online();
+    expect(open).toHaveBeenCalledTimes(3);
+    ride.stop();
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(open).toHaveBeenCalledTimes(3);
+  });
+
+  it('calls again after another app only if the friend no longer answers', async () => {
+    const { rides, answers, log, meet } = pair();
+    await meet();
+    await rides[0].back(60000);
+    expect(rides[0].state).toBe('riding');
+    answers.now = false;
+    await rides[0].back(1000);
+    expect(rides[0].state).toBe('riding');
+    await rides[0].back(60000);
+    // Both let go and found each other again, without ever looking stopped
+    expect(log[0][0].slice(-2)).toEqual(['looking', 'riding']);
+    expect(rides.map((r) => r.state)).toEqual(['riding', 'riding']);
+    expect(log[0][0]).not.toContain('off');
+  });
+
+  it('remembers the ride for an hour when the phone throws the page away', () => {
+    const code = newCode();
+    keepRide({ code, inviter: true });
+    expect(keptRide()).toEqual({ code, inviter: true });
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61 * 60 * 1000);
+    expect(keptRide()).toBeNull();
+    vi.restoreAllMocks();
+    keepRide(null);
+    expect(keptRide()).toBeNull();
+    sessionStorage.setItem('anan_skate_ride', '{"code":"<b>","at":9e15}');
+    expect(keptRide()).toBeNull();
   });
 });
 

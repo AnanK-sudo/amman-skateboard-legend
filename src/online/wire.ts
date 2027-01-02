@@ -60,6 +60,23 @@ export function readCombo(data: unknown): number | null {
 }
 
 // --- The invitation ---
+export interface Ride { code: string; inviter: boolean }
+const KEY = 'anan_skate_ride', KEPT = 60 * 60 * 1000;
+/** A phone short of memory throws the page away while the link is being sent. Put on the home screen, it forgets the session too */
+const shelf = (): Storage => (matchMedia?.('(display-mode: standalone), (display-mode: fullscreen)').matches ? localStorage : sessionStorage);
+
+/** Remembers who is being ridden with, or with null forgets it */
+export function keepRide(ride: Ride | null): void {
+  try { if (ride) shelf().setItem(KEY, JSON.stringify({ ...ride, at: Date.now() })); else shelf().removeItem(KEY); } catch { /* private window: nothing to go back to */ }
+}
+
+export function keptRide(): Ride | null {
+  try {
+    const r = JSON.parse(shelf().getItem(KEY) ?? 'null') as { code?: unknown; inviter?: unknown; at?: unknown } | null;
+    return typeof r?.code === 'string' && codeIn(`#ride=${r.code}`) && typeof r.at === 'number' && Date.now() - r.at < KEPT ? { code: r.code, inviter: r.inviter === true } : null;
+  } catch { return null; }
+}
+
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789', LENGTH = 16;
 
 export function newCode(): string {
