@@ -399,6 +399,8 @@ const hints = touch ? new Hints([
   { text: 'Tap [J] and then [L] in one jump', done: () => did.has('chain') },
   { text: 'On a rail, tap [L] to change the grind', done: () => did.has('swap') },
   { text: 'Tap [L] just before a low wall: up and over', done: () => did.has('wallie') },
+  { text: 'A tall wall ahead? Tap [L] and go back the way you came', done: () => did.has('wallplant') },
+  { text: 'In a manual, tap [K] to take a foot off', done: () => did.has('footoff') },
   { text: 'Flick [L] to the left before a low rail: jump it, the board rolls under', done: () => did.has('hippie') },
   { text: 'Pause to try a two-minute run', done: () => did.has('run') },
 ], true, 'anan_skate_hints_touch') : new Hints([
@@ -412,6 +414,8 @@ const hints = touch ? new Hints([
   { text: 'In one jump, press [J] and then [A] + [J] or [L]: two tricks', done: () => did.has('chain') },
   { text: 'On a rail or in a manual, press [L] to change the trick', done: () => did.has('swap') },
   { text: 'Press [L] just before a low wall: up and over', done: () => did.has('wallie') },
+  { text: 'A tall wall ahead? Press [L] and go back the way you came', done: () => did.has('wallplant') },
+  { text: 'In a manual, press [K] to take a foot off', done: () => did.has('footoff') },
   { text: 'Press [A] + [L] before a low rail: jump it, the board rolls under', done: () => did.has('hippie') },
   { text: 'Ride straight up a quarter pipe holding [F] to stop on the edge. Let go to drop back in', done: () => did.has('stall') },
   { text: 'Go up a quarter pipe and press [K] in the air', done: () => did.has('move') },
@@ -1150,7 +1154,7 @@ function landWith(level: ImpactLevel, perfect = false): void {
 function reportLanded(big = false): void {
   for (const t of trickSystem.consumeLanded()) {
     const signature = isSignature(t.ids[0]);
-    for (const id of t.ids) { goals.onTrickLanded(id); if (id === 'wallie') did.add('wallie'); if (id.startsWith('hippie')) did.add('hippie'); }
+    for (const id of t.ids) { goals.onTrickLanded(id); if (id === 'wallie' || id === 'wallplant') did.add(id); if (id.startsWith('one_foot')) did.add('footoff'); if (id.startsWith('hippie')) did.add('hippie'); }
     todayDid({ kind: 'trick', ids: t.ids });
     if (signature) goals.onTrickLanded('signature');
     if (/_[23]$/.test(t.ids[0])) goals.onTrickLanded('double');

@@ -104,8 +104,8 @@ export class StreetSpot implements Zone {
     // Loading dock
     const dock = new Platform({ position: new THREE.Vector3(-15, 0, -15), width: 6, height: 1.2, depth: 4 }, world);
     scene.add(dock.mesh); this.objects.push(dock.mesh); this.bodies.push(dock.body);
-    // A slope up its front: a jump off the kicker that comes up short rolls up it
-    this.put(scene, new Bank({ position: at(-15, 0, -12.3), width: 6, height: 1.2, depth: 1.4 }, world));
+    // A slope up its front from the back of the kicker: a jump off the kicker that comes up short rolls up it
+    this.put(scene, new Bank({ position: at(-15, 0, -11.95), width: 6, height: 1.2, depth: 2.1 }, world));
 
     // Flat rail
     const flatRail = new Rail({ position: new THREE.Vector3(0, 0, 15), length: 7, height: 0.35 }, world);

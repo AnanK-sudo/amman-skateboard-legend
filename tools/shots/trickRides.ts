@@ -37,4 +37,8 @@ export const RIDES: Ride[] = [
   { name: 'north', at: ROAD, speed: 8, frames: 90, from: 20, keys: { 2: '+Space', 25: '-Space', 27: '+KeyS +KeyK', 30: '-KeyK -KeyS' } },
   { name: 'south', at: ROAD, speed: 8, frames: 90, from: 20, keys: { 2: '+Space', 25: '-Space', 27: '+KeyD +KeyK', 30: '-KeyK -KeyD' } },
   { name: 'footcombo', at: [0, 0, 26, Math.PI], speed: 8, frames: 200, from: 5, keys: { 8: '+KeyL', 11: '-KeyL', 62: '+KeyA +KeyL', 65: '-KeyL -KeyA', 90: '+KeyS +KeyJ', 93: '-KeyJ -KeyS', 150: '+ShiftLeft', 153: '-ShiftLeft' } },
+  { name: 'wallplant', at: [60, 0, 28, EAST], speed: 8, frames: 150, from: 20, walls: [[71, 24, 71.5, 32]], keys: { 50: '+KeyL', 53: '-KeyL' } },
+  { name: 'onefoot', at: ROAD, speed: 8, frames: 150, from: 10, keys: { 8: '+ShiftLeft', 12: '-ShiftLeft', 40: '+KeyK', 43: '-KeyK', 70: '+KeyL', 73: '-KeyL', 82: '+KeyK', 85: '-KeyK' } },
+  { name: 'andrecht', at: RAMP, speed: 12, frames: 200, from: 78, keys: { 0: '+KeyW', 72: '+KeyA +KeyK', 75: '-KeyK -KeyA -KeyW' } },
+  { name: 'eggplant', at: RAMP, speed: 12, frames: 200, from: 78, keys: { 0: '+KeyW', 71: '-KeyW +KeyS', 72: '+KeyK', 75: '-KeyK -KeyS' } },
 ];

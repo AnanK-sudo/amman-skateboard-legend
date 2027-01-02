@@ -20,8 +20,8 @@ const LOOK_MAX_SHARE = 0.12;
 
 /** The camera aims this much lower for a trick, which lifts the board clear of the balance bar and the combo, and this far ahead of the rider, so the landing is in the picture. The higher up, the lower still: this much for each metre, up to this many */
 const TRICK_AIM = { down: 0.34, ahead: 0.6, perMetre: 0.13, metres: 1.5 };
-/** Rider and board apart, see FollowCamera.split: metres back and down, and how fast it gets there */
-const SPLIT = { back: 1.1, down: 0.42, rate: 9 };
+/** Rider and board apart, see FollowCamera.split: metres back, more for each metre of rider over the usual, metres down, and how fast it gets there */
+const SPLIT = { back: 1.1, tall: 1.8, down: 0.42, rate: 9 };
 /** Head height of a rider the distances are made for. A bigger one is shown from further off, a smaller one from nearer, between these shares */
 const TALL = { usual: 1.5, least: 0.94, most: 1.25 };
 
@@ -289,7 +289,7 @@ export class FollowCamera {
 
     const chaseDist = mode === 'walk' ? shape.walk : shape.distance + speedRatio * shape.speedDistance;
     if (mode !== 'bail') this.distance += (chaseDist - this.distance) * (1 - Math.exp(-3 * delta));
-    const framed = this.distance + (this.trickDistance - this.distance) * f - COMBO_IN * this.comboAt + GRIND.back * this.grindAt + SPLIT.back * this.splitAt;
+    const framed = this.distance + (this.trickDistance - this.distance) * f - COMBO_IN * this.comboAt + GRIND.back * this.grindAt + (SPLIT.back + SPLIT.tall * Math.max(0, this.tall - TALL.usual)) * this.splitAt;
     const distance = framed + (Math.min(HERO_DISTANCE, framed) - framed) * this.heroAt + DIVE.back * this.diveAt + (DROP.back + DROP.trickBack * f) * this.dropAt;
 
     const targetFov = shape.fov + this.widen + speedRatio * shape.speedFov;
@@ -342,6 +342,6 @@ export class FollowCamera {
     if (trail > most) this.currentLookTarget.sub(lookAt).multiplyScalar(most / trail).add(lookAt);
     const { x, y, z } = this.currentLookTarget;
     const ahead = Math.max(GRIND.ahead * this.grindAt, TRICK_AIM.ahead * f * (1 - Math.max(this.heroAt, this.dropAt)));
-    this.camera.lookAt(x + Math.sin(followYaw) * ahead, y + NEAR.aim * this.nearAt * Math.min(1, this.climb / CLIMBS[1]) - (TRICK_AIM.down + (DROP.aim - TRICK_AIM.down) * this.dropAt + TRICK_AIM.perMetre * Math.min(this.height, TRICK_AIM.metres)) * f * (1 - this.heroAt) - SPLIT.down * this.splitAt, z + Math.cos(followYaw) * ahead);
+    this.camera.lookAt(x + Math.sin(followYaw) * ahead, y + NEAR.aim * this.nearAt * Math.min(1, this.climb / CLIMBS[1]) - (TRICK_AIM.down + (DROP.aim - TRICK_AIM.down) * this.dropAt + TRICK_AIM.perMetre * Math.min(this.height, TRICK_AIM.metres)) * f * (1 - this.heroAt) - Math.max(0, SPLIT.down - Math.max(0, this.tall - TALL.usual) / 2) * this.splitAt, z + Math.cos(followYaw) * ahead);
   }
 }

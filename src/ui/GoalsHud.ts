@@ -37,9 +37,10 @@ export class GoalsHud {
     if (!line) return;
     const n = (v: number) => v.toLocaleString('en');
     this.spot.replaceChildren(
-      el('b', null, line.name),
+      // A real space and no margin: in Arabic the margin of an element is not on the side its text is read to
+      el('b', null, line.name), ' ',
       line.holder ? `${line.holder} has it with ${n(line.target)}` : `Yours with ${n(line.target)}`,
-      line.now > 0 ? el('em', null, n(line.now)) : '',
+      ' ', line.now > 0 ? el('em', null, n(line.now)) : '',
     );
     this.spot.classList.toggle('beaten', line.now > line.target);
   }

@@ -195,18 +195,18 @@ const ANIMS: Record<string, TrickAnimDef> = {
     ],
     board: t => ({ shove: -0.5 * flipTurned(t), pitch: 0.6 * arc(t / 0.5), lift: 0.12 * arc(t) }),
   },
-  // The mirror of it: front hand on the heel edge, the back foot stamps down beside the tail and throws the rider up
+  // The other foot: front hand on the nose, the back foot stamps down beside the tail and throws the rider up
   fastplant: {
     cameraMoment: true,
     keys: [
-      { t: 0, hipDrop: 0.2, backKick: [0.04, 0.3], backLift: -0.1, joints: GRAB_REACH['front:heel'] },
-      { t: 0.14, hipDrop: 0.04, backKick: [0.06, 0.34], backLift: -0.34, frontLift: 0.02, joints: GRAB_REACH['front:heel'] },
-      { t: 0.36, backKick: [-0.2, 0.34], backLift: -0.1, joints: { ...GRAB_REACH['front:heel'], backArm: [0, 0, -40] } },
-      { t: 0.62, backKick: [-0.06, 0.12], backLift: 0.1, joints: { ...GRAB_REACH['front:heel'], backArm: [0, 0, -34] } },
+      { t: 0, hipDrop: 0.2, backKick: [0.04, 0.3], backLift: -0.1, joints: GRAB_REACH['front:nose'] },
+      { t: 0.14, hipDrop: 0.04, backKick: [0.06, 0.34], backLift: -0.34, frontLift: 0.02, joints: GRAB_REACH['front:nose'] },
+      { t: 0.36, backKick: [-0.2, 0.34], backLift: -0.1, joints: { ...GRAB_REACH['front:nose'], backArm: [0, 0, -40] } },
+      { t: 0.62, backKick: [-0.06, 0.12], backLift: 0.1, joints: { ...GRAB_REACH['front:nose'], backArm: [0, 0, -34] } },
       { t: 0.82, hipDrop: 0.02, joints: { spine: [10, 0, 0] } },
       { t: 1, hipDrop: 0.06 },
     ],
-    board: t => ({ lift: 0.34 * arc((t - 0.04) / 0.9), roll: 0.25 * arc(t), pitch: 0.16 * arc(t) }),
+    board: t => ({ lift: 0.34 * arc((t - 0.04) / 0.9), roll: 0.1 * arc(t), pitch: 0.24 * arc(t) }),
   },
   // Both feet straight up off the board, knees to the chest and arms high. The board stays on the ground: see SkaterModel
   hippie: {
@@ -225,13 +225,26 @@ const ANIMS: Record<string, TrickAnimDef> = {
   wallie: {
     cameraMoment: true,
     keys: [
-      { t: 0, hipDrop: 0.14, joints: { spine: [-8, 0, 10] } },
-      { t: 0.2, frontLift: 0.04, backLift: 0.02, hipDrop: 0.12, joints: { spine: [-4, 0, 16], frontArm: [0, 0, 44], backArm: [0, 0, 20], head: [10, -12, 0] } },
-      { t: 0.5, frontLift: 0.04, backLift: 0.04, hipDrop: 0.14, joints: { spine: [14, 0, -6], frontArm: [0, 0, 34], backArm: [0, 0, -34], head: [18, 0, 0] } },
+      { t: 0, hipDrop: 0.08, joints: { spine: [-8, 0, 10] } },
+      { t: 0.2, frontLift: 0.04, backLift: 0.02, hipDrop: 0.02, joints: { spine: [-4, 0, 16], frontArm: [0, 0, 44], backArm: [0, 0, 20], head: [10, -12, 0] } },
+      { t: 0.5, frontLift: 0.04, backLift: 0.04, hipDrop: 0.04, joints: { spine: [8, 0, -6], frontArm: [0, 0, 44], backArm: [0, 0, -44], head: [18, 0, 0] } },
       { t: 0.84, hipDrop: 0.04 },
       { t: 1, hipDrop: 0.06 },
     ],
     board: t => ({ pitch: 0.75 * arc(t / 0.5) - 0.22 * arc((t - 0.45) / 0.45), lift: 0.14 * arc(t) }),
+  },
+  // The front foot goes up onto the wall and pushes; the back hand brings the board round with the rider
+  wallplant: {
+    cameraMoment: true,
+    keys: [
+      { t: 0, hipDrop: 0.1, joints: GRAB_REACH['back:toe'] },
+      { t: 0.18, frontKick: [0.34, 0.1], frontLift: 0.3, hipDrop: 0.04, joints: { ...GRAB_REACH['back:toe'], frontArm: [0, 0, 40] } },
+      { t: 0.36, frontKick: [0.4, 0.1], frontLift: 0.24, joints: { ...GRAB_REACH['back:toe'], frontArm: [0, 0, 50] } },
+      { t: 0.62, frontKick: [0.04, 0.08], frontLift: 0.14, joints: { ...GRAB_REACH['back:toe'], frontArm: [0, 0, 34] } },
+      { t: 0.84, hipDrop: 0.02, joints: { spine: [10, 0, 0] } },
+      { t: 1, hipDrop: 0.06 },
+    ],
+    board: t => ({ lift: 0.3 * arc((t - 0.04) / 0.9), pitch: 0.3 * arc(t / 0.6), roll: -0.2 * arc(t) }),
   },
   // Front foot kicked straight off the nose, the back one brings the board along
   ollie_north: {
@@ -271,6 +284,10 @@ const ANIMS: Record<string, TrickAnimDef> = {
   seven_hills: heldMove({ spine: [34, 0, 0], spine1: [14, 0, 0], frontArm: [0, 48, -66], frontForeArm: [0, 20, 0], backArm: [0, 56, 70], backForeArm: [0, 10, 0], head: [10, 0, 0] }, 0.42),
   amman_900: heldMove({ ...GRAB_REACH['back:toe'], frontArm: [0, 40, -40], frontForeArm: [0, 50, 0], head: [10, 46, 0], neck: [0, 18, 0] }, 0.38),
   handplant: heldMove(PLANTED, 0.26),
+  // The board pulled back behind, held from the heel edge
+  andrecht: heldMove({ ...PLANTED, ...GRAB_REACH['front:heel'], backArm: [0, 0, -84], head: [-20, 0, 0] }, 0.28, t => ({ roll: -0.4 * arc(t), pitch: -0.2 * arc(t) })),
+  // The other hand down, knees bent the other way
+  eggplant: heldMove({ spine: [-4, 0, 10], frontArm: [0, 0, 84], backArm: [0, 50, 64], backForeArm: [0, 10, 0], head: [-24, 0, 0], neck: [-10, 0, 0] }, 0.34, t => ({ pitch: 0.25 * arc(t) })),
   citadel_plant: heldMove({ ...PLANTED, spine: [-16, 0, -14], frontArm: [0, 0, 20], frontForeArm: [0, 0, 0] }, 0.1, t => ({ pitch: 0.35 * arc(t) })),
   body_varial: jumpClear(0.3, { frontArm: [0, 40, -30], backArm: [0, 40, 30], spine: [4, 20, 0], head: [10, 24, 0] }, t => ({ lift: 0.08 * arc(t) })),
   qahwa_flip: jumpClear(0.36, { frontArm: [0, 50, -20], backArm: [0, 50, 20], spine: [8, 24, 0], head: [14, 30, 0] }, t => ({ flip: 3 * flipTurned(t), lift: 0.12 * arc(t), pitch: 0.3 * arc(t / 0.36) })),
@@ -288,6 +305,17 @@ const ANIMS: Record<string, TrickAnimDef> = {
     cameraMoment: false,
     keys: [{ t: 0 }, { t: 0.2, frontLift: 0.05, joints: { spine: [-6, 0, 8] } }, { t: 0.8, frontLift: 0.05, joints: { spine: [-6, 0, 8] } }, { t: 1 }],
     board: t => ({ pitch: 0.3 * Math.min(1, arc(t) * 1.8) }),
+  },
+  // Back foot holds the tail down, front one hangs out past the nose
+  one_foot_manual: {
+    cameraMoment: false,
+    keys: [{ t: 0 }, { t: 0.2, frontKick: [0.32, -0.26], frontLift: 0.2, joints: { spine: [-10, 0, 10], frontArm: [0, 0, 40], backArm: [0, 0, -30] } }, { t: 0.8, frontKick: [0.32, -0.26], frontLift: 0.2, joints: { spine: [-10, 0, 10], frontArm: [0, 0, 40], backArm: [0, 0, -30] } }, { t: 1 }],
+    board: t => ({ pitch: 0.34 * Math.min(1, arc(t) * 1.8) }),
+  },
+  one_foot_nose: {
+    cameraMoment: false,
+    keys: [{ t: 0 }, { t: 0.2, backKick: [-0.34, -0.1], backLift: 0.2, joints: { spine: [18, 0, -12], hips: [6, 0, -6], frontArm: [0, 0, 36], backArm: [0, 0, -36] } }, { t: 0.8, backKick: [-0.34, -0.1], backLift: 0.2, joints: { spine: [18, 0, -12], hips: [6, 0, -6], frontArm: [0, 0, 36], backArm: [0, 0, -36] } }, { t: 1 }],
+    board: t => ({ pitch: -0.32 * Math.min(1, arc(t) * 1.8) }),
   },
   nose_manual: {
     cameraMoment: false,

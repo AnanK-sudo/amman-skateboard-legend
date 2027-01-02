@@ -97,6 +97,8 @@ const LIST: TrickDef[] = [
 
   { id: 'manual',      name: 'Manual',      family: 'manual', dir: 'none', score: 100 },
   { id: 'nose_manual', name: 'Nose Manual', family: 'manual', dir: 'W',    score: 150 },
+  { id: 'one_foot_manual', name: 'One-Foot Manual', family: 'manual', score: 250 },
+  { id: 'one_foot_nose', name: 'One-Foot Nose Manual', family: 'manual', score: 300 },
   { id: 'pivot',       name: 'Pivot',       family: 'manual', score: 200 },
   { id: 'wallride',    name: 'Wall Ride',   family: 'grind', score: 500 },
   { id: 'revert',      name: 'Revert',      family: 'revert', score: 100 },
@@ -109,6 +111,7 @@ const LIST: TrickDef[] = [
   { id: 'hippie_over', name: 'Hippie Jump Over', family: 'step', score: 800 },
   { id: 'fastplant', name: 'Fastplant', family: 'step', dir: 'D', score: 400 },
   { id: 'wallie', name: 'Wallie', family: 'step', score: 450 },
+  { id: 'wallplant', name: 'Wallplant', family: 'step', score: 600 },
   { id: 'powerslide', name: 'Powerslide', family: 'slide', score: 150 },
 
   { id: 'vert_air', name: 'Air', family: 'air', score: 200 },
@@ -127,6 +130,8 @@ const LIST: TrickDef[] = [
   move('barrel_roll', 'Barrel Roll', 1400),
   move('wall_flip', 'Wall Flip', 900),
   move('handplant', 'Handplant', 800),
+  move('andrecht', 'Andrecht', 950),
+  move('eggplant', 'Eggplant', 1100),
   move('body_varial', 'Body Varial', 600),
   move('ollie_north', 'Ollie North', 500),
   move('ollie_south', 'Ollie South', 500),

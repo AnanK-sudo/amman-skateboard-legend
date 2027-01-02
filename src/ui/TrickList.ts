@@ -20,15 +20,15 @@ const GROUPS: [string, Row[]][] = [
   ]],
   ['Flips', [...fromCatalog('flip', 'J'), ['[J] again', 'Double, then triple flip', 'x2.25, x4'], ['[A] + [J]', 'Another flip before landing: both count', 'x1.25'], ['[L]', 'After a flip: into a grab, and back with [J]', '']]],
   ['Grabs, in the air', fromCatalog('grab', 'L')],
-  ['On flat ground', [...fromCatalog('step', 'L'), ['[A] + [L]', 'Hippie Jump Over: with a low rail in the way, the board rolls under', 800], ['[L]', 'Wallie, just before a low wall or ledge', 450], ['[S] + [A] [D]', 'Powerslide, at speed', 150], ['[Q] [E]', 'Revert, any time: keeps the combo open', 100]]],
+  ['On flat ground', [...fromCatalog('step', 'L'), ['[A] + [L]', 'Hippie Jump Over: with a low rail in the way, the board rolls under', 800], ['[L]', 'Wallie, just before a low wall or ledge', 450], ['[L]', 'Wallplant, just before a tall wall: back the way you came', 600], ['[S] + [A] [D]', 'Powerslide, at speed', 150], ['[Q] [E]', 'Revert, any time: keeps the combo open', 100]]],
   ['Grinds, near a rail or ledge', [...fromCatalog('grind', 'F'), ['[L]', 'Change to another grind, with a direction or without', ''], ['[F]', 'Wall Ride, in the air beside a wall', 500], ['[J] [L]', 'Flip or grab off the wall', ''], ['[K]', 'Wall Flip, off the wall', 900], ['[K]', 'Bluntslide, in a grind', 800], ['[A] [D]', 'Balance', ''], ['[Space]', 'Pop out', '']]],
   ['On the edge of a ramp, riding straight up it', [...fromCatalog('stall', 'F'), ['[A] [D]', 'Balance', ''], ['Let go of [F]', 'Drop back in', ''], ['[Space] [J]', 'Jump or flip off the edge', '']]],
   ['In the air off a ramp', [['Nothing', 'You turn round and come down forward', 200], ['[A] [D]', 'At the edge: turn that way', ''], ['[S]', 'Stay straight and come down fakie', ''], ['[W]', 'Hold it on the curve to pump for speed', '']]],
-  ['Manuals', [...fromCatalog('manual', 'Shift'), ['[W] [S]', 'Balance', ''], ['[L]', 'Pivot, round onto the other wheels', 200], ['[Shift]', 'Press as you land to link it', ''], ['[Shift]', 'Revert, landing on a pipe', 100]]],
+  ['Manuals', [...fromCatalog('manual', 'Shift'), ['[W] [S]', 'Balance', ''], ['[L]', 'Pivot, round onto the other wheels', 200], ['[K]', 'One-Foot Manual: again puts it back', 250], ['[K]', 'One-Foot Nose Manual, in a nose manual', 300], ['[Shift]', 'Press as you land to link it', ''], ['[Shift]', 'Revert, landing on a pipe', 100]]],
   ['Big moves', [
     ['[K]', 'Backflip, off a quarter pipe', 1000], ['[K] + [A] [D]', 'McTwist, off a quarter pipe', 1500],
     ['[K] + [S]', 'Front Flip, off a quarter pipe', 1200], ['[K] + [S] [A]', 'Barrel Roll, off a quarter pipe', 1400],
-    ['[K]', 'Handplant, riding up to the lip', 800], ['[K]', 'Body varial, in a flat ollie', 600],
+    ['[K]', 'Handplant, riding up to the lip', 800], ['[K] + [A] [D]', 'Andrecht, riding up to the lip', 950], ['[K] + [S]', 'Eggplant, riding up to the lip', 1100], ['[K]', 'Body varial, in a flat ollie', 600],
     ['[K] + [S]', 'Ollie North, in a flat ollie: front foot off', 500], ['[K] + [A] [D]', 'Ollie South, in a flat ollie: back foot off', 500],
   ]],
   ['Special, with a full meter', [

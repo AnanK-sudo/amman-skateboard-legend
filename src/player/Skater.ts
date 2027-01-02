@@ -90,6 +90,8 @@ const HIPPIE_OVER = 0.25;
 const HIPPIE_LEVEL = 0.07;
 /** Up a low wall and over: what counts as one, metres, how far ahead it is seen, in seconds and at least and at most metres, and the height left over its top */
 const WALLIE = { low: 0.28, high: 1.15, ahead: 0.5, least: 1.2, most: 4.5, over: 0.5, pop: 5.6 };
+/** A foot on a tall wall and back the other way: seconds before the wall it starts, the pop, how far ahead the wall is seen, in seconds (about a boneless, which would end in it) and at most metres, the speed kept and the least to ride off with, and the share of the air left that the turn takes */
+const WALLPLANT = { seen: 0.75, most: 8, ahead: 0.16, pop: 6.3, keep: 0.85, least: 4, turn: 0.7 };
 /** Powerslides: how fast to start one and when it is over, how hard it brakes, how far round the board goes and how quickly */
 const SLIDE_FROM = 5.5;
 const SLIDE_UNTIL = 2.2;
@@ -377,7 +379,9 @@ export class Skater {
   private chained = false;
   /** Pressed too late for this air: the next pop. left: seconds on the ground until it goes */
   /** A low wall ahead that the rider is about to go up: a point on its face, and its top */
-  private wallie: { x: number; z: number; top: number; from: number } | null = null;
+  private wallie: { x: number; z: number; top: number; from: number; /** Too tall to go over: the way off it, for a wallplant */ off?: { x: number; z: number } } | null = null;
+  /** Turning round after a wallplant: how far there was to go, and how long it takes */
+  private turnBack: { from: number; time: number; takes: number } | null = null;
   /** Seconds into a hippie jump at which something has been jumped; 0 for nothing in the way */
   private overAt = 0;
   private soon: { id: string; left: number; kept: number } | null = null;
@@ -709,7 +713,7 @@ export class Skater {
   /** L, or Q and E, in a manual: half way round on two wheels and down onto the other pair */
   pivot(): boolean {
     if (!this.manualId || this.revertTimer >= 0) return false;
-    this.manualId = this.manualId === 'manual' ? 'nose_manual' : 'manual';
+    this.manualId = this.manualId === 'manual' || this.manualId === 'one_foot_manual' ? 'nose_manual' : 'manual';
     this.revertTimer = 0;
     this._fakie = !this._fakie;
     this.balance.start(this.manualLevel + 1, this.rider.manualCalm);
@@ -718,12 +722,23 @@ export class Skater {
     return true;
   }
 
+  /** K in a manual: the free foot comes off, or goes back on */
+  private footOff(): void {
+    if (this.revertTimer >= 0) return;
+    const off = { manual: 'one_foot_manual', nose_manual: 'one_foot_nose', one_foot_manual: 'manual', one_foot_nose: 'nose_manual' }[this.manualId!]!;
+    this.manualId = off;
+    if (!off.startsWith('one')) return;
+    this.balance.nudge(-this.balance.value / 2);
+    this.started.push(off);
+  }
+
   /**
    * K: the move for where the rider is, now or within a moment. On the way up a quarter pipe it waits
    * for the lip. consumeMove says what came of it.
    */
   pressMove(signature: boolean, twist: number, forward = false): void {
-    if (this.manualId || this.moveId || this.stall || this.towed || this.hippie) return;
+    if (this.manualId) { this.footOff(); return; }
+    if (this.moveId || this.stall || this.towed || this.hippie) return;
     if (this.wall) {
       this.leaveWall(true);
       const { min, max } = MOVES.wall_flip, time = this.flightLeft * 0.9;
@@ -740,7 +755,7 @@ export class Skater {
       return;
     }
     const plant = !this.airborne && this.pitch > PLANT_PITCH;
-    this.queuedMove = { signature, twist, forward, left: MOVE_EARLY, plant };
+    this.queuedMove = { signature, twist, forward, left: !this.airborne && this.pitch > SLOPE_MIN ? MOVE_EARLY * 3 : MOVE_EARLY, plant };
   }
 
   consumeMove(): MoveResult | null { const r = this.moveResult; this.moveResult = null; return r; }
@@ -831,14 +846,18 @@ export class Skater {
   }
 
   /** A ledge, a box or a low wall straight ahead, near enough to go up it now */
-  private lowWallAhead(): { x: number; z: number; top: number; from: number } | null {
+  private lowWallAhead(): typeof this.wallie {
     const { x, y, z } = this.feet, sin = Math.sin(this._yaw), cos = Math.cos(this._yaw);
     if (this._speed < MANUAL_MIN_SPEED) return null;
-    const reach = THREE.MathUtils.clamp(this._speed * WALLIE.ahead, WALLIE.least, WALLIE.most);
+    const near = THREE.MathUtils.clamp(this._speed * WALLIE.ahead, WALLIE.least, WALLIE.most), reach = Math.max(near, Math.min(WALLPLANT.most, this._speed * WALLPLANT.seen));
     const from = new THREE.Vector3(x, y + 0.2, z), wall = wallToward(this.world, from, new THREE.Vector3(x + sin * reach, y + 0.2, z + cos * reach));
     if (!wall || wall.normal.x * sin + wall.normal.z * cos > -0.6) return null;
     const top = groundHit(this.world, wall.at.x + sin * 0.06, wall.at.z + cos * 0.06, y + 1.7)?.y ?? 0;
-    if (top - y < WALLIE.low || top - y > WALLIE.high) return null;
+    if (top - y < WALLIE.low || top - y > WALLIE.high) {
+      const tall = wallToward(this.world, new THREE.Vector3(x, y + 1.3, z), new THREE.Vector3(x + sin * (reach + 0.1), y + 1.3, z + cos * (reach + 0.1)));
+      return tall && Math.abs(wall.normal.y) < 0.1 && this._speed >= 3 ? { x: wall.at.x, z: wall.at.z, top: y, from: 0, off: { x: wall.normal.x, z: wall.normal.z } } : null;
+    }
+    if (Math.hypot(wall.at.x - x, wall.at.z - z) > near) return null;
     return { x: wall.at.x, z: wall.at.z, top, from: 0 };
   }
 
@@ -852,13 +871,32 @@ export class Skater {
   private stepWallie(): void {
     const w = this.wallie!, left = this.toWallie(), y = this.body.position.y - HALF_HEIGHT;
     if (!this.airborne) {
-      if (left < -0.5 || left > WALLIE.most + 0.5 || this._speed < 0.5 || this._grindType !== null || this.manualId) { this.wallie = null; return; }
+      if (left < -0.5 || left > WALLPLANT.most + 0.5 || this._speed < 0.5 || this._grindType !== null || this.manualId) { this.wallie = null; return; }
+      if (w.off) {
+        if (left > RIDER_PROBE.radius + this._speed * WALLPLANT.ahead) return;
+        if (!this.startFlip('wallplant', WALLPLANT.pop * this.rider.pop)) { this.wallie = null; return; }
+        this.flipDuration = (2 * WALLPLANT.pop * this.rider.pop) / GRAVITY * 0.95;
+        this.jPopped = this.flipPopPending = true;
+        return;
+      }
       const up = Math.max(WALLIE.pop, Math.sqrt(2 * GRAVITY * (w.top - y + WALLIE.over)));
       const rise = (up - Math.sqrt(Math.max(0, up * up - 2 * GRAVITY * (w.top - y)))) / GRAVITY;
       if (left > RIDER_PROBE.radius + this._speed * rise) return;
       w.from = Math.max(left, RIDER_PROBE.radius + 0.05);
-      const kept = this.wallie;
-      if (this.startFlip('wallie', up)) { this.jPopped = this.flipPopPending = true; this.wallie = kept; } else this.wallie = null;
+      if (this.startFlip('wallie', up)) this.jPopped = this.flipPopPending = true;
+      else this.wallie = null;
+      return;
+    }
+    if (w.off) {
+      if (left > RIDER_PROBE.radius + 0.1 + this._speed / 60) return;
+      // The foot is on the wall: off it again the way a ball would go, and the body comes round after
+      const sin = Math.sin(this._yaw), cos = Math.cos(this._yaw), into = sin * w.off.x + cos * w.off.z;
+      const yaw = Math.atan2(sin - 2 * into * w.off.x, cos - 2 * into * w.off.z), from = Math.atan2(Math.sin(this._yaw - yaw), Math.cos(this._yaw - yaw));
+      this._yaw = yaw;
+      this._speed = Math.max(WALLPLANT.least, this._speed * WALLPLANT.keep);
+      this._spinAngle = from;
+      this.turnBack = { from, time: 0, takes: Math.max(0.15, this.flightLeft * WALLPLANT.turn) };
+      this.wallie = null;
       return;
     }
     // Late on the key: the wheels are on the face already, and it carries them up
@@ -1060,7 +1098,7 @@ export class Skater {
     this.walls = [];
     this.nextTrick = null;
     this.soon = null;
-    this.wallie = null;
+    this.wallie = this.turnBack = null;
     this.overAt = 0;
     this.hurry = 1;
     this.chained = false;
@@ -1113,7 +1151,8 @@ export class Skater {
   /** What the trick camera should do this frame (main adds 'off' for bails and walking) */
   get framingCue(): FramingCue {
     if (this._grindType !== null || this.stall) return 'grind';
-    if (this.chargeOwner === 'j') return 'charge';
+    // Rolling up to a wall, the camera is already on its way round
+    if (this.chargeOwner === 'j' || (this.wallie && !this.airborne)) return 'charge';
     if (this.airborne && this.airTricks.length > 0) return this.jPopped ? 'popped' : 'air';
     if (this.manualId) return 'manual';
     return 'none';
@@ -1355,6 +1394,8 @@ export class Skater {
 
     // ── Vertical ──
     if (this.queuedMove && !this.queuedMove.plant && (this.queuedMove.left -= delta) < 0) this.queuedMove = null;
+    // Pressed at the foot of the face: still meant for the lip
+    if (this.queuedMove && !this.airborne && this.pitch > PLANT_PITCH) this.queuedMove.plant = true;
     // Rolled back down, or off onto the deck, without reaching the lip
     if (this.queuedMove?.plant && !this.airborne && this.pitch < PLANT_PITCH) this.queuedMove = null;
     if (this.airborne) {
@@ -1699,8 +1740,8 @@ export class Skater {
 
   /** K on the way up: one hand on the coping, then back down the face */
   private beginPlant(): void {
-    const id = moveFor('lip', this.queuedMove!.signature);
-    const side = this.queuedMove!.twist;
+    const { signature, twist: side, forward } = this.queuedMove!;
+    const id = moveFor(forward ? 'lipForward' : side ? 'lipSide' : 'lip', signature);
     this.queuedMove = null;
     this.plantY = this.body.position.y;
     this.verticalVel = 0;
@@ -1709,6 +1750,14 @@ export class Skater {
 
   /** Q and E turn the rider; let go near a half turn and it settles onto it. A K move does its own turning */
   private spin(delta: number, dir: number, straight = false): void {
+    if (this.turnBack) {
+      const b = this.turnBack;
+      b.time += delta;
+      this._spinAngle = b.from * (1 - THREE.MathUtils.smoothstep(b.time / b.takes, 0, 1));
+      if (b.time >= b.takes) this.turnBack = null;
+      return;
+    }
+    if (this.flipId === 'wallplant') return;
     if (this.airTurn !== 0) {
       const t = this.airTime / Math.max(0.01, this.airTime + this.flightLeft);
       if (dir !== 0 || this.moveId || this.queuedMove || (straight && t < STRAIGHT_UNTIL)) this.airTurn = 0;
@@ -1785,7 +1834,7 @@ export class Skater {
     const snapshot = { ...this.landingState(), dropHeight: drop };
     if (this.overAt > 0 && this.airTime > this.overAt) this.airTricks = this.airTricks.map((id) => (id === 'hippie' ? 'hippie_over' : id));
     this.overAt = 0;
-    this.wallie = null;
+    this.wallie = this.turnBack = null;
     this.endMove();
     this.pendingLanding = {
       snapshot,
