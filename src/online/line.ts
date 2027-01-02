@@ -27,8 +27,10 @@ const meeting = (): string[] | undefined => { const at = import.meta.env.DEV ? n
  * which see only scrambled notes; the riding goes from one to the other. The library loads when somebody asks for it.
  */
 export async function openLine(code: string, on: LineEvents): Promise<Line> {
-  const { joinRoom, getRelaySockets } = await import('trystero');
+  const { clearUserIdentity, joinRoom, getRelaySockets } = await import('trystero');
   if (!on.wanted()) throw new Error('no longer wanted');
+  // A new name for every call. Under the old one, a late message from the last call keeps the friend busy for 23 s with a connection that is gone
+  void clearUserIdentity(APP).catch(() => {});
   const urls = meeting();
   const room: Room = joinRoom({ appId: APP, password: code, maxUsers: 2, identity: 'none', maxReceiveBytes: 4096, ...(urls && { relayConfig: { urls } }) }, code.slice(0, 6));
   const rows = room.makeAction<Int32Array>('row'), words = room.makeAction<Record<string, never>>('say');

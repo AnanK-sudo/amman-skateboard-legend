@@ -85,11 +85,35 @@ describe('riding with a friend', () => {
     expect(rides[0].state).toBe('old');
   });
 
-  it('says so when no connection is possible', async () => {
-    const { rides, ends } = pair();
+  it('says so when no connection is possible, keeps trying, and waits again once it is quiet', async () => {
+    vi.useFakeTimers();
+    const { rides, ends, log } = pair();
     await rides[0].start();
-    ends[0].blocked();
+    const first = ends[0];
+    first.blocked();
     expect(rides[0].state).toBe('blocked');
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(ends[0]).not.toBe(first);
+    expect(rides[0].state).toBe('blocked');
+    await vi.advanceTimersByTimeAsync(31000);
+    expect(log[0][0]).toEqual(['looking', 'blocked', 'looking']);
+  });
+
+  it('does not say so at once to two who already rode together', async () => {
+    vi.useFakeTimers();
+    const { rides, ends, meet } = pair();
+    await meet();
+    rides[1].stop();
+    for (const state of ['looking', 'looking', 'blocked']) {
+      ends[0].blocked();
+      expect(rides[0].state).toBe(state);
+      await vi.advanceTimersByTimeAsync(3100);
+    }
+    await rides[1].start(rides[0].code);
+    ends[0].here(); ends[1].here();
+    expect(rides.map((r) => r.state)).toEqual(['riding', 'riding']);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(rides[0].state).toBe('riding');
   });
 });
 
