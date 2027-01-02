@@ -47,6 +47,9 @@ function translate(text: string): string {
   const whole = AR[text];
   if (whole !== undefined) return whole;
   if (/^\d+(st|nd|rd|th)$/.test(text)) return text.slice(0, -2);
+  // A step of the lesson, "3/8: " and what to do. Before the patterns: some would take the number for part of the sentence
+  const step = /^(\d+\/\d+: )(.+)$/s.exec(text);
+  if (step) return step[1] + toArabic(step[2]);
   if (text.includes(' + ')) return text.split(' + ').map(toArabic).join(' + ');
   for (const { match, ar } of PATTERNS) {
     const found = match.exec(text);
