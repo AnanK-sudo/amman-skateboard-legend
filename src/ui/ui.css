@@ -667,3 +667,19 @@ html[lang='ar'] .replay-bar { direction: rtl; }
   .replay-chips .row { gap: 5px; }
   .replay-chips .chip { font-size: 15px; padding: 6px 9px; }
 }
+
+/* ---------- Computers: menus beside a game that is still there ---------- */
+@media (min-height: 481px) {
+  /* What the game says while it is played would lie half under the panel, or under the rider's card */
+  body:has(.screen:not([hidden])) .hud-low, body:has(.screen-customize:not([hidden])) .hud-tr { visibility: hidden; }
+}
+/* Arabic lines are taller: on a 1080 screen the title would run off the bottom */
+@media (min-height: 481px) and (max-height: 1180px) {
+  html[lang='ar'] .screen-menu .panel { padding-block: clamp(14px, 3vh, 34px); }
+  html[lang='ar'] .screen-menu .panel h1 { font-size: clamp(34px, 5.6vh, 60px); }
+  html[lang='ar'] .screen-menu .btn { font-size: 25px; padding-block: 6px 3px; }
+  html[lang='ar'] .screen-menu .btn.main { font-size: 36px; }
+  html[lang='ar'] .screen-menu .row { gap: 6px; }
+  html[lang='ar'] .screen-menu .row .chip { padding-inline: 10px; }
+}
+.set[hidden] { display: none; }

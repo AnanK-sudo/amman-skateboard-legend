@@ -40,7 +40,7 @@ describe('Arabic', () => {
     expect(left([
       ...TRICK_LIST.map((t) => t.name), ...CHALLENGES.flatMap((c) => [c.name, c.description]), ...GEAR.map((g) => g.name), ...DECKS.flatMap((d) => [d.name, d.hint]),
       ...SKINS.flatMap((s) => [s.name, sheetOf(s.id).trait.text]), ...Object.keys(PRESET_STYLES).map((n) => n[0].toUpperCase() + n.slice(1)), ...GAPS.map((g) => g.name), ...SPOTS.map((s) => s.name),
-      ...COFFEE_STOPS.map((s) => s.name), ...TODAY_POOL.flat().flatMap((g) => [g.text, `Today: ${g.text}`]), ...Object.values(ZONE_GOALS).flatMap((z) => [z.tape.title, z.tape.hint]), ...TWISTS.map((t) => t.rule), ...FIRST_RIDE.flatMap((s) => [s.keys, s.thumbs, s.open?.keys ?? '', s.open?.thumbs ?? '']),
+      ...COFFEE_STOPS.map((s) => s.name), ...TODAY_POOL.flat().flatMap((g) => [g.text, `Today: ${g.text}`]), ...Object.values(ZONE_GOALS).flatMap((z) => [z.tape.title, z.tape.hint]), ...TWISTS.map((t) => t.rule), ...FIRST_RIDE.flatMap((s, i) => [s.keys, s.thumbs, s.open?.keys ?? '', s.open?.thumbs ?? ''].flatMap((t) => (t ? [t, `${i + 1}/8: ${t}`] : []))),
     ])).toEqual([]);
   });
 
@@ -78,6 +78,7 @@ describe('Arabic', () => {
     expect(toArabic('12 trick combo')).toBe('كومبو 12 حركة');
     expect(toArabic('Goal done: Flip It, JD 5')).toBe('خلّصت الهدف: اقلبها، 5 دينار');
     expect(toArabic('Double Kickflip + 50-50 + Manual')).toBe('كيك فليب دبل + 50-50 + مانيوال');
+    expect(toArabic('1/8: Hold [W] to push off')).toBe(`1/8: ${AR['Hold [W] to push off']}`);
     expect(toArabic('12,000')).toBe('12,000');
     expect(toArabic('ABDOUN42')).toBe('ABDOUN42');
   });

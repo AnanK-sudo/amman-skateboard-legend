@@ -203,6 +203,9 @@ export class HUD {
   }
 
   /** Line near the bottom, with [K] for a key; null hides it. offer: it can be tapped */
+  /** The keys are called something else now. Key caps see to themselves */
+  renamed(): void { for (const part of ['special', 'balance']) this.last.delete(part); }
+
   setPrompt(text: string | null, offer = false): void {
     if (!this.changed('prompt', text === null ? '' : text + offer)) return;
     this.prompt.classList.toggle('offer', offer);
@@ -214,7 +217,7 @@ export class HUD {
   setBalance(value: number | null, keys: readonly [string, string] = ['S', 'W']): void {
     if (this.changed('balance', value === null ? '' : keys.join())) {
       this.toggle(this.balanceRow, value !== null);
-      this.balanceKeys.forEach((k, i) => { k.textContent = keys[i]; });
+      this.balanceKeys.forEach((k, i) => { k.textContent = keyNames.get(keys[i]) ?? keys[i]; });
     }
     if (value !== null) this.needle.style.translate = `${Math.max(-1, Math.min(1, value)) * (this.phone ? 75 : 130)}px`;
   }

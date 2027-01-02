@@ -34,5 +34,18 @@ export function partChips(parts: { name: string; nodes: Element[] }[]): HTMLDivE
 
 /** "[J] flip" becomes a key cap and text */
 export function withKeys(text: string): (Node | string)[] {
-  return tr(text).split(/(\[[^\]]+\])/).filter(Boolean).map((part) => part.startsWith('[') ? el('kbd', null, keyNames.get(part.slice(1, -1)) ?? part.slice(1, -1)) : part);
+  return tr(text).split(/(\[[^\]]+\])/).filter(Boolean).map((part) => part.startsWith('[') ? keyCap(part.slice(1, -1)) : part);
+}
+
+function keyCap(key: string): HTMLElement {
+  const cap = el('kbd', null, keyNames.get(key) ?? key);
+  cap.dataset.key = key;
+  return cap;
+}
+
+/** The player went from keyboard to gamepad or back: every key cap on the page takes its new name. Null for the keys' own */
+export function nameKeys(names: Record<string, string> | null): void {
+  keyNames.clear();
+  for (const [k, v] of Object.entries(names ?? {})) keyNames.set(k, v);
+  for (const cap of document.querySelectorAll<HTMLElement>('kbd[data-key]')) cap.textContent = tr(keyNames.get(cap.dataset.key!) ?? cap.dataset.key!);
 }

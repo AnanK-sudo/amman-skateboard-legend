@@ -4,6 +4,7 @@ import { button, el } from './dom';
 import { isTouch } from './TouchControls';
 import { VIEW_NAMES } from '@/player/cameraViews';
 import { ClipCamera } from '@/core/ClipRecorder';
+import { GamepadInput } from '@/core/Gamepad';
 import { isApplePhone } from '@/core/Haptics';
 import type { Quality, Settings, SettingsData } from '@/core/Settings';
 
@@ -12,6 +13,9 @@ const QUALITIES: [Quality, string][] = [['auto', 'Auto'], ['high', 'High'], ['me
 const LANGUAGES: [Language, string][] = [['en', 'English'], ['ar', 'العربية']];
 
 export class SettingsMenu extends Screen {
+  /** Of no use to keys */
+  private readonly forSticks: HTMLElement[];
+
   /** tryVibration: a landing, for the hand */
   constructor(settings: Settings, onDone: () => void, tryVibration: () => void = () => {}) {
     super('settings', 'Settings');
@@ -37,7 +41,8 @@ export class SettingsMenu extends Screen {
     };
     const onOff = (label: string, key: 'trickCamera' | 'blur' | 'slowMotion' | 'hints' | 'vibration' | 'ghost' | 'steerHelp' | 'clips') => choice(label, key, [[true, 'On'], [false, 'Off']]);
 
-    const vibration = onOff('Vibration', 'vibration');
+    const vibration = onOff(isTouch() ? 'Vibration' : 'Gamepad vibration', 'vibration'), steerHelp = onOff('Steering help', 'steerHelp');
+    this.forSticks = [vibration, steerHelp];
     vibration.querySelector('.row')!.append(el('button.chip', { type: 'button', onclick: () => window.setTimeout(tryVibration, 1000) }, 'Try it'));
 
     this.root.append(el('div.panel', null,
@@ -52,8 +57,8 @@ export class SettingsMenu extends Screen {
       ...(isTouch() ? [
         choice('Turning', 'turning', [['calm', 'Calm'], ['normal', 'Normal'], ['sharp', 'Sharp']]),
         choice('Stick', 'stickFixed', [[false, 'Under your thumb'], [true, 'Fixed']]),
-        onOff('Steering help', 'steerHelp'),
       ] : []),
+      steerHelp,
       choice('Light', 'time', [['auto', 'Amman now'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']]),
       choice('Camera', 'view', VIEW_NAMES),
       choice('Camera height', 'height', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']]),
@@ -72,5 +77,10 @@ export class SettingsMenu extends Screen {
       ...(isApplePhone() ? [el('p', null, 'Try it shakes the phone after a second. If you feel nothing, your iPhone does not let games do it.')] : []),
       button('Done', onDone),
     ));
+  }
+
+  override show(): void {
+    for (const row of this.forSticks) row.hidden = !isTouch() && !GamepadInput.connected;
+    super.show();
   }
 }

@@ -31,7 +31,7 @@ export const AR: Record<string, string> = {
   Camera: 'الكاميرا', Close: 'قريبة', Far: 'بعيدة', Film: 'زي الأفلام', "Rider's eyes": 'بعيون السكيتر', 'Camera: {}': 'الكاميرا: {}',
   'Camera height': 'علوّ الكاميرا', Low: 'واطي', High: 'عالي', 'Width of view': 'قدّيش بتشوف', 'Camera moves for tricks': 'الكاميرا تتحرك مع الحركات',
   'Camera shake': 'رجّة الكاميرا', Gentle: 'خفيف', Full: 'عالآخر', Picture: 'جودة الصورة', Auto: 'لحالها', Medium: 'وسط',
-  Vibration: 'رجّة التلفون', 'Try it': 'جرّبها', 'Try it shakes the phone after a second. If you feel nothing, your iPhone does not let games do it.': '«جرّبها» بترجّ التلفون بعد ثانية. إذا ما حسّيت بإشي، الآيفون تبعك مش سامح للألعاب ترجّه.',
+  Vibration: 'رجّة التلفون', 'Gamepad vibration': 'رجّة يد اللعب', 'Try it': 'جرّبها', 'Try it shakes the phone after a second. If you feel nothing, your iPhone does not let games do it.': '«جرّبها» بترجّ التلفون بعد ثانية. إذا ما حسّيت بإشي، الآيفون تبعك مش سامح للألعاب ترجّه.',
   'Motion blur': 'غباش السرعة', 'Slow motion': 'تصوير بطيء', Hints: 'نصايح', 'Ghost of your best run': 'شبح أحسن جولة إلك', 'Record your best combo': 'صوّر أحسن كومبو',
   'Auto lowers the picture quality only when the game runs slow.': '«لحالها» بتنزّل جودة الصورة بس لما اللعبة تبطّئ.',
 
@@ -77,7 +77,7 @@ export const AR: Record<string, string> = {
   '[E] back on the board': '[E] بترجّعك عاللوح', 'Walk to your board, or [R] to be back on it now': 'امشي للوحك، أو [R] بترجّعك عليه هسا',
 
   // --- While riding ---
-  Special: 'سبيشل', 'Special: press {}': 'السبيشل: اكبس {}', 'Special: {}': 'السبيشل: {}', 'Special ready: Move': 'السبيشل جاهز', 'Special ready: press K': 'السبيشل جاهز: اكبس K',
+  Special: 'سبيشل', 'Special: press {}': 'السبيشل: اكبس {}', 'Special: {}': 'السبيشل: {}', 'Special ready: Move': 'السبيشل جاهز', 'Special ready: press {}': 'السبيشل جاهز: اكبس {}',
   '{}: special is on the house': '{}: السبيشل علينا', 'Found {} of {}': 'لقيت {} من {}', 'Finish it!': 'كمّلها!', stale: 'معادة', 'km/h': 'كم/س', 'km/h, cruising': 'كم/س، مثبّت',
   '{} trick combo': 'كومبو {حركتين|حركات|حركة}', 'Best combo in {}': 'أحسن كومبو: {}', 'Best combo in The {}': 'أحسن كومبو: {}', 'Goal done: {}, JD {}': 'خلّصت الهدف: {}، {} دينار', 'Goal done: {}': 'خلّصت الهدف: {}', 'New board: {}': 'لوح جديد: {}', 'New gap: {}': 'نطّة جديدة: {}',
   'Found: {}': 'لقيت: {}', 'Lost tape: {}': 'شريط ضايع: {}', '{} is yours: {}': '{} صار إلك: {}', 'Your best at {}: {}': 'أحسن إشي إلك عند {}: {}', 'Past {}': 'سبقت {}',

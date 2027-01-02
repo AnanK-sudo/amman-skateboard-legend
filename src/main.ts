@@ -126,7 +126,7 @@ import type { ShiftResult } from '@/progression/coffee/CoffeeShift';
 import { BoardsMenu } from '@/ui/BoardsMenu';
 import { TouchControls, isTouch } from '@/ui/TouchControls';
 import { catchBack, fillScreen, keepAwake } from '@/ui/phone';
-import { keyNames } from '@/ui/dom';
+import { keyNames, nameKeys } from '@/ui/dom';
 
 countLoads();
 
@@ -775,11 +775,18 @@ function filmReplay(): void {
   replay.playing = true;
 }
 
+/** Radians a second round the rider, with the right stick all the way over */
+const PAD_TURN = 2;
+
 function updateReplay(delta: number): void {
   const { innerWidth: w, innerHeight: h } = window;
   // The rider in the middle of what the bar leaves free. A video has the whole picture
   if (shoot.running) followCam.camera.clearViewOffset();
   else followCam.camera.setViewOffset(w, h, 0, replayScreen.covered / 2, w, h);
+  if (!shoot.running && (pad.look.x !== 0 || pad.look.y !== 0)) {
+    replay.camera.takeOver(followCam.camera, replay.middle);
+    replay.camera.turn(pad.look.x * PAD_TURN * delta, pad.look.y * PAD_TURN * delta);
+  }
   replay.update(delta, followCam.camera);
   const { look } = replay;
   _focus.copy(look.feet).setY(look.feet.y + 0.9);
@@ -946,7 +953,7 @@ function readInput(flipHeld: string | null, stall: string | null): SkaterInput {
     // Balancing and landings read down as it is; rolling along it may only be the way to a trick
     forward: touch && rolling ? touch.pushes && !touch.brakes : input.isDown('KeyW'),
     backward: touch && rolling ? touch.brakes : input.isDown('KeyS'),
-    steer: touch?.steer, left: input.isDown('KeyA'), right: input.isDown('KeyD'),
+    steer: touch ? touch.steer : pad.steer, left: input.isDown('KeyA'), right: input.isDown('KeyD'),
     ollieHeld: input.isDown('Space'), spinLeft: input.isDown('KeyQ'), spinRight: input.isDown('KeyE'),
   };
 }
@@ -1102,7 +1109,7 @@ function showGoals(): void {
 function refreshScore(): void { hud.updateScore(run.active ? run.current.score : sessionScore); }
 
 function announceSpecial(wasReady: boolean): void {
-  if (special.ready && !wasReady) { hud.tag(touch ? 'Special ready: Move' : 'Special ready: press K', 'gold'); audio.playSpecial(); }
+  if (special.ready && !wasReady) { hud.tag(touch ? 'Special ready: Move' : `Special ready: press ${keyNames.get('K') ?? 'K'}`, 'gold'); audio.playSpecial(); }
 }
 
 function cashOut(): void {
@@ -1499,7 +1506,7 @@ function updatePlay(rawDelta: number): void {
     riderMode.update(delta, {
       walk: {
         forward: input.isDown('KeyW'), back: input.isDown('KeyS'), left: input.isDown('KeyA'), right: input.isDown('KeyD'),
-        move: touch?.walk,
+        move: touch ? touch.walk : pad.stick ?? undefined,
         jog: touch?.far || input.isDown('ShiftLeft') || input.isDown('ShiftRight'),
       },
       mount: input.justPressed('KeyE'),
@@ -1533,6 +1540,7 @@ function updatePlay(rawDelta: number): void {
   const offer = cart ? touch ? 'Start a coffee shift' : '[F] starts a coffee shift' : null;
   const hint = offer ?? (settings.values.hints && riding && !(touch && (run.active || coffee.shift.active || skater.isAirborne)) ? bumper ?? lesson ?? (firstRide.active ? null : hints.update(delta)) : null);
   fallen = riderMode.mode === 'bailing' ? fallen + rawDelta : 0;
+  pad.fallen = fallen > FALL_SEEN;
   touch?.update({ riding, fallen: fallen > FALL_SEEN, walking: riderMode.mode === 'walking', airborne: riding && skater.isAirborne && skater.grindType === null, special: special.ready });
   const quiet = trickSystem.comboActive && !marked?.open;
   if (touch) hud.setPrompt(riding && balance === null && !quiet ? hint : null, offer !== null);
@@ -1605,6 +1613,10 @@ function updatePlay(rawDelta: number): void {
 const input = new InputManager();
 input.attach(document);
 const pad = new GamepadInput();
+if (!touch) pad.onSwitch = (names) => {
+  nameKeys(names);
+  hud.renamed();
+};
 
 /** The board rolling through the basin, or null */
 function paddling(): { x: number; z: number; speed: number } | null {
@@ -1705,8 +1717,8 @@ settings.onChange((s) => {
   if (touch) {
     touch.turning = s.turning;
     touch.fixed = s.stickFixed;
-    skater.findLine = s.steerHelp ? (at, yaw) => grindDetector.ahead(at, yaw) : null;
   }
+  skater.findLine = s.steerHelp ? (at, yaw) => grindDetector.ahead(at, yaw) : null;
   if (lamps) setLight();
 });
 goals.zone = zone.id;

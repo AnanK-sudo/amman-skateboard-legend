@@ -33,6 +33,7 @@ export class ReplayScreen extends Screen {
   constructor(private readonly on: ReplayControls, canSave: boolean) {
     super('replay', 'Replay');
     this.setOnBack(on.onBack);
+    this.backKeys = ['KeyP'];
     const chip = (label: string, onclick: () => void) => el('button.chip', { type: 'button', onclick }, label);
     this.play = chip('Play', on.onPlay);
     this.play.classList.add('replay-play');
