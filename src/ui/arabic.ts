@@ -77,7 +77,7 @@ export const AR: Record<string, string> = {
 
   // --- While riding ---
   Special: 'سبيشل', 'Special: press {}': 'السبيشل: اكبس {}', 'Special: {}': 'السبيشل: {}', 'Special ready: Move': 'السبيشل جاهز', 'Special ready: press K': 'السبيشل جاهز: اكبس K',
-  '{}: special is on the house': '{}: السبيشل علينا', 'Found {} of {}': 'لقيت {} من {}', 'Finish it!': 'كمّلها!', stale: 'معادة', 'km/h': 'كم/س', 'km/h, cruising': 'كم/س، مثبّت',
+  '{}: special is on the house': '{}: السبيشل علينا', 'Found {} of {}': 'لقيت {} من {}', 'Finish it!': 'كمّلها!', 'Now plays without internet too': 'صارت تشتغل بدون نت', stale: 'معادة', 'km/h': 'كم/س', 'km/h, cruising': 'كم/س، مثبّت',
   '{} trick combo': 'كومبو {حركتين|حركات|حركة}', 'Best combo in {}': 'أحسن كومبو: {}', 'Best combo in The {}': 'أحسن كومبو: {}', 'Goal done: {}, JD {}': 'خلّصت الهدف: {}، {} دينار', 'Goal done: {}': 'خلّصت الهدف: {}', 'New board: {}': 'لوح جديد: {}', 'New gap: {}': 'نطّة جديدة: {}',
   'Found: {}': 'لقيت: {}', 'Lost tape: {}': 'شريط ضايع: {}', '{} is yours: {}': '{} صار إلك: {}', 'Your best at {}: {}': 'أحسن إشي إلك عند {}: {}', 'Past {}': 'سبقت {}',
   '{} seconds of air': '{} ثانية بالهوا', Fakie: 'فيكي', Regular: 'عادي', Perfect: 'مية مية', Sketchy: 'بالزور', 'Needs more air': 'بدها علوّ أكتر', 'Flip sooner': 'اقلب أبكر',

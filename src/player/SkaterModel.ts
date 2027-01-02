@@ -18,6 +18,7 @@ import { WALK, walkFoot, type FootStep } from './anim/walkCycle';
 import { BOARD, buildBoard, type BoardRig } from './board/BoardMesh';
 import { litMaterial } from '@/shaders/GraffitiMaterial';
 import { rimLit } from '@/shaders/rim';
+import { assetUrl } from '@/core/assetUrl';
 import { deckById } from '../world/decks';
 import { makeGear, type Made } from './gear/models';
 import { gearById, type Worn } from '@/progression/shop/items';
@@ -95,7 +96,7 @@ const _q2 = new THREE.Quaternion();
 
 /** The original skater: FBX in centimetres, scaled to meters and stood on its soles */
 export async function loadOriginalSkater(): Promise<THREE.Object3D> {
-  const fbx = await new FBXLoader().loadAsync(`${import.meta.env.BASE_URL}models/skater.fbx`);
+  const fbx = await new FBXLoader().loadAsync(assetUrl('models/skater.fbx'));
   fbx.scale.setScalar(0.01);
   fbx.animations = [];
   fbx.updateMatrixWorld(true);

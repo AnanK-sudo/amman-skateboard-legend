@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { CATALOG, KITS } from './catalog.gen';
+import { assetUrl } from '@/core/assetUrl';
 import { lightAtNight } from '@/shaders/night';
 import { leafy } from '@/shaders/leaves';
 import { litMaterial, type Finish } from '@/shaders/GraffitiMaterial';
@@ -164,7 +165,7 @@ export class AssetLibrary {
   private ensure(kit: string): Promise<void> {
     let p = this.pending.get(kit);
     if (!p) {
-      const url = import.meta.env.BASE_URL + (KITS[kit]?.url ?? `assets/kits/${kit}.glb`);
+      const url = assetUrl(KITS[kit]?.url ?? `assets/kits/${kit}.glb`);
       p = this.loader.load(url).then(
         (root) => { prepare(root, kit); this.roots.set(kit, root); },
         (err) => { this.pending.delete(kit); console.warn(`[AssetLibrary] kit ${kit} unavailable:`, String(err)); },

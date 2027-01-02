@@ -1,3 +1,4 @@
+import { countLoads, keepForOffline } from '@/core/offline';
 import * as THREE from 'three';
 import '@/ui/ui.css';
 import { createSky, createLightRig, createComposer, SkyLight, followSun } from '@/core/environment';
@@ -125,6 +126,8 @@ import { BoardsMenu } from '@/ui/BoardsMenu';
 import { TouchControls, isTouch } from '@/ui/TouchControls';
 import { catchBack, fillScreen, keepAwake } from '@/ui/phone';
 import { keyNames } from '@/ui/dom';
+
+countLoads();
 
 // --- Renderer and scene ---
 softenShadows();
@@ -436,6 +439,8 @@ let state: 'title' | 'play' | 'stopped' = 'title';
 /** The live picture behind a menu, or null when the game's own picture stands still */
 let stage: Stage | null = 'title';
 let ready = false;
+/** The game has just been kept on this device: to say once, while riding */
+let keptNews = false;
 let city: ReturnType<typeof createDowntownTraffic> | null = null;
 /** What the replay remembers of the cars */
 let cars: THREE.Object3D[] = [];
@@ -880,6 +885,8 @@ Promise.all([
   for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
   ready = true;
   mainMenu.setLoading(1, 1);
+  // Once the title has settled: most of it comes straight out of the browser's cache
+  setTimeout(() => void keepForOffline().then((news) => { keptNews = news; }), 5000);
 }).catch((e) => console.error('[boot] the city failed to load', e));
 
 // --- Riding: state that lasts a trick ---
@@ -1534,6 +1541,7 @@ function updatePlay(rawDelta: number): void {
   hud.setStyle(style);
   hud.setWord(word.lit, word.held);
   hud.setSpecial(special.value, special.ready);
+  if (keptNews) { keptNews = false; hud.tag('Now plays without internet too', 'green', 3); }
   // In the air only the level part of the speed is left, and over a vert ramp that is nothing: the last speed on wheels stays up
   if (!riding || !skater.isAirborne) shownSpeed = riding ? skater.speed : 0;
   // Slung off a bus that stood still
