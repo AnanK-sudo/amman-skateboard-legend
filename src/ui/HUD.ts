@@ -44,6 +44,7 @@ export class HUD {
   private readonly balance = el('div.hud-balance', null, this.needle);
   private readonly balanceRow = el('div.row', null, this.balanceKeys[0], this.balance, this.balanceKeys[1]);
   private readonly prompt = el('div.hud-prompt');
+  private readonly pick = el('div.hud-pick');
   private readonly speed = el('div.hud-speed');
   /** Last values written, so an unchanged frame never touches the page */
   private readonly last = new Map<string, string>();
@@ -51,7 +52,7 @@ export class HUD {
   private goalTimer = 0;
   private readonly waiting: [string, TagTone, number][] = [];
 
-  /** phone: the middle is kept free. Lines and goals go to the left column one at a time, the combo is one line at the bottom */
+  /** Lines go to the left column: in the middle they covered the rider. phone: the middle is kept free. Lines and goals come one at a time, the combo is one line at the bottom */
   constructor(map: MapView | null = null, private readonly phone = false) {
     const hud = document.getElementById('hud');
     if (!hud) throw new Error('HUD container #hud not found in DOM');
@@ -59,14 +60,14 @@ export class HUD {
     this.balance.style.margin = '0';
     this.balanceRow.style.alignItems = 'center';
     hud.append(
-      el('div.hud-tl', null, this.score, this.money, this.rival, this.special, this.rank, phone ? this.goals : null, phone ? this.tagBox : null),
+      el('div.hud-tl', null, this.score, this.money, this.rival, this.special, this.rank, phone ? this.goals : null, this.tagBox),
       el('div.hud-tr', null, this.zone, map?.canvas ?? null, this.found, phone ? null : this.goals),
       el('div.hud-top', null, this.clock),
-      el('div.hud-mid', null, this.sayBox, phone ? null : this.tagBox),
-      el('div.hud-low', null, this.prompt, this.balanceRow, this.combo),
+      el('div.hud-mid', null, this.sayBox),
+      el('div.hud-low', null, this.pick, this.prompt, this.balanceRow, this.combo),
       el('div.hud-bl', null, this.speed),
     );
-    for (const e of [this.rival, this.goals, this.clock, this.combo, this.balanceRow, this.prompt, this.found, this.rank, this.word]) e.hidden = true;
+    for (const e of [this.rival, this.goals, this.clock, this.combo, this.balanceRow, this.prompt, this.pick, this.found, this.rank, this.word]) e.hidden = true;
     this.setSpeed(0);
   }
 
@@ -211,6 +212,13 @@ export class HUD {
     this.prompt.classList.toggle('offer', offer);
     this.toggle(this.prompt, text !== null);
     this.prompt.replaceChildren(...withKeys(text ?? ''));
+  }
+
+  /** The flip that letting go would throw, while it is being picked */
+  setPick(name: string | null): void {
+    if (!this.changed('pick', name ?? '')) return;
+    this.toggle(this.pick, name !== null);
+    this.pick.textContent = name ?? '';
   }
 
   /** Balance needle, -1 to 1, with the key that moves it each way; null hides the bar */

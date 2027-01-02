@@ -26,7 +26,7 @@ describe('SaveManager', () => {
       bestCombo: 0,
       collected: [], gaps: [],
       goals: { letters: [], tapes: [], tiers: {}, spots: {} },
-      skin: 'teta', coffee: { best: 12.5, delivered: 7, top: [12.5, 4] }, progress: { park_ollie: 3 }, today: { day: '2027-01-02', done: { flips_8: 2 } }, purse: { money: 1250, gear: ['cap'], worn: { head: 'cap' } }, startZone: 'street',
+      skin: 'teta', coffee: { best: 12.5, delivered: 7, top: [12.5, 4] }, progress: { park_ollie: 3 }, tricks: ['kickflip'], today: { day: '2027-01-02', done: { flips_8: 2 } }, purse: { money: 1250, gear: ['cap'], worn: { head: 'cap' } }, startZone: 'street',
     };
     SaveManager.save(save);
     const loaded = SaveManager.load();

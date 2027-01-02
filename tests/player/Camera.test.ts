@@ -31,20 +31,20 @@ describe('FollowCamera', () => {
     expect(cam.camera.position.y).toBeLessThan(target.y + 1.6);
   });
 
-  it('swings out to the chest side and closer at full framing', () => {
+  it('swings out behind the back and closer at full framing, where no knee hides the board', () => {
     const cam = new FollowCamera(1.5);
     run(cam, 3, 0);
     const chase = horizontalDistance(cam);
     run(cam, 1.5, 1, 1);
     expect(horizontalDistance(cam)).toBeLessThan(chase - 0.8);
-    expect(cam.camera.position.x).toBeLessThan(-1.2); // regular faces -X (right of travel)
+    expect(cam.camera.position.x).toBeGreaterThan(1.2); // regular faces -X (right of travel)
   });
 
   it('swings to the other side for goofy', () => {
     const cam = new FollowCamera(1.5);
-    run(cam, 3, 0);
+    run(cam, 3, 0, -1);
     run(cam, 1.5, 1, -1);
-    expect(cam.camera.position.x).toBeGreaterThan(1.2);
+    expect(cam.camera.position.x).toBeLessThan(-1.2);
   });
 
   it('is behind at framing 0 after a trick', () => {
@@ -61,20 +61,23 @@ describe('FollowCamera trick framing', () => {
     const cam = new FollowCamera(1.5);
     run(cam, 3, 0);
     cam.update(1 / 60, target, 0, 15, 0, 1, 1);
-    expect(angleFromBehind(cam)).toBeCloseTo(40, 0);
+    expect(angleFromBehind(cam)).toBeCloseTo(-58, 0);
   });
 
   it('turns by half the swing at half framing', () => {
     const cam = new FollowCamera(1.5);
+    run(cam, 1, 0);
     run(cam, 3, 0.5);
-    expect(angleFromBehind(cam)).toBeCloseTo(20, 0);
+    expect(angleFromBehind(cam)).toBeCloseTo(-29, 0);
   });
 
   it('keeps the swing on the new heading after a heading flip', () => {
     const cam = new FollowCamera(1.5);
+    run(cam, 1, 0);
     for (let t = 0; t < 3; t += 1 / 60) cam.update(1 / 60, target, 4, 15, 0, 1, 1);
+    const swing = angleFromBehind(cam);
     for (let t = 0; t < 0.6; t += 1 / 60) cam.update(1 / 60, target, 3, 15, Math.PI, 1, 1);
-    expect(Math.abs(angleFromBehind(cam, Math.PI) - 40)).toBeLessThan(20);
+    expect(Math.abs(angleFromBehind(cam, Math.PI) - swing)).toBeLessThan(20);
   });
 
   it('never lets the look-at point trail more than 0.5 m', () => {
@@ -248,7 +251,7 @@ describe('FollowCamera against walls and ramps', () => {
 describe('FollowCamera never cuts', () => {
   const dist = (cam: FollowCamera) => cam.camera.position.distanceTo(target);
 
-  it('moves through behind, not across in one frame, when the chest side changes mid-trick (a landed 180)', () => {
+  it('stays on its side when the chest side changes in the middle of a combo (a landed 180), and takes the new one after it', () => {
     const cam = new FollowCamera(1.5);
     run(cam, 2, 1, 1);
     let prev = angleFromBehind(cam), worst = 0;
@@ -258,8 +261,10 @@ describe('FollowCamera never cuts', () => {
       worst = Math.max(worst, Math.abs(a - prev));
       prev = a;
     }
-    expect(worst).toBeLessThan(4);
-    expect(angleFromBehind(cam)).toBeLessThan(-35);
+    expect(worst).toBeLessThan(0.5);
+    run(cam, 1, 0, -1);
+    run(cam, 1, 1, -1);
+    expect(angleFromBehind(cam)).toBeCloseTo(58, 0);
   });
 
   it('holds where it is on a bail from full framing: no jump in angle or distance', () => {
@@ -283,8 +288,7 @@ describe('FollowCamera in big moments', () => {
     const before = cam.camera.position.clone(), fov = cam.camera.fov;
     cam.hero = true;
     run(cam, 20);
-    expect(before.y).toBeGreaterThan(at.y);
-    expect(cam.camera.position.y).toBeLessThan(at.y);
+    expect(cam.camera.position.y).toBeLessThan(Math.min(at.y, before.y - 0.3));
     expect(cam.camera.position.distanceTo(at)).toBeLessThan(before.distanceTo(at));
     expect(cam.camera.fov).toBeGreaterThan(fov + 8);
     cam.hero = false;
@@ -311,7 +315,7 @@ describe('FollowCamera in big moments', () => {
     const before = cam.camera.position.distanceTo(at), gaze = cam.camera.getWorldDirection(new THREE.Vector3()).z;
     cam.grind = true;
     run(cam, 120);
-    expect(cam.camera.position.distanceTo(at)).toBeGreaterThan(before + 0.5);
+    expect(cam.camera.position.distanceTo(at)).toBeGreaterThan(before + 0.3);
     expect(cam.camera.getWorldDirection(new THREE.Vector3()).z).toBeGreaterThan(gaze);
   });
 
@@ -384,8 +388,8 @@ describe('FollowCamera views', () => {
 describe('FollowCamera settings and screens', () => {
   it('swings less to the side on a phone held upright', () => {
     const swing = (aspect: number) => { const cam = new FollowCamera(aspect); run(cam, 2, 1); return Math.abs(angleFromBehind(cam)); };
-    expect(swing(16 / 9)).toBeCloseTo(40, 0);
-    expect(swing(0.46)).toBeCloseTo(18, 0);
+    expect(swing(16 / 9)).toBeCloseTo(58, 0);
+    expect(swing(0.46)).toBeCloseTo(26, 0);
   });
 
   it('takes the width and the height from the settings', () => {

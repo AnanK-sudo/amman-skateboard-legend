@@ -94,6 +94,8 @@ const POP_TIME  = 0.12;
 const POP_JOLT  = 0.3;
 const LAND_TIME = 0.25;
 const MOVING    = 0.5;
+/** How fast the board swings from one grind into the next, per second */
+const RAIL_SWAP = 16;
 const PUSH_BODY_YAW = 65 * Math.PI / 180;
 const PUSH_FOOT_YAW = 25 * Math.PI / 180;
 
@@ -150,6 +152,9 @@ export class AnimStateMachine {
   private dark = 0;
   private tuck = 0;
   private hipShift = 0;
+  private onRail = false;
+  /** Turn, slide, pitch and roll of a board on a rail, so that changing from one grind to the next is a move and not a jump */
+  private railBoard: [number, number, number, number] = [0, 0, 0, 0];
   /** Pitch, roll, lift and slide of a board on the coping, easing in and out */
   private stallBoard: [number, number, number, number] = [0, 0, 0, 0];
 
@@ -261,10 +266,17 @@ export class AnimStateMachine {
       if (!inp.grounded) board.lift += TUCK_LIFT * (inp.airTuck ?? 0) * Math.sin(Math.PI * Math.min(inp.trickProgress, 1));
     }
     let grindYaw = 0, grindSlide = 0, dark = 0, hipShift = 0;
-    if (state === 'grind' && inp.grindType) {
-      const g = TRICKS[inp.grindType]?.grind;
-      if (g) { board.pitch += g.pitch; board.roll += g.roll; grindYaw = g.yaw; grindSlide = g.slide; dark = g.dark ? 1 : 0; }
+    const g = state === 'grind' && inp.grindType ? TRICKS[inp.grindType]?.grind : undefined;
+    if (g) {
+      // Locking on is at once, as the rail holds it; from one grind to another the board swings over
+      const to = [g.yaw, g.slide, g.pitch, g.roll], k = this.onRail ? 1 - Math.exp(-RAIL_SWAP * dt) : 1;
+      this.railBoard = this.railBoard.map((v, i) => v + (to[i] - v) * k) as [number, number, number, number];
+      [grindYaw, grindSlide] = this.railBoard;
+      board.pitch += this.railBoard[2];
+      board.roll += this.railBoard[3];
+      dark = g.dark ? 1 : 0;
     }
+    this.onRail = g !== undefined;
 
     const stall = state === 'grind' && inp.grindType ? STALLS[inp.grindType] : undefined;
     if (stall) {

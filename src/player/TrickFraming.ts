@@ -1,16 +1,17 @@
 /**
- * How far the camera turns to the rider's chest side to show a trick: 0 behind, 1 fully at the side.
+ * How far the camera turns to the rider's side to show a trick: 0 behind, 1 fully at the side.
  * The rider says what is happening (the cue); this sets the pace, so the swing is calm and finished
  * before the trick, not chasing it.
  */
-export type FramingCue = 'charge' | 'popped' | 'air' | 'grind' | 'none' | 'off';
+export type FramingCue = 'charge' | 'popped' | 'air' | 'grind' | 'manual' | 'none' | 'off';
 
 /** Seconds from 0 to fully at the side, for each cue that swings in */
-const SWING_IN: Record<'charge' | 'popped' | 'air' | 'grind', number> = {
+const SWING_IN: Record<'charge' | 'popped' | 'air' | 'grind' | 'manual', number> = {
   charge: 0.33, // 90% in after a 0.3 s charge, so the camera is there when the board pops
   popped: 0.3,  // finishes a short charge
-  air: 0.5,     // a trick pressed in the air: gentler
+  air: 0.36,    // a trick pressed in the air
   grind: 0.35,
+  manual: 0.5,
 };
 
 // Swing back: proportional while far out, then a steady glide in the last third, so it settles
@@ -18,10 +19,12 @@ const SWING_IN: Record<'charge' | 'popped' | 'air' | 'grind', number> = {
 const RETURN_RATE = 3.6;
 const RETURN_FLOOR = 0.35;
 
-/** On a rail the camera looks along it, so it stays further behind: about 25 of the 40 degrees */
+/** On a rail the camera looks along it, so it stays further behind: about two thirds */
 const GRIND_SIDE = 0.62;
 /** Between two tricks of a combo it waits this far round, rather than going back behind for each */
 const LINK_SIDE = 0.5;
+/** The tricks that go on with the way ahead still to be seen. On two wheels it is where a combo waits, so neither one moves it */
+const HELD: Partial<Record<FramingCue, number>> = { grind: GRIND_SIDE, manual: LINK_SIDE };
 
 export class TrickFraming {
   private _value = 0;
@@ -37,12 +40,10 @@ export class TrickFraming {
       this._value = 0;
     } else if (cue === 'none') {
       this.ease(delta, linking ? LINK_SIDE : 0);
-    } else if (cue === 'grind' && this._value > GRIND_SIDE) {
-      this.ease(delta, GRIND_SIDE);
-    } else if (cue === 'grind') {
-      this._value = Math.min(GRIND_SIDE, this._value + delta / SWING_IN.grind);
     } else {
-      this._value = Math.min(1, this._value + delta / SWING_IN[cue]);
+      const to = HELD[cue] ?? 1;
+      if (this._value > to) this.ease(delta, to);
+      else this._value = Math.min(to, this._value + delta / SWING_IN[cue]);
     }
     return this._value;
   }

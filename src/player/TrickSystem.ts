@@ -8,6 +8,8 @@ const QUALITY_WORTH: Record<LandingQuality, number> = { perfect: 1.25, clean: 1,
 const FAKIE_WORTH = 1.2;
 /** At this share of its points or less, a trick is called stale on screen */
 const STALE_AT = 0.6;
+/** A flip thrown after another trick in the same air */
+const LATE_WORTH = 1.25;
 
 export interface LandedTrick {
   /** Catalog ids it counts as, for challenges and stats (a 360 kickflip is kickflip and spin_360) */
@@ -47,6 +49,7 @@ export class TrickSystem {
   get comboMultiplier(): number { return different(this.comboIds); }
   /** What the multiplier would be with this trick landed too */
   multiplierWith(id: string): number { return different([...this.comboIds, id]); }
+  get revertsInCombo(): number { return this.chain.filter(t => t.ids[0] === 'revert').length; }
   get manualsInCombo(): number { return this.chain.filter(t => TRICKS[t.ids[0]]?.family === 'manual').length; }
   get comboScore(): number { return Math.round(this.chain.reduce((s, t) => s + t.points, 0)) * this.comboMultiplier; }
   /** What was landed, one id a trick, for the special meter */
@@ -90,11 +93,12 @@ export class TrickSystem {
     const lastGrab = [...air.airTricks].reverse().find(id => TRICKS[id]?.family === 'grab');
 
     if (air.airTricks.length > 0) {
-      return air.airTricks.map(id => {
+      return air.airTricks.map((id, i) => {
+        const late = i > 0 && TRICKS[id].family === 'flip';
         const ticks = id === lastGrab ? air.grabTicks * GRAB_TICK_POINTS : 0;
         return this.landTrick(id, {
-          name: prefix + TRICKS[id].name,
-          points: (this.getBaseScore(id) + ticks) * mult * worth,
+          name: prefix + (late ? 'Late ' : '') + TRICKS[id].name,
+          points: (this.getBaseScore(id) + ticks) * mult * worth * (late ? LATE_WORTH : 1),
           extraIds: [TRICKS[id].base, spin?.id].filter((x): x is string => !!x),
         });
       });

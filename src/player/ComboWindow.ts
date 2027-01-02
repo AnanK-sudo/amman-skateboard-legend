@@ -1,5 +1,5 @@
 /** Seconds of plain riding a combo stays open for the next trick */
-export const COMBO_WINDOW = 0.8;
+export const COMBO_WINDOW = 1.5;
 
 /** Decides when an open combo is banked: only plain riding uses up the time */
 export class ComboWindow {

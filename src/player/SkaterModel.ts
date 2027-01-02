@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { TRICKS } from './tricks/catalog';
 import type * as CANNON from 'cannon-es';
 import type { TrickAnim } from './Skater';
 import type { PushPhase } from './anim/PushCycle';
@@ -87,6 +88,8 @@ const HAND_ABOVE = 0.07;
 /** Reaching for the board: how much of the arm is used, the furthest the hips go down for it, air left under the seat, the furthest the back bends, a finger joint, and how fast a hand that lets go early comes off */
 const GRAB = { arm: 0.97, drop: 0.34, air: 0.03, bend: 1.7, curl: 0.75, rate: 8 };
 const HANDS = ['front', 'back'] as const;
+/** In a flip the hips stay this share of a leg above the feet, once the feet are this far up off the board, metres */
+const LEG_FOLD = { least: 0.42, lift: 0.14 };
 
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -175,6 +178,9 @@ export class SkaterModel {
   get cameraMoment(): boolean { return this.frame?.cameraMoment ?? false; }
   /** +1 when the chest faces the right of travel (regular), -1 for goofy */
   get chestSide(): number { return stanceSign(this.stance); }
+
+  /** Head height of this rider standing straight, metres; null with no model yet */
+  get tall(): number | null { return this.rig?.tall ?? null; }
 
   /** For the rider's own view: where the head is, how board and body lie (nose along +Z). False with no model yet */
   eyes(head: THREE.Vector3, body: THREE.Quaternion, turn: number): boolean {
@@ -381,12 +387,28 @@ export class SkaterModel {
       this.mountFoot('back', state);
       return;
     }
+    this.clearLegs(f, state);
     this.holdBoard(state, f, delta);
     this.rideFoot('front', f, state);
     this.rideFoot('back', f, state);
     this.closeHands();
     if (turn.plant > 0) this.plantHand(state.feet, turn.plant, delta);
     else this.plantLift = 0;
+  }
+
+  /** With the feet up off a flipping board, the body goes up too: the knees fold only so far, or a short rider's foot ends in their own hips */
+  private clearLegs(f: PoseFrame, state: SkaterAnimState): void {
+    if (f.state === 'grind' || !TRICKS[state.trick]?.flip) return;
+    const rig = this.rig!, { upper, lower } = rig.legLengths(), up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.pivot.getWorldQuaternion(_q1));
+    let raise = 0;
+    for (const limb of ['front', 'back'] as const) {
+      const off = THREE.MathUtils.smoothstep(limb === 'front' ? f.frontLift : f.backLift, 0, LEG_FOLD.lift);
+      const gap = rig.hipWorld(limb, new THREE.Vector3()).sub(this.footTarget(limb, f)).dot(up);
+      raise = Math.max(raise, off * ((upper + lower) * LEG_FOLD.least - gap));
+    }
+    if (raise <= 0) return;
+    rig.setHipDrop(f.hipDrop - raise);
+    this.group.updateMatrixWorld(true);
   }
 
   /** Which hands are on the board and where. The hips go down as far as the arm is short, before the feet are placed */
@@ -553,7 +575,8 @@ export class SkaterModel {
     rig.aimLeg(limb, knee, ankle, pole, footRot);
   }
 
-  private rideFoot(limb: 'front' | 'back', f: PoseFrame, state: SkaterAnimState): void {
+  /** Where the pose wants a foot, in the world */
+  private footTarget(limb: 'front' | 'back', f: PoseFrame): THREE.Vector3 {
     const marker = limb === 'front' ? this.frontMarker : this.backMarker;
     const lift = limb === 'front' ? f.frontLift : f.backLift;
     const kick = limb === 'front' ? f.frontKick : f.backKick;
@@ -561,7 +584,11 @@ export class SkaterModel {
     // In the pivot's frame, so the feet stay with a rider who is leaning, upside down, or turning over the board
     const local = this.pivot.worldToLocal(marker.getWorldPosition(new THREE.Vector3()));
     if (this.bodyYaw !== 0) local.applyAxisAngle(UP, this.bodyYaw);
-    const target = this.pivot.localToWorld(local.add(_v1.set(-stanceSign(this.stance) * kick[1], lift, kick[0])));
+    return this.pivot.localToWorld(local.add(_v1.set(-stanceSign(this.stance) * kick[1], lift, kick[0])));
+  }
+
+  private rideFoot(limb: 'front' | 'back', f: PoseFrame, state: SkaterAnimState): void {
+    const target = this.footTarget(limb, f);
     const footRot = this.rig!.restFootWorld(limb, new THREE.Quaternion());
 
     const push = state.pushState;

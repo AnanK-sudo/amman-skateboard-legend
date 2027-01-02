@@ -61,6 +61,7 @@ const LIST: TrickDef[] = [
   flip('varial_flip',  'Varial Flip',  'WA',   300, { flip: 1, shove: 0.5 }),
   flip('tre_flip',     '360 Flip',     'WD',   450, { flip: 1, shove: 1 }),
   flip('hardflip',     'Hardflip',     'SA',   400, { flip: 1, shove: -0.5 }),
+  flip('laser_flip',   'Laser Flip',   'SD',   500, { flip: -1, shove: -1 }),
 
   grab('indy',      'Indy',      'none', 200, 'back',  'toe'),
   grab('nosegrab',  'Nosegrab',  'W',    200, 'front', 'nose'),
@@ -96,6 +97,7 @@ const LIST: TrickDef[] = [
 
   { id: 'manual',      name: 'Manual',      family: 'manual', dir: 'none', score: 100 },
   { id: 'nose_manual', name: 'Nose Manual', family: 'manual', dir: 'W',    score: 150 },
+  { id: 'pivot',       name: 'Pivot',       family: 'manual', score: 200 },
   { id: 'wallride',    name: 'Wall Ride',   family: 'grind', score: 500 },
   { id: 'revert',      name: 'Revert',      family: 'revert', score: 100 },
 
@@ -116,6 +118,9 @@ const LIST: TrickDef[] = [
   // K moves: see moves.ts
   move('backflip', 'Backflip', 1000),
   move('mctwist', 'McTwist', 1500),
+  move('front_flip', 'Front Flip', 1200),
+  move('barrel_roll', 'Barrel Roll', 1400),
+  move('wall_flip', 'Wall Flip', 900),
   move('handplant', 'Handplant', 800),
   move('body_varial', 'Body Varial', 600),
   { id: 'bluntslide', name: 'Bluntslide', family: 'grind', score: 800, grind: { yaw: 0.25, pitch: 0.62, roll: 0, slide: -0.3 } },
