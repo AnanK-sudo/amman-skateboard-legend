@@ -10,6 +10,7 @@ interface Grip { front?: Spot; back?: Spot; at: [reach: number, hold: number, dr
 const HELD: Grip['at'] = [0.04, 0.2, 0.72, 0.9];
 const GRIPS: Record<string, Grip> = {
   boneless: { back: 'toe', at: [0, 0.1, 0.62, 0.78] },
+  fastplant: { front: 'heel', at: [0, 0.1, 0.66, 0.82] },
   backflip: { back: 'toe', at: HELD },
   front_flip: { back: 'toe', at: HELD },
   barrel_roll: { front: 'heel', at: HELD },

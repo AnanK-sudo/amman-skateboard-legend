@@ -195,6 +195,68 @@ const ANIMS: Record<string, TrickAnimDef> = {
     ],
     board: t => ({ shove: -0.5 * flipTurned(t), pitch: 0.6 * arc(t / 0.5), lift: 0.12 * arc(t) }),
   },
+  // The mirror of it: front hand on the heel edge, the back foot stamps down beside the tail and throws the rider up
+  fastplant: {
+    cameraMoment: true,
+    keys: [
+      { t: 0, hipDrop: 0.2, backKick: [0.04, 0.3], backLift: -0.1, joints: GRAB_REACH['front:heel'] },
+      { t: 0.14, hipDrop: 0.04, backKick: [0.06, 0.34], backLift: -0.34, frontLift: 0.02, joints: GRAB_REACH['front:heel'] },
+      { t: 0.36, backKick: [-0.2, 0.34], backLift: -0.1, joints: { ...GRAB_REACH['front:heel'], backArm: [0, 0, -40] } },
+      { t: 0.62, backKick: [-0.06, 0.12], backLift: 0.1, joints: { ...GRAB_REACH['front:heel'], backArm: [0, 0, -34] } },
+      { t: 0.82, hipDrop: 0.02, joints: { spine: [10, 0, 0] } },
+      { t: 1, hipDrop: 0.06 },
+    ],
+    board: t => ({ lift: 0.34 * arc((t - 0.04) / 0.9), roll: 0.25 * arc(t), pitch: 0.16 * arc(t) }),
+  },
+  // Both feet straight up off the board, knees to the chest and arms high. The board stays on the ground: see SkaterModel
+  hippie: {
+    cameraMoment: true,
+    keys: [
+      { t: 0, hipDrop: 0.16, joints: { spine: [10, 0, 0] } },
+      { t: 0.16, hipDrop: -0.04, joints: { spine: [-6, 0, 0], frontArm: [0, 0, 46], backArm: [0, 0, -46] } },
+      { t: 0.42, frontLift: 0.3, backLift: 0.3, joints: { spine: [16, 0, 0], frontArm: [0, 0, 60], backArm: [0, 0, -60], head: [20, 0, 0] } },
+      { t: 0.6, frontLift: 0.26, backLift: 0.26, joints: { spine: [14, 0, 0], frontArm: [0, 0, 52], backArm: [0, 0, -52], head: [24, 0, 0] } },
+      { t: 0.86, joints: { spine: [8, 0, 0], frontArm: [0, 0, 20], backArm: [0, 0, -20], head: [16, 0, 0] } },
+      { t: 1, hipDrop: 0.1 },
+    ],
+    board: () => ({}),
+  },
+  // The nose goes up the face, the wheels slap it, and the rider floats over the top
+  wallie: {
+    cameraMoment: true,
+    keys: [
+      { t: 0, hipDrop: 0.14, joints: { spine: [-8, 0, 10] } },
+      { t: 0.2, frontLift: 0.04, backLift: 0.02, hipDrop: 0.12, joints: { spine: [-4, 0, 16], frontArm: [0, 0, 44], backArm: [0, 0, 20], head: [10, -12, 0] } },
+      { t: 0.5, frontLift: 0.04, backLift: 0.04, hipDrop: 0.14, joints: { spine: [14, 0, -6], frontArm: [0, 0, 34], backArm: [0, 0, -34], head: [18, 0, 0] } },
+      { t: 0.84, hipDrop: 0.04 },
+      { t: 1, hipDrop: 0.06 },
+    ],
+    board: t => ({ pitch: 0.75 * arc(t / 0.5) - 0.22 * arc((t - 0.45) / 0.45), lift: 0.14 * arc(t) }),
+  },
+  // Front foot kicked straight off the nose, the back one brings the board along
+  ollie_north: {
+    cameraMoment: true,
+    keys: [
+      { t: 0, hipDrop: 0.04 },
+      { t: 0.3, frontKick: [0.5, 0.1], frontLift: 0.1, hipDrop: 0.02, joints: { spine: [-10, 0, 14], frontArm: [0, -10, 30], backArm: [0, 0, -44], head: [16, -10, 0] } },
+      { t: 0.62, frontKick: [0.5, 0.1], frontLift: 0.06, hipDrop: 0.02, joints: { spine: [-8, 0, 12], frontArm: [0, -10, 30], backArm: [0, 0, -44], head: [18, -10, 0] } },
+      { t: 0.88, hipDrop: 0.03 },
+      { t: 1, hipDrop: 0.06 },
+    ],
+    board: t => ({ pitch: 0.3 * arc(t), lift: 0.16 * arc(t) }),
+  },
+  // The other way: back foot stretched out past the tail, the nose held down by the front one
+  ollie_south: {
+    cameraMoment: true,
+    keys: [
+      { t: 0, hipDrop: 0.04 },
+      { t: 0.3, backKick: [-0.5, 0.06], backLift: 0.08, hipDrop: 0.02, joints: { spine: [12, 0, -16], frontArm: [0, 0, 44], backArm: [0, 10, -20], head: [12, 0, 8] } },
+      { t: 0.62, backKick: [-0.5, 0.06], backLift: 0.04, hipDrop: 0.02, joints: { spine: [12, 0, -14], frontArm: [0, 0, 44], backArm: [0, 10, -20], head: [14, 0, 8] } },
+      { t: 0.88, hipDrop: 0.03 },
+      { t: 1, hipDrop: 0.06 },
+    ],
+    board: t => ({ pitch: -0.3 * arc(t), lift: 0.16 * arc(t) }),
+  },
   // Tight, chin in, back hand on the board
   backflip: heldMove({ ...GRAB_REACH['back:toe'], frontArm: [0, 0, 30], head: [-20, 0, 0] }, 0.36),
   // Chin to the chest, rolled up into a ball over the nose
