@@ -46,7 +46,7 @@ const TAP_MOVE = 10, TAP_TIME = 300;
 const FLICK_PICK = 15;
 /** In the air those two wait this long to see whether the thumb moves */
 const FLICK_WAIT = 80;
-const FLICKED = new Set(['KeyJ', 'KeyL']);
+const FLICKED = new Set(['KeyJ', 'KeyL', 'KeyK']);
 /** Eight ways, from straight up and round to the right */
 const WAYS = [['KeyW'], ['KeyW', 'KeyD'], ['KeyD'], ['KeyS', 'KeyD'], ['KeyS'], ['KeyS', 'KeyA'], ['KeyA'], ['KeyW', 'KeyA']];
 

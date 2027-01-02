@@ -104,6 +104,11 @@ const LIST: TrickDef[] = [
   // A foot on the ground: L before leaving it
   { id: 'boneless', name: 'Boneless', family: 'step', dir: 'none', score: 350 },
   { id: 'no_comply', name: 'No Comply', family: 'step', dir: 'S', score: 300 },
+  // Off the board, which rolls on under it; worth more with something jumped
+  { id: 'hippie', name: 'Hippie Jump', family: 'step', dir: 'A', score: 300 },
+  { id: 'hippie_over', name: 'Hippie Jump Over', family: 'step', score: 800 },
+  { id: 'fastplant', name: 'Fastplant', family: 'step', dir: 'D', score: 400 },
+  { id: 'wallie', name: 'Wallie', family: 'step', score: 450 },
   { id: 'powerslide', name: 'Powerslide', family: 'slide', score: 150 },
 
   { id: 'vert_air', name: 'Air', family: 'air', score: 200 },
@@ -123,6 +128,8 @@ const LIST: TrickDef[] = [
   move('wall_flip', 'Wall Flip', 900),
   move('handplant', 'Handplant', 800),
   move('body_varial', 'Body Varial', 600),
+  move('ollie_north', 'Ollie North', 500),
+  move('ollie_south', 'Ollie South', 500),
   { id: 'bluntslide', name: 'Bluntslide', family: 'grind', score: 800, grind: { yaw: 0.25, pitch: 0.62, roll: 0, slide: -0.3 } },
   // Signature moves, from a full special meter
   move('seven_hills', 'Seven Hills', 4000),

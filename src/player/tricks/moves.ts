@@ -2,7 +2,7 @@
  * The K moves. Where the rider is picks the move, and a full special meter swaps in its signature version.
  * Scores and names are in the catalog; this is how long each takes and how the body turns.
  */
-export type MovePlace = 'bigAir' | 'bigAirTwist' | 'bigAirForward' | 'bigAirRoll' | 'lip' | 'rail' | 'ollie';
+export type MovePlace = 'bigAir' | 'bigAirTwist' | 'bigAirForward' | 'bigAirRoll' | 'lip' | 'rail' | 'ollie' | 'ollieForward' | 'ollieSide';
 
 export interface MoveDef {
   /** Shortest time it can be done in; with less air than this left it is refused */
@@ -32,6 +32,9 @@ export const MOVES: Record<string, MoveDef> = {
   wall_flip:     { min: 0.45, max: 0.7,  flips: 1 },
   handplant:     { min: 0.95, max: 0.95, plant: true, halfTurns: 1 },
   body_varial:   { min: 0.36, max: 0.6,  bodyTurns: 1 },
+  // One foot off, the other holds the board
+  ollie_north:   { min: 0.3,  max: 0.6 },
+  ollie_south:   { min: 0.3,  max: 0.6 },
   seven_hills:   { min: 0.85, max: 1.3,  flips: 2 },
   amman_900:     { min: 0.85, max: 1.3,  halfTurns: 5, layOver: 0.9 },
   citadel_plant: { min: 1.45, max: 1.45, plant: true, halfTurns: 3 },
@@ -46,6 +49,8 @@ const AT: Record<MovePlace, [normal: string, signature: string]> = {
   lip:         ['handplant', 'citadel_plant'],
   rail:        ['bluntslide', 'darkslide'],
   ollie:       ['body_varial', 'qahwa_flip'],
+  ollieForward: ['ollie_north', 'qahwa_flip'],
+  ollieSide:   ['ollie_south', 'qahwa_flip'],
 };
 
 export function moveFor(place: MovePlace, signature: boolean): string { return AT[place][signature ? 1 : 0]; }

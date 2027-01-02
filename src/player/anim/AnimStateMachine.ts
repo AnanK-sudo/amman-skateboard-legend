@@ -263,7 +263,7 @@ export class AnimStateMachine {
       backKick = s.backKick;
       hipDrop += s.hipDrop;
       Object.assign(board, trickDef.board(inp.trickProgress));
-      if (!inp.grounded) board.lift += TUCK_LIFT * (inp.airTuck ?? 0) * Math.sin(Math.PI * Math.min(inp.trickProgress, 1));
+      if (!inp.grounded && inp.trick !== 'hippie') board.lift += TUCK_LIFT * (inp.airTuck ?? 0) * Math.sin(Math.PI * Math.min(inp.trickProgress, 1));
     }
     let grindYaw = 0, grindSlide = 0, dark = 0, hipShift = 0;
     const g = state === 'grind' && inp.grindType ? TRICKS[inp.grindType]?.grind : undefined;

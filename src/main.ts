@@ -398,6 +398,8 @@ const hints = touch ? new Hints([
   { text: 'Hold [J] and flick it a way: another flip', done: () => did.has('flicked') },
   { text: 'Tap [J] and then [L] in one jump', done: () => did.has('chain') },
   { text: 'On a rail, tap [L] to change the grind', done: () => did.has('swap') },
+  { text: 'Tap [L] just before a low wall: up and over', done: () => did.has('wallie') },
+  { text: 'Flick [L] to the left before a low rail: jump it, the board rolls under', done: () => did.has('hippie') },
   { text: 'Pause to try a two-minute run', done: () => did.has('run') },
 ], true, 'anan_skate_hints_touch') : new Hints([
   { text: '[W] to push, [A] [D] to steer', done: () => did.has('push') },
@@ -409,6 +411,8 @@ const hints = touch ? new Hints([
   { text: 'Link different tricks before the bar runs out: each one multiplies', done: () => did.has('combo') },
   { text: 'In one jump, press [J] and then [A] + [J] or [L]: two tricks', done: () => did.has('chain') },
   { text: 'On a rail or in a manual, press [L] to change the trick', done: () => did.has('swap') },
+  { text: 'Press [L] just before a low wall: up and over', done: () => did.has('wallie') },
+  { text: 'Press [A] + [L] before a low rail: jump it, the board rolls under', done: () => did.has('hippie') },
   { text: 'Ride straight up a quarter pipe holding [F] to stop on the edge. Let go to drop back in', done: () => did.has('stall') },
   { text: 'Go up a quarter pipe and press [K] in the air', done: () => did.has('move') },
 ]);
@@ -1146,7 +1150,7 @@ function landWith(level: ImpactLevel, perfect = false): void {
 function reportLanded(big = false): void {
   for (const t of trickSystem.consumeLanded()) {
     const signature = isSignature(t.ids[0]);
-    for (const id of t.ids) goals.onTrickLanded(id);
+    for (const id of t.ids) { goals.onTrickLanded(id); if (id === 'wallie') did.add('wallie'); if (id.startsWith('hippie')) did.add('hippie'); }
     todayDid({ kind: 'trick', ids: t.ids });
     if (signature) goals.onTrickLanded('signature');
     if (/_[23]$/.test(t.ids[0])) goals.onTrickLanded('double');
@@ -1649,6 +1653,7 @@ function updatePlay(rawDelta: number): void {
   followCam.tall = skaterModel.tall ?? followCam.tall;
   followCam.height = riding ? skater.height : 0;
   followCam.grind = riding && skater.grindType !== null && settings.values.trickCamera;
+  followCam.split = riding && skater.hippie;
   followCam.combo = riding && settings.values.trickCamera ? trickSystem.comboChain.length : 0;
   const linking = trickSystem.comboActive && Math.abs(skater.turnInput) < TURNS_AWAY;
   followCam.update(delta, riding ? _middle : _focus, riding ? skater.speed : 0, skater.maxSpeed, pose.yaw, trickFraming.update(delta, riding ? skater.framingCue : 'off', linking), skaterModel.chestSide, mode);

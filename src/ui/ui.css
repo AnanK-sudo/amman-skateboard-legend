@@ -339,8 +339,8 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
 .hud-letters i { width: 30px; height: 32px; display: grid; place-content: center; font: 400 26px/1 var(--display); padding-top: 4px; background: var(--ink-soft); color: rgba(247, 238, 220, 0.3); }
 .hud-letters i.on { background: var(--orange); color: var(--paper); text-shadow: 0 2px 0 var(--ink); animation: say-in 0.2s ease-out; }
 .hud-spot { font-weight: 500; font-size: 18px; white-space: nowrap; background: var(--ink-soft); padding: 5px 12px 6px; }
-.hud-spot b { font-weight: 700; margin-right: 9px; }
-.hud-spot em { font-style: normal; font-weight: 700; margin-left: 11px; color: var(--stone); font-variant-numeric: tabular-nums; }
+.hud-spot b { font-weight: 700; margin-inline-end: 9px; }
+.hud-spot em { font-style: normal; font-weight: 700; margin-inline-start: 11px; color: var(--stone); font-variant-numeric: tabular-nums; }
 .hud-spot.beaten em { color: var(--green); }
 
 .screen-goals .chip small { display: inline-block; margin-inline-start: 9px; font: 500 16px/1 var(--text); opacity: 0.75; }
@@ -533,8 +533,8 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
 .has-touch .hud-letters { gap: 2px; }
 .has-touch .hud-letters i { width: 17px; height: 19px; font-size: 15px; padding-top: 2px; }
 .has-touch .hud-spot { font-size: 13px; padding: 2px 8px 3px; }
-.has-touch .hud-spot b { margin-right: 6px; }
-.has-touch .hud-spot em { margin-left: 7px; }
+.has-touch .hud-spot b { margin-inline-end: 6px; }
+.has-touch .hud-spot em { margin-inline-start: 7px; }
 .has-touch .hud-order { grid-template-columns: 22px auto auto auto auto; gap: 0 8px; padding: 3px 9px; }
 .has-touch .hud-order > * { grid-row: 1; grid-column: auto; }
 .has-touch .order-arrow { width: 22px; height: 22px; }

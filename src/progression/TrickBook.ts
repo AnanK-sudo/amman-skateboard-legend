@@ -9,7 +9,7 @@ const LEFT_OUT = new Set<Family>(['spin', 'air']);
 export const BOOK: readonly TrickDef[] = TRICK_LIST.filter((t) => !t.base && !LEFT_OUT.has(t.family));
 const IN_BOOK = new Set(BOOK.map((t) => t.id));
 
-const KEY: Partial<Record<Family, string>> = { flip: 'J', grab: 'L', grind: 'F' };
+const KEY: Partial<Record<Family, string>> = { flip: 'J', grab: 'L', grind: 'F', step: 'L' };
 const keysOf = (dir: Dir, key: string): string => [...(dir === 'none' ? '' : dir), key].join(' + ');
 
 /** Every trick ever landed, kept in the save. Each pays once */
@@ -32,7 +32,7 @@ export class TrickBook {
   /** The next one to try: flips, grabs and grinds by turns, so it is never three of a kind. Null once all are done */
   next(): { id: string; name: string; keys: string } | null {
     const open = (f: Family) => BOOK.filter((t) => t.family === f && t.dir && !this.has.has(t.id));
-    const families: Family[] = ['flip', 'grind', 'grab'];
+    const families: Family[] = ['flip', 'grind', 'grab', 'step'];
     const fullest = families.map(open).sort((a, b) => b.length - a.length)[0], t = fullest[0];
     return t ? { id: t.id, name: t.name, keys: keysOf(t.dir!, KEY[t.family]!) } : null;
   }
