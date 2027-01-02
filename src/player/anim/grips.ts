@@ -7,7 +7,7 @@ type Hand = 'front' | 'back';
 /** Which hand holds the board where, and from when to when: shares of the trick at which it sets off, has it, lets go and is back */
 interface Grip { front?: Spot; back?: Spot; at: [reach: number, hold: number, drop: number, off: number] }
 
-const HELD: Grip['at'] = [0.08, 0.2, 0.74, 0.88];
+const HELD: Grip['at'] = [0.04, 0.2, 0.72, 0.9];
 const GRIPS: Record<string, Grip> = {
   boneless: { back: 'toe', at: [0, 0.1, 0.62, 0.78] },
   backflip: { back: 'toe', at: HELD },
@@ -16,7 +16,7 @@ const GRIPS: Record<string, Grip> = {
   amman_900: { back: 'toe', at: HELD },
   handplant: { front: 'toe', at: HELD },
 };
-for (const { id, family, grab } of Object.values(TRICKS)) if (family === 'grab') GRIPS[id] = { [grab!.hand]: grab!.spot, at: [0.1, 0.25, 0.75, 0.9] };
+for (const { id, family, grab } of Object.values(TRICKS)) if (family === 'grab') GRIPS[id] = { [grab!.hand]: grab!.spot, at: [0.04, 0.25, 0.72, 0.92] };
 
 const ease = (from: number, to: number, t: number): number => { const k = to > from ? Math.min(1, Math.max(0, (t - from) / (to - from))) : 1; return k * k * (3 - 2 * k); };
 
@@ -28,18 +28,18 @@ export function gripOf(trick: string, t: number, hand: Hand): { spot: Spot; weig
   return weight > 0 ? { spot, weight } : null;
 }
 
-/** Off the edge, and up from it, to the wrist of a hand whose fingers are round the edge */
-const OUT = 0.045, ABOVE = 0.075;
+/** Off the edge, and up from it, to the wrist of a hand whose fingers are round the edge: shares of the hand */
+const OUT = 0.22, ABOVE = 0.45;
 const EDGE = BOARD.WIDTH / 2, END = BOARD.LENGTH / 2 - 0.02, KICK = 0.055;
 
-/** The edge the fingers go round, on the board of a regular rider: the nose is -x and the toes -z. out: away from the board there */
-export function gripPoint(spot: Spot, hand: Hand): { wrist: [number, number, number]; out: [number, number, number] } {
+/** The edge the fingers of a hand this long go round, on the board of a regular rider: the nose is -x and the toes -z. out: away from the board there */
+export function gripPoint(spot: Spot, hand: Hand, size: number): { wrist: [number, number, number]; out: [number, number, number] } {
   // Between the feet, each hand nearer its own
-  const along = hand === 'front' ? -0.05 : 0.05, y = BOARD.DECK_TOP + ABOVE;
+  const along = hand === 'front' ? -0.05 : 0.05, y = BOARD.DECK_TOP + ABOVE * size, off = OUT * size;
   switch (spot) {
-    case 'toe': return { wrist: [along, y, -EDGE - OUT], out: [0, 0, -1] };
-    case 'heel': return { wrist: [along, y, EDGE + OUT], out: [0, 0, 1] };
-    case 'nose': return { wrist: [-END - OUT, y + KICK, 0], out: [-1, 0, 0] };
-    case 'tail': return { wrist: [END + OUT, y + KICK, 0], out: [1, 0, 0] };
+    case 'toe': return { wrist: [along, y, -EDGE - off], out: [0, 0, -1] };
+    case 'heel': return { wrist: [along, y, EDGE + off], out: [0, 0, 1] };
+    case 'nose': return { wrist: [-END - off, y + KICK, 0], out: [-1, 0, 0] };
+    case 'tail': return { wrist: [END + off, y + KICK, 0], out: [1, 0, 0] };
   }
 }

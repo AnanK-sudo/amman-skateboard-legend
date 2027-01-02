@@ -4,6 +4,7 @@ import { readFileSync } from 'fs';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { SkaterModel, type SkaterAnimState } from '@/player/SkaterModel';
 import { gripOf, gripPoint, type Spot } from '@/player/anim/grips';
+import { BOARD } from '@/player/board/BoardMesh';
 import { TRICKS } from '@/player/tricks/catalog';
 
 const GRABS = Object.values(TRICKS).filter((t) => t.family === 'grab');
@@ -22,7 +23,7 @@ describe('hands on the board', () => {
 
   describe('on the original rider', () => {
     const bytes = readFileSync('public/models/skater.fbx');
-    let scene: THREE.Scene, model: SkaterModel, rig: { handWorld(l: string, out: THREE.Vector3): THREE.Vector3; hips: { bone: THREE.Object3D } }, deck: THREE.Object3D;
+    let scene: THREE.Scene, model: SkaterModel, rig: { hand: number; handWorld(l: string, out: THREE.Vector3): THREE.Vector3; hips: { bone: THREE.Object3D } }, deck: THREE.Object3D, character: THREE.Object3D;
     const state = (trick: string, trickProgress: number): SkaterAnimState => ({
       mode: 'riding', feet: new THREE.Vector3(0, 1, 0), yaw: 0, speed: 6, maxSpeed: 15, isGrounded: trick === 'none', shock: 0, trick, trickProgress,
       pushState: { phase: 'none', phaseT: 0, contactTravel: 0, stride: 0.6 }, turn: 0, braking: false, grinding: false, grindType: null, crouch: 0, manualBalance: null,
@@ -31,28 +32,47 @@ describe('hands on the board', () => {
     });
     const gap = (hand: 'front' | 'back', spot: Spot, goofy: boolean): number => {
       scene.updateMatrixWorld(true);
-      const [x, y, z] = gripPoint(spot, hand).wrist;
+      const [x, y, z] = gripPoint(spot, hand, rig.hand).wrist;
       return rig.handWorld(hand, new THREE.Vector3()).distanceTo(deck.localToWorld(new THREE.Vector3(x, y, goofy ? -z : z)));
     };
-
-    beforeAll(() => {
-      scene = new THREE.Scene(); model = new SkaterModel(scene);
-      const root = new FBXLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, '');
-      root.scale.setScalar(0.01); root.updateMatrixWorld(true);
-      model.setCharacter(root, true);
+    /** How far the lowest skin of the hips is above the deck, where it is over it */
+    const seated = (): number => {
+      let low = Infinity;
+      const v = new THREE.Vector3(), inv = deck.matrixWorld.clone().invert();
+      character.traverse((o) => {
+        const mesh = o as THREE.SkinnedMesh;
+        if (!mesh.isSkinnedMesh) return;
+        const { skinIndex, skinWeight, position } = mesh.geometry.attributes, at = mesh.skeleton.bones.findIndex((b) => b.name === 'mixamorigHips');
+        mesh.skeleton.update();
+        for (let i = 0; i < position.count; i += 3) {
+          if (skinIndex.getX(i) !== at || skinWeight.getX(i) < 0.6) continue;
+          mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).applyMatrix4(inv);
+          if (Math.abs(v.x) < BOARD.LENGTH / 2 && Math.abs(v.z) < BOARD.WIDTH / 2) low = Math.min(low, v.y - BOARD.DECK_TOP);
+        }
+      });
+      return low;
+    };
+    const wear = (size: number): void => {
+      character = new FBXLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, '');
+      character.scale.setScalar(0.01 * size); character.updateMatrixWorld(true);
+      model.setCharacter(character, true);
       const inside = model as unknown as { rig: typeof rig; boardFlip: THREE.Object3D };
       rig = inside.rig; deck = inside.boardFlip;
-    });
+    };
 
-    it('puts the hand on the board in every grab, in both stances, without sitting through it', () => {
+    beforeAll(() => { scene = new THREE.Scene(); model = new SkaterModel(scene); wear(1); });
+
+    it.each([0.78, 0.9, 1, 1.25])('puts the hand on the board in every grab, in both stances, without sitting through it, for a rider %s times the size', (size) => {
+      wear(size);
       for (const stance of ['regular', 'goofy'] as const) {
         model.setStance(stance);
         for (const { id, grab } of GRABS) {
           for (let i = 0; i <= 30; i++) model.update(1 / 60, state(id, 0.5 * i / 30));
-          expect(gap(grab!.hand, grab!.spot, stance === 'goofy'), `${stance} ${id}`).toBeLessThan(0.02);
-          expect(deck.worldToLocal(rig.hips.bone.getWorldPosition(new THREE.Vector3())).y, `${stance} ${id}`).toBeGreaterThan(0.16);
+          expect.soft(gap(grab!.hand, grab!.spot, stance === 'goofy'), `${stance} ${id} hand`).toBeLessThan(0.02);
+          expect.soft(seated(), `${stance} ${id} seat`).toBeGreaterThan(0);
         }
       }
+      wear(1);
     });
 
     it('goes down to the board and comes off it without a jump, also when the grab is cut short', () => {

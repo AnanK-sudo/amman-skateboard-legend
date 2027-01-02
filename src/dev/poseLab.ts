@@ -45,6 +45,9 @@ model.setStance(stance);
 model.setDeck(q.get('deck') ?? 'default');
 const skins = new SkinLoader(library, loadOriginalSkater);
 const skin = await skins.load(skinById(q.get('skin') ?? 'teta', SKINS));
+// &size=0.8 shows how a pose fits a shorter rider
+skin.root.scale.multiplyScalar(Number(q.get('size') ?? 1));
+skin.root.updateMatrixWorld(true);
 model.setCharacter(skin.root, skin.tintable);
 
 const pushPhases: Record<string, PushPhase> = { reach: 'reach', push: 'contact', return: 'return' };

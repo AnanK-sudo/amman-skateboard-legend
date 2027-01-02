@@ -258,6 +258,76 @@ export class Rig {
     this.setBoneWorld(ha, rootInv.clone().multiply(bend.multiply(handQ)), rootInv);
   }
 
+  /** Bends the back until this shoulder is an arm's length from the target, as far as a back goes */
+  leanTo(limb: Limb, target: THREE.Vector3, reach: number, most: number, weight = 1): void {
+    const rootQ = this.root.getWorldQuaternion(new THREE.Quaternion()), rootInv = rootQ.clone().invert();
+    const from = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), axis = new THREE.Vector3();
+    // Each part of the back does its share, the top one what is left
+    for (const [name, share] of [['Spine', 1 / 3], ['Spine1', 1 / 2], ['Spine2', 1]] as const) {
+      const s = this.bones.get(`mixamorig${name}`)!;
+      s.bone.updateWorldMatrix(true, true);
+      s.bone.getWorldPosition(from);
+      this.shoulderWorld(limb, a).sub(from);
+      b.copy(target).sub(from);
+      if (a.distanceTo(b) <= reach) return;
+      const la = a.length(), lb = b.length(), want = Math.acos(THREE.MathUtils.clamp((la * la + lb * lb - reach * reach) / (2 * la * lb), -1, 1));
+      const turn = Math.min(most / 3, (a.angleTo(b) - want) * share) * weight;
+      if (turn <= 0 || axis.crossVectors(a, b).lengthSq() < 1e-8) return;
+      const q = s.bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(new THREE.Quaternion().setFromAxisAngle(axis.normalize(), turn));
+      this.setBoneWorld(s, rootInv.clone().multiply(q), rootInv);
+      s.bone.updateWorldMatrix(false, true);
+    }
+  }
+
+  /** From the middle of the hips down to the seat, with trousers or skirt, and from the wrist to the fingertips: measured on this character, in metres */
+  get seat(): number { return (this._seat ??= this.measure('Hips', (v) => -v.y, 0.1, 0.32)); }
+  get hand(): number { return (this._hand ??= this.measure('LeftHand', (v) => v.length(), 0.12, 0.42)); }
+  private _seat: number | null = null;
+  private _hand: number | null = null;
+
+  /** The furthest skin that moves with a bone, or with what hangs on it in a hand, seen from that bone */
+  private measure(name: string, far: (v: THREE.Vector3) => number, least: number, most: number): number {
+    const driven = this.bones.get(`mixamorig${name}`)!, scale = driven.bone.getWorldScale(new THREE.Vector3()).x, v = new THREE.Vector3();
+    let out = least;
+    this.root.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      const { position, skinIndex, skinWeight } = mesh.geometry.attributes, { bones, boneInverses } = mesh.skeleton, at = bones.findIndex((b) => b.name === driven.bone.name);
+      if (at < 0 || !skinIndex) return;
+      const part = bones.map((b) => b.name.startsWith(driven.bone.name)), to = boneInverses[at].clone().multiply(mesh.bindMatrix);
+      for (let i = 0; i < position.count; i++) {
+        let w = 0;
+        for (let k = 0; k < 4; k++) if (part[skinIndex.getComponent(i, k)]) w += skinWeight.getComponent(i, k);
+        if (w > 0.5) out = Math.max(out, far(v.fromBufferAttribute(position, i).applyMatrix4(to).multiplyScalar(scale).applyQuaternion(driven.rest)));
+      }
+    });
+    return Math.min(out, most);
+  }
+
+  /** Height of the hips over a plane */
+  hipsOver(plane: THREE.Plane): number { return plane.distanceToPoint(this.worldOf('mixamorigHips', new THREE.Vector3())); }
+
+  private readonly fingers = new Map<THREE.Object3D, { bone: THREE.Object3D; rest: THREE.Quaternion }[]>();
+
+  /** Curls the fingers about this axis of the world, radians a joint; 0 opens them. Nothing on a character whose hands are one piece */
+  closeFingers(limb: Limb, axis: THREE.Vector3, by: number): void {
+    const hand = this.bones.get(armBoneNames(limb, this.stance).hand)!.bone;
+    let joints = this.fingers.get(hand);
+    if (!joints) {
+      joints = [];
+      hand.traverse((o) => { if (/Hand(Index|Middle|Ring|Pinky)[123]$/.test(o.name)) joints!.push({ bone: o, rest: o.quaternion.clone() }); });
+      this.fingers.set(hand, joints);
+    }
+    const local = new THREE.Vector3(), q = new THREE.Quaternion();
+    for (const { bone, rest } of joints) {
+      bone.quaternion.copy(rest);
+      if (!by) continue;
+      bone.parent!.updateWorldMatrix(true, false);
+      local.copy(axis).applyQuaternion(bone.parent!.getWorldQuaternion(q).invert());
+      bone.quaternion.premultiply(q.setFromAxisAngle(local, by));
+    }
+  }
+
   /** World positions of the bones that must stay above ground */
   bodyPoints(): { name: string; at: THREE.Vector3 }[] {
     return BODY_POINTS.map((name) => ({ name, at: this.worldOf(`mixamorig${name}`, new THREE.Vector3()) }));

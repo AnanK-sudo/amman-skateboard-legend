@@ -84,8 +84,8 @@ const FASTEST_TRAVEL = 40;
 /** The wrist sits this far above the coping */
 const HAND_ABOVE = 0.07;
 
-/** Reaching for the board: how much of the arm is used, the furthest the hips go down for it, and how fast a hand that lets go early comes off */
-const GRAB = { arm: 0.97, drop: 0.34, rate: 8 };
+/** Reaching for the board: how much of the arm is used, the furthest the hips go down for it, air left under the seat, the furthest the back bends, a finger joint, and how fast a hand that lets go early comes off */
+const GRAB = { arm: 0.97, drop: 0.34, air: 0.03, bend: 1.7, curl: 0.75, rate: 8 };
 const HANDS = ['front', 'back'] as const;
 
 const _v1 = new THREE.Vector3();
@@ -123,8 +123,8 @@ export class SkaterModel {
   /** The board lives in the scene so it can leave the rider */
   private boardRoot: THREE.Group;
   private boardGroup: THREE.Group;
-  private readonly grips: Record<'front' | 'back', { spot: Spot; weight: number; wrist: THREE.Vector3; left: THREE.Vector3; out: THREE.Vector3 }> = {
-    front: { spot: 'toe', weight: 0, wrist: new THREE.Vector3(), left: new THREE.Vector3(), out: new THREE.Vector3() }, back: { spot: 'toe', weight: 0, wrist: new THREE.Vector3(), left: new THREE.Vector3(), out: new THREE.Vector3() },
+  private readonly grips: Record<'front' | 'back', { spot: Spot; weight: number; wrist: THREE.Vector3; left: THREE.Vector3; out: THREE.Vector3; closed: boolean }> = {
+    front: { spot: 'toe', weight: 0, wrist: new THREE.Vector3(), left: new THREE.Vector3(), out: new THREE.Vector3(), closed: false }, back: { spot: 'toe', weight: 0, wrist: new THREE.Vector3(), left: new THREE.Vector3(), out: new THREE.Vector3(), closed: false },
   };
   /** Pitch and lift; the feet follow this */
   private boardPitch: THREE.Group;
@@ -393,13 +393,14 @@ export class SkaterModel {
   private holdBoard(state: SkaterAnimState, f: PoseFrame, delta: number): void {
     const rig = this.rig!, { upper, lower } = rig.armLengths(), reach = (upper + lower) * GRAB.arm;
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.bodyTilt.getWorldQuaternion(_q1));
-    let drop = 0;
+    let drop = 0, held = 0;
     for (const hand of HANDS) {
       const g = this.grips[hand], want = f.state === 'grind' ? null : gripOf(state.trick, state.trickProgress, hand);
       if (want) { g.spot = want.spot; g.weight = want.weight; } else g.weight = Math.max(0, g.weight - GRAB.rate * delta);
       if (g.weight <= 0) continue;
+      held = Math.max(held, g.weight);
       if (want) {
-        const { wrist, out } = gripPoint(g.spot, hand), side = this.stance === 'regular' ? 1 : -1;
+        const { wrist, out } = gripPoint(g.spot, hand, rig.hand), side = this.stance === 'regular' ? 1 : -1;
         this.boardFlip.localToWorld(g.wrist.set(wrist[0], wrist[1], wrist[2] * side));
         g.out.set(out[0], out[1], out[2] * side).applyQuaternion(this.boardFlip.getWorldQuaternion(_q2));
         this.bodyTilt.worldToLocal(g.left.copy(g.wrist));
@@ -408,16 +409,21 @@ export class SkaterModel {
       const gap = rig.shoulderWorld(hand, new THREE.Vector3()).sub(g.wrist), high = gap.dot(up), beside = gap.lengthSq() - high * high;
       drop = Math.max(drop, g.weight * Math.min(GRAB.drop, high - Math.sqrt(Math.max(0, reach * reach - beside))));
     }
-    if (drop <= 0) return;
-    rig.setHipDrop(f.hipDrop + drop);
+    if (held <= 0) return;
+    // Not through the deck, where a short rider's tuck alone would take them: what the hips cannot give, the back does
+    const deck = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0).applyQuaternion(this.boardFlip.getWorldQuaternion(_q2)), this.boardFlip.localToWorld(new THREE.Vector3(0, BOARD.DECK_TOP, 0)));
+    const level = Math.max(0.3, deck.normal.dot(up)), tilt = Math.sqrt(1 - Math.min(1, level * level)) * rig.seat;
+    const room = (rig.hipsOver(deck) - rig.seat - tilt - GRAB.air) / level;
+    rig.setHipDrop(f.hipDrop + Math.min(drop, room < 0 ? room * held : room));
     this.group.updateMatrixWorld(true);
+    for (const hand of HANDS) if (this.grips[hand].weight > 0) rig.leanTo(hand, this.grips[hand].wrist, reach, GRAB.bend, this.grips[hand].weight);
   }
 
   private closeHands(): void {
     const rig = this.rig!, { upper, lower } = rig.armLengths();
     for (const hand of HANDS) {
       const g = this.grips[hand];
-      if (g.weight <= 0) continue;
+      if (g.weight <= 0) { if (g.closed) { rig.closeFingers(hand, _v1, 0); g.closed = false; } continue; }
       // The elbow goes back and out past its own side of the body, clear of the knees
       const away = new THREE.Vector3(0, 0, hand === 'front' ? 1 : -1).applyQuaternion(this.pivot.getWorldQuaternion(_q1));
       const pole = this.pole().negate().addScaledVector(away, 0.9).normalize();
@@ -425,7 +431,10 @@ export class SkaterModel {
       rig.aimArm(hand, elbow, wrist, pole, g.weight);
       // Fingers over the edge and round under it
       const down = new THREE.Vector3(0, -1, 0).applyQuaternion(this.boardFlip.getWorldQuaternion(_q1));
-      rig.pointHand(hand, down.addScaledVector(g.out, -0.45).normalize(), g.weight);
+      const round = new THREE.Vector3().crossVectors(g.out, down).normalize();
+      rig.pointHand(hand, down.addScaledVector(g.out, -0.2).normalize(), g.weight);
+      rig.closeFingers(hand, round, GRAB.curl * g.weight);
+      g.closed = true;
     }
   }
 
