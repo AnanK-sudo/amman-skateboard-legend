@@ -52,7 +52,7 @@ export class HUD {
   private goalTimer = 0;
   private readonly waiting: [string, TagTone, number][] = [];
 
-  /** phone: the middle is kept free. Lines and goals go to the left column one at a time, the combo is one line at the bottom */
+  /** Lines go to the left column: in the middle they covered the rider. phone: the middle is kept free. Lines and goals come one at a time, the combo is one line at the bottom */
   constructor(map: MapView | null = null, private readonly phone = false) {
     const hud = document.getElementById('hud');
     if (!hud) throw new Error('HUD container #hud not found in DOM');
@@ -60,10 +60,10 @@ export class HUD {
     this.balance.style.margin = '0';
     this.balanceRow.style.alignItems = 'center';
     hud.append(
-      el('div.hud-tl', null, this.score, this.money, this.rival, this.special, this.rank, phone ? this.goals : null, phone ? this.tagBox : null),
+      el('div.hud-tl', null, this.score, this.money, this.rival, this.special, this.rank, phone ? this.goals : null, this.tagBox),
       el('div.hud-tr', null, this.zone, map?.canvas ?? null, this.found, phone ? null : this.goals),
       el('div.hud-top', null, this.clock),
-      el('div.hud-mid', null, this.sayBox, phone ? null : this.tagBox),
+      el('div.hud-mid', null, this.sayBox),
       el('div.hud-low', null, this.pick, this.prompt, this.balanceRow, this.combo),
       el('div.hud-bl', null, this.speed),
     );

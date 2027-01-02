@@ -1640,6 +1640,8 @@ function updatePlay(rawDelta: number): void {
   if (city) tape.record(delta, look, cars, riding && !skater.isAirborne && skater.grindType === null, trickSystem.comboActive);
   trackZone();
   const mode = riding ? 'ride' : riderMode.mode === 'bailing' ? 'bail' : 'walk';
+  followCam.tall = skaterModel.tall ?? followCam.tall;
+  followCam.height = riding ? skater.height : 0;
   followCam.grind = riding && skater.grindType !== null && settings.values.trickCamera;
   followCam.combo = riding && settings.values.trickCamera ? trickSystem.comboChain.length : 0;
   const linking = trickSystem.comboActive && Math.abs(skater.turnInput) < TURNS_AWAY;

@@ -209,6 +209,8 @@ const TOP_RISE = 1.5;
 const TOP_FALL = -4;
 /** Falling faster than this, metres a second, the top of a big move is over */
 const SHOW_UNTIL = -1;
+/** From above, the body hides the feet and the board: with a flip or a grab on, the camera stays beside the rider until they rise no faster than this */
+const SHOW_RISING = 7;
 /** The hop off a tow, and how far past the top speed it may throw the rider */
 const TOW_POP = 6;
 const TOW_FASTEST = 1.25;
@@ -412,6 +414,8 @@ export class Skater {
   get speed(): number { return this._speed; }
   get isGrounded(): boolean { return !this.airborne; }
   get isAirborne(): boolean { return this.airborne; }
+  /** Metres from the board down to what is under it, but 0 over a quarter pipe */
+  get height(): number { return this.airborne && !this.offPipe ? Math.max(0, this.feet.y - this.groundY) : 0; }
   /** Metres per second up, while airborne */
   get verticalSpeed(): number { return this.verticalVel; }
   get pushing(): boolean { return this.isPushing; }
@@ -453,8 +457,11 @@ export class Skater {
   get speedTuck(): number { return this.airborne ? 0 : THREE.MathUtils.smoothstep(this._speed, TUCK_FROM, TUCK_AT); }
   /** In the air off something fast and big, so the camera shows the way down */
   get floats(): boolean { return this.airborne && this.floating; }
-  /** Over the lip of a quarter pipe, with the landing below worth showing. A somersault is shown off until its top */
-  get overLanding(): boolean { return this.airborne && this.offPipe && !(this.moveId !== null && this.verticalVel > SHOW_UNTIL); }
+  /** Over the lip of a quarter pipe, with the landing below worth showing. A somersault is shown off until its top, a flip or a grab while still on the way up */
+  get overLanding(): boolean {
+    const showing = this.moveId !== null ? SHOW_UNTIL : this.flipId !== null || this.grabId !== null ? SHOW_RISING : Infinity;
+    return this.airborne && this.offPipe && this.verticalVel <= showing;
+  }
   /** Seconds until the board is back at the height of the ground below */
   private get flightLeft(): number {
     const height = Math.max(0, this.body.position.y - HALF_HEIGHT - this.groundY);
@@ -964,6 +971,7 @@ export class Skater {
     if (this._grindType !== null || this.stall) return 'grind';
     if (this.chargeOwner === 'j') return 'charge';
     if (this.airborne && this.airTricks.length > 0) return this.jPopped ? 'popped' : 'air';
+    if (this.manualId) return 'manual';
     return 'none';
   }
 

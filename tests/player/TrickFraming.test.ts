@@ -22,10 +22,16 @@ describe('TrickFraming', () => {
     expect(run(f, 'popped', 0.3)).toBeCloseTo(1, 2);
   });
 
-  it('swings in gently for an air trick: full in 0.5 s', () => {
+  it('swings in gently for an air trick: full in 0.36 s', () => {
     const f = new TrickFraming();
-    expect(run(f, 'air', 0.25)).toBeCloseTo(0.5, 1);
-    expect(run(f, 'air', 0.25)).toBeCloseTo(1, 2);
+    expect(run(f, 'air', 0.18)).toBeCloseTo(0.5, 1);
+    expect(run(f, 'air', 0.2)).toBeCloseTo(1, 2);
+  });
+
+  it('sits half way round for a manual, and stays there', () => {
+    const f = new TrickFraming();
+    expect(run(f, 'manual', 0.5)).toBeCloseTo(0.5, 2);
+    expect(run(f, 'manual', 2)).toBeCloseTo(0.5, 2);
   });
 
   it('swings in for a grind within 0.35 s', () => {

@@ -32,6 +32,17 @@ function make(): SkaterModel {
 }
 
 describe('SkaterModel tricks (the visible character)', () => {
+  it('keeps the feet well below the hips in a flip, however high the knees come', async () => {
+    const model = make();
+    model.setCharacter(rider(), false);
+    for (let t = 0; t <= 1; t += 0.05) {
+      model.update(1 / 60, { ...state, trick: 'kickflip', trickProgress: t, airTuck: 1 });
+      scene.updateMatrixWorld(true);
+      const y = (name: RegExp) => { let at = NaN; scene.traverse((o) => { if (name.test(o.name)) at = o.getWorldPosition(new THREE.Vector3()).y; }); return at; };
+      const hips = y(/Hips$/);
+      for (const foot of [/LeftFoot$/, /RightFoot$/]) expect(hips - y(foot), `${foot} at ${t.toFixed(2)}`).toBeGreaterThan(0.25);
+    }
+  });
   it('flips the visible board around its long axis during a kickflip', () => {
     const model = make();
     model.update(1 / 60, { ...state, trick: 'kickflip', trickProgress: 0.5 });

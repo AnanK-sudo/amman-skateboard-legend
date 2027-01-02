@@ -3,8 +3,10 @@ import { VIEWS, type CameraView } from './cameraViews';
 
 export type CameraMode = 'ride' | 'walk' | 'bail';
 
-const SWOOP_SWING    = THREE.MathUtils.degToRad(40);
-const SWOOP_PITCH    = 0.12;
+/** How far round a trick is shown from, standing still and flat out, where the landing is further ahead. Measured with tools/shots/tricks.ts */
+const SWOOP_SWING    = { slow: THREE.MathUtils.degToRad(58), fast: THREE.MathUtils.degToRad(44) };
+/** Low, so there is daylight between the feet and the board */
+const SWOOP_PITCH    = -0.04;
 // Critically damped follow: settles in about 4/omega seconds
 const FOLLOW_OMEGA: Record<CameraMode, number> = { ride: 8, walk: 3, bail: 0 };
 const LOOK_SENSITIVITY = 0.004;
@@ -15,11 +17,11 @@ const LOOK_RETURN = 1 / 0.4;
 const LOOK_MAX_TRAIL = 0.5;
 /** Close up even that takes the rider out of the picture: no more than this share of the way to them */
 const LOOK_MAX_SHARE = 0.12;
-/** How fast the trick swing changes sides (chest side flips on a landed 180): per second, from one side to the other in 0.5 s */
-const SWING_SIDE_RATE = 4;
 
-/** The camera aims this much lower for a trick, which lifts the board clear of the balance bar and the combo */
-const TRICK_AIM = 0.22;
+/** The camera aims this much lower for a trick, which lifts the board clear of the balance bar and the combo, and this far ahead of the rider, so the landing is in the picture. The higher up, the lower still: this much for each metre, up to this many */
+const TRICK_AIM = { down: 0.34, ahead: 0.6, perMetre: 0.13, metres: 1.5 };
+/** Head height of a rider the distances are made for. A bigger one is shown from further off, a smaller one from nearer, between these shares */
+const TALL = { usual: 1.5, least: 0.94, most: 1.25 };
 
 /** How far in front of a blocking surface the camera stops, and how close to the rider it may come before it goes up over them */
 const OCCLUDED_GAP = 0.25;
@@ -63,10 +65,10 @@ const HALF_TURN = new THREE.Quaternion(0, 1, 0, 0);
 const HERO_FOV = 10;
 /** Off something huge: up over the rider and further back, so the landing is in the picture. Slow in, slow out */
 const DIVE = { pitch: 0.34, back: 1.6, rate: 3 };
-/** Over a quarter pipe the landing is almost straight below: further over, and sooner */
-const DROP = { pitch: 0.6, back: 1.6, rate: 4 };
+/** Over a quarter pipe the landing is almost straight below: further over, and sooner. A trick's own low, close shot is undone on the way */
+const DROP = { pitch: 0.6, back: 1.6, rate: 7, trickPitch: 0.16, trickBack: 0.4, aim: 0.7 };
 /** On a rail: further back, aimed this far ahead of the rider, so the end of it is in the picture */
-const GRIND = { back: 0.7, ahead: 0.9, rate: 5 };
+const GRIND = { back: 0.45, ahead: 0.9, rate: 5 };
 /** A long combo draws the camera in a little: metres for each of these many tricks reached */
 const COMBO_AT = [3, 5];
 const COMBO_IN = 0.15;
@@ -105,7 +107,7 @@ export class FollowCamera {
   private inEyes = false;
   // Trick swing on top of the heading, radians (kept for getCameraYaw)
   private swingYaw = 0;
-  /** Side the swing goes to, easing toward the rider's chest side so a stance change never cuts */
+  /** Side the swing goes to: behind the rider's back, where no knee is in front of the feet. Once out it stays there, whatever the stance does */
   private swingSide = 1;
   private sideYaw = 0;
   private restSide = 1;
@@ -137,6 +139,10 @@ export class FollowCamera {
   /** From the settings: degrees wider, and radians higher up */
   widen = 0;
   raise = 0;
+  /** Head height of the rider, metres */
+  tall = TALL.usual;
+  /** Metres the board is above the ground it will land on; 0 over a ramp, which has its own shot */
+  height = 0;
   /** Extra yaw to look round something, and seconds with something close on one side */
   private dodge = 0;
   private hemmed = 0;
@@ -197,6 +203,8 @@ export class FollowCamera {
     return this.hemmed >= BESIDE_FOR ? (right ? -1 : 1) * DODGES[0] : 0;
   }
 
+  private get trickDistance(): number { return this.shape.trick * THREE.MathUtils.clamp(this.tall / TALL.usual, TALL.least, TALL.most); }
+
   /** A short push in on a hard landing */
   kick(): void { this.kicked = KICK_FOV; }
 
@@ -215,7 +223,7 @@ export class FollowCamera {
   get lookPoint(): THREE.Vector3 { return this.currentLookTarget; }
 
   /**
-   * framing: 0 behind, 1 swung fully to the chest side for a trick (paced by TrickFraming).
+   * framing: 0 behind, 1 swung fully to the side for a trick (paced by TrickFraming).
    * chestSide: +1 when the rider faces the right of travel (regular), -1 for goofy
    */
   update(
@@ -229,12 +237,12 @@ export class FollowCamera {
       // The bail camera holds still: keep the trick swing and pull-in it had, rather than cutting back behind
       this.cameraYaw += this.swingYaw;
       this.swingYaw = 0;
-      this.distance += (shape.trick - this.distance) * this.lastFraming;
+      this.distance += (this.trickDistance - this.distance) * this.lastFraming;
     }
     this.lastMode = mode;
     this.lastFraming = f;
-    if (f === 0) this.swingSide = chestSide;
-    else this.swingSide += Math.sign(chestSide - this.swingSide) * Math.min(Math.abs(chestSide - this.swingSide), SWING_SIDE_RATE * delta);
+    // The film view rides on the chest side already, and shows its tricks from there
+    if (f === 0) this.swingSide = shape.side > 0 ? chestSide : -chestSide;
 
     if (!this.looking) {
       const k = Math.exp(-LOOK_RETURN * delta);
@@ -257,9 +265,9 @@ export class FollowCamera {
     // The view's own turn to the side eases in and out with the mode; a trick swings the rest of the way
     if (mode !== 'bail') this.sideYaw += ((mode === 'ride' ? shape.side : 0) - this.sideYaw) * (1 - Math.exp(-5 * delta));
     if (f === 0 && this.sideYaw > 0.001) this.restSide += (chestSide - this.restSide) * (1 - Math.exp(-5 * delta));
-    else this.restSide = this.swingSide;
+    else if (shape.side > 0) this.restSide = this.swingSide;
     const narrow = NARROW.share + (1 - NARROW.share) * THREE.MathUtils.smoothstep(this.camera.aspect, NARROW.at, NARROW.whole);
-    this.swingYaw = this.sideYaw * this.restSide + (Math.max(SWOOP_SWING * narrow, this.sideYaw) - this.sideYaw) * this.swingSide * f;
+    this.swingYaw = this.sideYaw * this.restSide + (Math.max(THREE.MathUtils.lerp(SWOOP_SWING.slow, SWOOP_SWING.fast, speedRatio) * narrow, this.sideYaw) - this.sideYaw) * this.swingSide * f;
     // Pitch eases quickly (it held still through a bail); the swing itself is paced by framing
     if (mode !== 'bail') {
       const pitchTarget = shape.pitch + (Math.min(SWOOP_PITCH, shape.pitch) - shape.pitch) * f;
@@ -275,14 +283,14 @@ export class FollowCamera {
 
     const chaseDist = mode === 'walk' ? shape.walk : shape.distance + speedRatio * shape.speedDistance;
     if (mode !== 'bail') this.distance += (chaseDist - this.distance) * (1 - Math.exp(-3 * delta));
-    const framed = this.distance + (shape.trick - this.distance) * f - COMBO_IN * this.comboAt + GRIND.back * this.grindAt;
-    const distance = framed + (Math.min(HERO_DISTANCE, framed) - framed) * this.heroAt + DIVE.back * this.diveAt + DROP.back * this.dropAt;
+    const framed = this.distance + (this.trickDistance - this.distance) * f - COMBO_IN * this.comboAt + GRIND.back * this.grindAt;
+    const distance = framed + (Math.min(HERO_DISTANCE, framed) - framed) * this.heroAt + DIVE.back * this.diveAt + (DROP.back + DROP.trickBack * f) * this.dropAt;
 
     const targetFov = shape.fov + this.widen + speedRatio * shape.speedFov;
     this.fov += (targetFov - this.fov) * (1 - Math.exp(-4 * delta));
 
     const yaw = this.cameraYaw + this.swingYaw + this.lookYaw;
-    const level = this.pitch + (shape.pitch > 0 ? this.raise : 0) + this.lookPitch + HERO_PITCH * this.heroAt + DIVE.pitch * this.diveAt + DROP.pitch * this.dropAt;
+    const level = this.pitch + (shape.pitch > 0 ? this.raise : 0) + this.lookPitch + HERO_PITCH * this.heroAt + DIVE.pitch * this.diveAt + (DROP.pitch + DROP.trickPitch * f) * this.dropAt;
     const place = (pitch: number, round = 0, aside = 0) => this.camera.position.set(
       target.x + Math.sin(yaw + round) * Math.cos(pitch) * distance + Math.cos(yaw + round) * aside,
       target.y + Math.sin(pitch) * distance,
@@ -327,7 +335,7 @@ export class FollowCamera {
     const most = Math.min(LOOK_MAX_TRAIL, LOOK_MAX_SHARE * this.camera.position.distanceTo(lookAt));
     if (trail > most) this.currentLookTarget.sub(lookAt).multiplyScalar(most / trail).add(lookAt);
     const { x, y, z } = this.currentLookTarget;
-    const ahead = GRIND.ahead * this.grindAt;
-    this.camera.lookAt(x + Math.sin(followYaw) * ahead, y + NEAR.aim * this.nearAt * Math.min(1, this.climb / CLIMBS[1]) - TRICK_AIM * f * (1 - this.heroAt), z + Math.cos(followYaw) * ahead);
+    const ahead = Math.max(GRIND.ahead * this.grindAt, TRICK_AIM.ahead * f * (1 - Math.max(this.heroAt, this.dropAt)));
+    this.camera.lookAt(x + Math.sin(followYaw) * ahead, y + NEAR.aim * this.nearAt * Math.min(1, this.climb / CLIMBS[1]) - (TRICK_AIM.down + (DROP.aim - TRICK_AIM.down) * this.dropAt + TRICK_AIM.perMetre * Math.min(this.height, TRICK_AIM.metres)) * f * (1 - this.heroAt), z + Math.cos(followYaw) * ahead);
   }
 }

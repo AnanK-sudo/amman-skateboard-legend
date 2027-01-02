@@ -30,7 +30,7 @@
 .hud-bl { bottom: var(--edge); left: var(--edge); align-items: flex-start; }
 .hud-br { bottom: var(--edge); right: var(--edge); align-items: flex-end; }
 .hud-top { top: var(--edge); left: 50%; translate: -50%; align-items: center; }
-.hud-mid { top: 17%; left: 50%; translate: -50%; align-items: center; gap: 2px; width: 80%; text-align: center; }
+.hud-mid { top: 11%; left: 50%; translate: -50%; align-items: center; gap: 2px; width: 80%; text-align: center; }
 .hud-low { bottom: 6%; left: 50%; translate: -50%; align-items: center; gap: 12px; width: 70%; }
 .hud-card { background: var(--ink-soft); padding: 8px 14px; }
 
@@ -62,7 +62,7 @@
 .hud-say.big { font-size: 70px; }
 .hud-say.special { color: var(--gold); }
 .hud-say.bail { color: var(--red); }
-.hud-tag { font: 700 24px/1.2 var(--text); background: var(--ink); padding: 3px 14px; margin-top: 6px; }
+.hud-tag { font: 700 24px/1.2 var(--text); background: var(--ink); padding: 3px 14px; margin-top: 6px; width: fit-content; }
 .hud-tag.gold { background: var(--gold); color: var(--ink); }
 .hud-tag.green { background: var(--green); color: var(--ink); }
 .hud-say, .hud-tag { animation: say-in 0.16s ease-out; transition: opacity 0.35s; }
@@ -94,6 +94,7 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
   /* One goal, under the score: the right side is for the buttons */
   .hud-goals { position: fixed; left: var(--edge); top: 118px; width: 190px; padding: 6px 9px; }
   .hud-goal { font-size: 15px; }
+  .hud-tl > .hud-tags { position: fixed; left: var(--edge); top: 190px; }
   .hud-goal:nth-child(n + 2) { display: none; }
   .hud-say { font-size: 34px; }
   .hud-say.big { font-size: 48px; }
@@ -519,7 +520,7 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
 .has-touch .hud-goals:not(.show) { position: absolute; }
 .has-touch .hud-goal { font-size: 14px; }
 .has-touch .hud-goal:nth-child(n + 2) { display: none; }
-.has-touch .hud-tags { text-align: left; }
+.has-touch .hud-tl > .hud-tags { position: static; text-align: left; }
 .has-touch .hud-tag { font-size: 14px; padding: 2px 8px 3px; white-space: nowrap; margin: 0; }
 
 .has-touch .hud-tr { top: calc(var(--safe-t) + 8px); right: calc(var(--safe-r) + 54px); }

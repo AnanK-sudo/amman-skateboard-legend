@@ -143,6 +143,9 @@ export class Rig {
     bone.add(thing);
   }
 
+  /** Head height standing straight, metres */
+  get tall(): number { return this.bones.get('mixamorigHead')!.restPos.y; }
+
   /** How big this part of the rider is, to cut a hat or a scarf to */
   fit(joint: Joint): Fit {
     const { bone, rest } = this.bones.get(boneName(joint, this.stance))!;
