@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import {
   EffectComposer, RenderPass, EffectPass,
   BloomEffect, DepthOfFieldEffect, VignetteEffect, ChromaticAberrationEffect,
-  SMAAEffect, ToneMappingEffect, ToneMappingMode, BrightnessContrastEffect, HueSaturationEffect,
+  SMAAEffect,
 } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
+import { FinishEffect, GradeEffect } from '@/effects/GradeEffect';
 import { CLOUDS, type CloudDome } from '@/shaders/clouds';
 
 /** Where the sun is, seen from the rider */
@@ -60,7 +61,7 @@ export function createSky(scene: THREE.Scene, clouds: CloudDome): THREE.Mesh {
 }
 
 /** Dust and stone walls take the blue out of the light that reaches the shade: this share of it */
-const SHADE_GREY = 0.6;
+const SHADE_GREY = 0.45;
 
 /** The sky as a light: it fills the shade, and shows in steel, glass and car paint. Call refresh when the sky changes */
 export class SkyLight {
@@ -103,6 +104,43 @@ export function followSun(sun: THREE.DirectionalLight, offset: THREE.Vector3, fo
   sun.position.copy(_spot).add(offset);
 }
 
+/** Things on this layer are in the shadow map of the whole town: what never moves */
+export const STANDS = 1;
+/** The town, and the tops of its towers, with room round it for what casts a shadow into it */
+const TOWN = new THREE.Box3(new THREE.Vector3(-262, -6, -205), new THREE.Vector3(232, 62, 196));
+
+/** The shadows of everything that stands still, all over town, in one map drawn only when the light changes. See shadeTheTown */
+export class CityShadow {
+  constructor(private readonly holder: THREE.DirectionalLight, private readonly renderer: THREE.WebGLRenderer, size: number) {
+    const { shadow } = holder, eye = shadow.camera;
+    holder.castShadow = true;
+    shadow.autoUpdate = false;
+    shadow.mapSize.set(size, size);
+    shadow.bias = -0.0004;
+    shadow.normalBias = 0.16;
+    eye.layers.set(STANDS);
+    // Seen from the sun, not from the light it hangs on
+    shadow.updateMatrices = () => {
+      eye.updateMatrixWorld();
+      // Plain three from here on, which keeps the matrix the materials read
+      (shadow as unknown as { _updateMatrix(c: THREE.Camera, m: THREE.Matrix4, f: THREE.Frustum): void })._updateMatrix(eye, shadow.matrix, shadow.getFrustum());
+    };
+  }
+
+  /** The sun has moved, or the town was built. offset: where the sun is, seen from the ground */
+  refresh(offset: THREE.Vector3): void {
+    const { shadow } = this.holder, eye = shadow.camera, corner = new THREE.Vector3(), seen = new THREE.Box3();
+    TOWN.getCenter(eye.position).addScaledVector(_spot.copy(offset).normalize(), 400);
+    eye.lookAt(TOWN.getCenter(corner));
+    eye.updateMatrixWorld();
+    for (let i = 0; i < 8; i++) seen.expandByPoint(corner.set(i & 1 ? TOWN.max.x : TOWN.min.x, i & 2 ? TOWN.max.y : TOWN.min.y, i & 4 ? TOWN.max.z : TOWN.min.z).applyMatrix4(eye.matrixWorldInverse));
+    Object.assign(eye, { left: seen.min.x, right: seen.max.x, bottom: seen.min.y, top: seen.max.y, near: -seen.max.z - 1, far: -seen.min.z + 1 });
+    eye.updateProjectionMatrix();
+    shadow.needsUpdate = true;
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+}
+
 // The sky does most of the filling in; hemisphere and ambient are what the street throws back
 export interface LightRig { sun: THREE.DirectionalLight; fill: THREE.DirectionalLight; hemisphere: THREE.HemisphereLight; ambient: THREE.AmbientLight }
 
@@ -133,7 +171,7 @@ export function createLightRig(scene: THREE.Scene): LightRig {
 
 export function createComposer(
   renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, dofTarget: THREE.Vector3,
-): { composer: EffectComposer; aberration: ChromaticAberrationEffect; focusPass: EffectPass; contact: N8AOPostPass } {
+): { composer: EffectComposer; aberration: ChromaticAberrationEffect; focusPass: EffectPass; contact: N8AOPostPass; grade: GradeEffect; finish: EffectPass } {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
   composer.addPass(new RenderPass(scene, camera));
   // Darkens where things meet: a ramp on the plaza, a wheel on the ground
@@ -157,13 +195,15 @@ export function createComposer(
     height: 480,
   });
   dofEffect.target = dofTarget;
-  const aberration = new ChromaticAberrationEffect();
+  const aberration = new ChromaticAberrationEffect({ offset: new THREE.Vector2(), radialModulation: true, modulationOffset: 0.2 });
   const vignetteEffect = new VignetteEffect({ darkness: 0.35, offset: 0.3 });
-  const toneMappingEffect = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
+  const grade = new GradeEffect();
   // Soft background behind the menus only: while riding, the street has to be readable
   const focusPass = new EffectPass(camera, dofEffect);
   composer.addPass(focusPass);
-  composer.addPass(new EffectPass(camera, bloomEffect, toneMappingEffect, new BrightnessContrastEffect({ contrast: 0.06 }), new HueSaturationEffect({ saturation: 0.1 }), aberration, vignetteEffect));
+  composer.addPass(new EffectPass(camera, bloomEffect, grade, aberration, vignetteEffect));
   composer.addPass(new EffectPass(camera, new SMAAEffect()));
-  return { composer, aberration, focusPass, contact };
+  const finish = new EffectPass(camera, new FinishEffect());
+  composer.addPass(finish);
+  return { composer, aberration, focusPass, contact, grade, finish };
 }

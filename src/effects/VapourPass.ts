@@ -14,7 +14,7 @@ const PLACE = /* glsl */ `
 const MARCH = /* glsl */ `
   precision highp float; precision highp sampler3D; precision highp sampler2DShadow;
   in vec2 vUv; out vec4 result;
-  uniform sampler2D depthMap; uniform sampler3D cube; uniform sampler2DShadow shadowMap; uniform mat4 toShadow;
+  uniform sampler2D depthMap; uniform sampler3D cube; uniform sampler2DShadow shadowMap, townMap; uniform mat4 toShadow, toTown;
   uniform vec3 sunDir, sunColor, skyColor, drift; uniform float thick, lit, shafts; uniform vec3 sunAt; uniform vec4 lampAt[${LAMPS}]; uniform vec3 lampColor[${LAMPS}];
   ${PLACE}
   float lobe(float c, float g) { return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5); }
@@ -36,8 +36,9 @@ const MARCH = /* glsl */ `
       vec4 s = toShadow * vec4(p, 1.0);
       vec2 edge = abs(s.xy - 0.5);
       float open = max(edge.x, edge.y) < 0.5 && s.z < 1.0 ? texture(shadowMap, vec3(s.xy, s.z - 0.0008)) : 1.0;
-      // Past the ground that has shadows it is half in the sun everywhere
-      open = mix(open, 0.55, smoothstep(0.38, 0.5, max(edge.x, edge.y)));
+      // Further off the map of the whole town knows
+      float off = smoothstep(0.42, 0.5, max(edge.x, edge.y));
+      if (off > 0.0) { vec3 w = (toTown * vec4(p, 1.0)).xyz; open = mix(open, texture(townMap, vec3(w.xy, w.z - 0.0008)), off); }
       float gone = exp(-n);
       light += through * (1.0 - gone) * (sun * open + skyColor);
       through *= gone;
@@ -92,12 +93,12 @@ export class VapourPass extends Pass {
   private readonly march: THREE.ShaderMaterial;
   private readonly lay: THREE.ShaderMaterial;
 
-  constructor(private readonly view: THREE.PerspectiveCamera, private readonly sun: THREE.DirectionalLight, cube: THREE.Texture) {
+  constructor(private readonly view: THREE.PerspectiveCamera, private readonly sun: THREE.DirectionalLight, cube: THREE.Texture, private readonly town: THREE.DirectionalLight) {
     super('VapourPass');
     this.needsDepthTexture = true;
     const make = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FULL, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false });
     this.march = make(MARCH, {
-      depthMap: { value: null }, cube: { value: cube }, shadowMap: { value: null }, toShadow: { value: sun.shadow.matrix }, unproject: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() },
+      depthMap: { value: null }, cube: { value: cube }, shadowMap: { value: null }, toShadow: { value: sun.shadow.matrix }, townMap: { value: null }, toTown: { value: town.shadow.matrix }, unproject: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() },
       sunDir: { value: new THREE.Vector3() }, sunColor: { value: new THREE.Color() }, skyColor: { value: new THREE.Color() }, drift: { value: new THREE.Vector3() }, thick: { value: 0 }, lit: { value: 1 }, shafts: { value: 0 }, sunAt: { value: new THREE.Vector3() },
       lampAt: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) }, lampColor: { value: Array.from({ length: LAMPS }, () => new THREE.Color()) },
     });
@@ -126,6 +127,7 @@ export class VapourPass extends Pass {
   override render(renderer: THREE.WebGLRenderer, input: THREE.WebGLRenderTarget, output: THREE.WebGLRenderTarget, dt = 0): void {
     const u = this.march.uniforms, { view, sun } = this;
     u.shadowMap.value = sun.shadow.map?.depthTexture ?? null;
+    u.townMap.value = this.town.shadow.map?.depthTexture ?? null;
     u.unproject.value.copy(view.matrixWorld).multiply(view.projectionMatrixInverse);
     u.eye.value.setFromMatrixPosition(view.matrixWorld);
     u.sunDir.value.subVectors(sun.position, sun.target.position).normalize();
@@ -142,7 +144,7 @@ export class VapourPass extends Pass {
     }
     this.lay.uniforms.nearFar.value.set(view.near, view.far);
     this.lay.uniforms.picture.value = input.texture;
-    if (u.shadowMap.value) {
+    if (u.shadowMap.value && u.townMap.value) {
       this.fullscreenMaterial = this.march;
       renderer.setRenderTarget(this.small);
       renderer.render(this.scene, this.camera);

@@ -96,6 +96,9 @@ export class MainMenu extends Screen {
     this.showRecord();
   }
 
+  /** Only the name stands over the film; the rest comes in when it ends */
+  set opening(on: boolean) { this.root.classList.toggle('opening', on); }
+
   /** What there is to spend */
   setMoney(text: string): void { this.purse.textContent = text; }
 

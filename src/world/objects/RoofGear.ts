@@ -25,9 +25,9 @@ function zincTank(p: Paintwork, x: number, z: number, size: number): void {
 function plasticTank(p: Paintwork, x: number, z: number, r: number, color: number): void {
   const h = r * 2.1;
   p.box(r * 1.7, 0.2, r * 1.7, x, 0.1, z, 0x9a9488);
-  p.add(new THREE.CylinderGeometry(r, r, h, 14).translate(x, 0.2 + h / 2, z), color);
-  for (const y of [0.25, 0.5, 0.75]) p.add(new THREE.CylinderGeometry(r + 0.03, r + 0.03, 0.06, 14).translate(x, 0.2 + h * y, z), color);
-  p.add(new THREE.CylinderGeometry(r * 0.35, r, r * 0.3, 14).translate(x, 0.2 + h + r * 0.15, z), color);
+  p.add(new THREE.CylinderGeometry(r, r, h, 24).translate(x, 0.2 + h / 2, z), color);
+  for (const y of [0.25, 0.5, 0.75]) p.add(new THREE.CylinderGeometry(r + 0.03, r + 0.03, 0.06, 24).translate(x, 0.2 + h * y, z), color);
+  p.add(new THREE.CylinderGeometry(r * 0.35, r, r * 0.3, 24).translate(x, 0.2 + h + r * 0.15, z), color);
 }
 
 function dish(p: Paintwork, x: number, z: number, r: number, rotY: number): void {

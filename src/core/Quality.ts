@@ -4,13 +4,13 @@ import type { Quality } from './Settings';
 import { mirrors } from '@/shaders/wet';
 
 interface Level { name: string; maxRatio: number; shadow: number; /** Metres a surface is lifted before it is tested for shade: a texel or so. Less stripes curved ramps, more stripes the shadow of the board */ bias: number; /** What this level pays for besides: soft dark where things touch, reflections, fog that the sun shines through, lens streaks, and how much is loose in the air */ with: Extra[]; air: 0 | 1 | 2 }
-export type Extra = 'contact' | 'reflections' | 'vapour' | 'lens' | 'blur' | 'penumbra';
+export type Extra = 'contact' | 'reflections' | 'vapour' | 'lens' | 'blur' | 'penumbra' | 'finish';
 
 const LEVELS: Level[] = [
-  { name: 'high', maxRatio: 2, shadow: 4096, bias: 0.012, with: ['contact', 'reflections', 'vapour', 'lens', 'blur', 'penumbra'], air: 2 },
+  { name: 'high', maxRatio: 2, shadow: 4096, bias: 0.012, with: ['contact', 'reflections', 'vapour', 'lens', 'blur', 'penumbra', 'finish'], air: 2 },
   // Only auto stops here, on its way down: what is seen least and costs most goes first
-  { name: 'less', maxRatio: 1.5, shadow: 4096, bias: 0.012, with: ['reflections', 'lens', 'blur', 'penumbra'], air: 2 },
-  { name: 'medium', maxRatio: 1, shadow: 2048, bias: 0.03, with: ['lens', 'blur'], air: 1 },
+  { name: 'less', maxRatio: 1.5, shadow: 4096, bias: 0.012, with: ['reflections', 'lens', 'blur', 'penumbra', 'finish'], air: 2 },
+  { name: 'medium', maxRatio: 1, shadow: 2048, bias: 0.03, with: ['lens', 'blur', 'finish'], air: 1 },
   { name: 'low', maxRatio: 0.7, shadow: 0, bias: 0, with: [], air: 0 },
 ];
 
@@ -74,6 +74,9 @@ export class QualityControl {
     this.renderer.setPixelRatio(Math.min(ratio, sharper * (this.auto ? Math.min(1.5, l.maxRatio) : l.maxRatio)));
     this.composer.setSize(window.innerWidth, window.innerHeight);
     for (const [extra, pass] of Object.entries(this.passes)) pass.enabled = l.with.includes(extra as Extra);
+    // Whatever is last of those left has to draw to the screen, or it stays black
+    const on = (this.composer.passes ?? []).filter((p) => p.enabled);
+    for (const p of this.composer.passes ?? []) p.renderToScreen = p === on[on.length - 1];
     mirrors.value = this.has('reflections') ? 1 : 0;
     this.sun.shadow.radius = this.has('penumbra') ? 1 : 0;
     // The sun goes on casting, or every material in town would be compiled again, seconds of it on a slow computer. Its shadow is only no longer drawn

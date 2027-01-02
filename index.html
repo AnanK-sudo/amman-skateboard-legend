@@ -45,9 +45,15 @@
         font-size: 14px;
         padding: 16px;
       }
+
+      /* The town, from the first moment until it can be ridden */
+      #poster { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; transition: opacity 1s; }
+      #poster img { width: 100%; height: 100%; object-fit: cover; }
+      #poster.gone { opacity: 0; }
     </style>
   </head>
   <body>
+    <div id="poster"><img src="/poster.webp" alt="" /></div>
     <canvas id="game-canvas"></canvas>
     <div id="hud"></div>
     <script type="module" src="/src/main.ts"></script>
