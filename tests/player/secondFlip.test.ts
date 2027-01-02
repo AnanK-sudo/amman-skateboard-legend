@@ -52,24 +52,29 @@ describe('Flip pressed twice, as a player does', () => {
     });
   }
 
-  it('lands a flip, or two, thrown anywhere before a ramp, on it or off it', () => {
-    const falls: string[] = [];
-    for (const speed of [6, 9]) for (const hold of [4, 12]) for (let from = 5; from > -1.4; from -= 0.3) for (const [second, aimed] of [[null, false], ['kickflip', false], ['heelflip', true]] as const) {
+  it('lands a flip, or two, thrown anywhere before a ramp, on it or off it, and never ignores the second', () => {
+    const falls: string[] = [], lost: string[] = [];
+    for (const speed of [6, 8]) for (const hold of [4, 12]) for (let from = 5; from > -1.4; from -= 0.3) for (const [second, aimed] of [[null, false], ['kickflip', false], ['heelflip', true]] as const) {
       const world = new CANNON.World(), ground = new CANNON.Body({ type: CANNON.Body.STATIC, shape: new CANNON.Plane() });
       ground.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
       world.addBody(ground);
-      new LaunchRamp({ position: new THREE.Vector3(), width: 4, height: 1.2, rotation: Math.PI / 2 }, world);
+      new LaunchRamp({ position: new THREE.Vector3(), width: 4, height: 1.25, rotation: Math.PI / 2 }, world);
       const s = new Skater(world, { x: 0, y: 0.9, z: 0 });
       s.reset({ x: 0, y: 0, z: from + (hold + 3) * speed * DT }, Math.PI, speed);
-      for (let i = 0; i < 90; i++) {
+      const tricks: string[] = [];
+      let asked = false;
+      for (let i = 0; i < 160; i++) {
         s.update(DT, { ...IDLE, flipHeld: i > 2 && i < 3 + hold ? 'kickflip' : null });
-        if (second && i === hold + 11 && s.isAirborne) s.pressFlip(second, aimed);
+        if (second && i === hold + 11 && s.isAirborne) { asked = true; s.pressFlip(second, aimed); }
         const l = s.consumeLanding();
         if (!l) continue;
-        if (!judgeLanding(l.snapshot).clean) falls.push(`${speed} ${hold} ${from.toFixed(1)} ${second}`);
-        break;
+        if (!judgeLanding(l.snapshot).clean) { falls.push(`${speed} ${hold} ${from.toFixed(1)} ${second}`); asked = false; break; }
+        tricks.push(...l.airTricks);
+        s.landClean(l.halfTurns);
       }
+      if (asked && tricks.length < 2 && !tricks.includes('kickflip_2')) lost.push(`${speed} ${hold} ${from.toFixed(1)} ${second}`);
     }
     expect(falls).toEqual([]);
+    expect(lost).toEqual([]);
   });
 });

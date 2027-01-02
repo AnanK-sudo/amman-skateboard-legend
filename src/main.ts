@@ -1277,6 +1277,10 @@ const TRICK_KEYS = ['Space', 'KeyJ', 'KeyL', 'KeyF', 'KeyK', 'ShiftLeft'];
 let idle = 0;
 const IDLE_RAMP = 4;
 
+/** Milliseconds between two hints that a jump was too low for another flip */
+const LOW_EVERY = 8000;
+let lowSaid = -LOW_EVERY;
+
 /** One step on the board: tricks, grinds, landings, bails */
 function ride(delta: number): void {
   const presses = readTricks(touch?.tricks(input) ?? input);
@@ -1286,6 +1290,8 @@ function ride(delta: number): void {
     const flipped = skater.pressFlip(presses.flip, presses.aimed);
     if (flipped === 'now') { audio.playFlipSwoosh(); did.add('flip'); }
     else if (flipped === 'next') did.add('chain');
+    // It comes off the ground instead: say why, now and then
+    else if (flipped === 'later' && performance.now() > lowSaid + LOW_EVERY) { lowSaid = performance.now(); hud.tag('Jump too low, hold longer'); }
   }
   if (presses.move) skater.pressMove(special.ready, presses.move.twist, presses.move.forward);
   // On a rail and on two wheels L changes one trick into another
