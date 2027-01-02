@@ -81,7 +81,7 @@ export const AR: Record<string, string> = {
   '{}: special is on the house': '{}: السبيشل علينا', 'Found {} of {}': 'لقيت {} من {}', 'Finish it!': 'كمّلها!', stale: 'معادة', 'km/h': 'كم/س', 'km/h, cruising': 'كم/س، مثبّت',
   '{} trick combo': 'كومبو {حركتين|حركات|حركة}', 'Best combo in {}': 'أحسن كومبو: {}', 'Best combo in The {}': 'أحسن كومبو: {}', 'Goal done: {}, JD {}': 'خلّصت الهدف: {}، {} دينار', 'Goal done: {}': 'خلّصت الهدف: {}', 'New board: {}': 'لوح جديد: {}', 'New gap: {}': 'نطّة جديدة: {}',
   'Found: {}': 'لقيت: {}', 'Lost tape: {}': 'شريط ضايع: {}', '{} is yours: {}': '{} صار إلك: {}', 'Your best at {}: {}': 'أحسن إشي إلك عند {}: {}', 'Past {}': 'سبقت {}',
-  '{} seconds of air': '{} ثانية بالهوا', Fakie: 'فيكي', Regular: 'عادي', Perfect: 'مية مية', Sketchy: 'بالزور', 'Needs more air': 'بدها علوّ أكتر', 'Flip sooner': 'اقلب أبكر',
+  '{} seconds of air': '{} ثانية بالهوا', Fakie: 'فيكي', Regular: 'عادي', Perfect: 'مية مية', Sketchy: 'بالزور', 'Needs more air': 'بدها علوّ أكتر', 'Flip sooner': 'اقلب أبكر', 'Jump too low, hold longer': 'النطة واطية، طوّل الكبسة',
   Cruising: 'السرعة مثبّتة', 'Cruise off': 'فكّينا تثبيت السرعة', 'Run ended': 'خلصت الجولة', 'No short cuts with coffee on your back': 'ما في طرق مختصرة والقهوة على ضهرك',
   Bail: 'وقعة', 'Trick not finished': 'ما كمّلت الحركة', 'Still holding the grab': 'لساتك ماسك اللوح', 'Landed crooked': 'نزلت أعوج', 'Too big a drop': 'العلوّ كبير عليك', 'Hit too hard': 'خبطة قوية', 'Lost balance': 'ضاع توازنك',
   '{} has it with {}': '{} ماخده بـ {}', 'Yours with {}': 'إلك بـ {}', 'Level with {}': 'متعادل مع {}', '{} on {}': '{} عن {}', 'your best': 'أحسن إشي إلك',
