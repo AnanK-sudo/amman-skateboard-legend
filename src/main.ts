@@ -108,6 +108,11 @@ import { ZoneTransition } from '@/effects/ZoneTransition';
 import { HARD_COMBO, landingLevel, type ImpactLevel } from '@/effects/Impact';
 import { startLanguage } from '@/ui/language';
 import { HUD } from '@/ui/HUD';
+import { num } from '@/ui/boardText';
+import { FriendScreen } from '@/ui/FriendScreen';
+import { FriendRide } from '@/online/FriendRide';
+import { FriendRider } from '@/online/FriendRider';
+import { codeIn, linkFor } from '@/online/wire';
 import { Minimap } from '@/ui/Minimap';
 import { Hints } from '@/ui/Hints';
 import { TitleDemo } from '@/ui/TitleDemo';
@@ -198,8 +203,11 @@ const skins = availableSkins(import.meta.env.VITE_PEOPLE !== 'off');
 const skinLoader = new SkinLoader(library, loadOriginalSkater);
 const skinSwitcher = new SkinSwitcher(skinLoader, (s) => skaterModel.setCharacter(s.root, s.tintable));
 const ghost = new Ghost(scene, (id) => skinLoader.fresh(skinById(id, skins)), () => settings.values.ghost);
+/** Set further down: the rider is dressed before anybody can ride along */
+let friends: FriendRide | undefined;
 const pickSkin = (id: string) => {
   skater.rider = tuningOf(skinById(id, skins).id);
+  friends?.greet();
   return skinSwitcher.pick(skinById(id, skins)).catch((e) => console.error('[skins] rider failed to load', e));
 };
 
@@ -312,6 +320,7 @@ function dressUp({ worn, board: deck }: { worn: Worn; board: string }): void {
   skaterModel.setGear(worn);
   skaterModel.setDeck(deck);
   boardTrail.tint = color === undefined ? null : new THREE.Color(color);
+  friends?.greet();
 }
 dressUp({ worn: wallet.worn, board: save.equippedBoard });
 function showMoney(up = false): void {
@@ -546,6 +555,7 @@ function setLight(): void { timeOfDay.set(run.active && boards.daily ? boards.da
 function placeAt(spot: { x: number; y: number; z: number; yaw: number }, speed = 0): void {
   riderMode.resetToSpawn(spot, spot.yaw, speed);
   ghost.cut();
+  friends?.cut();
   tape.cut();
   gaps.forget();
   cityTricks.forget();
@@ -662,6 +672,7 @@ const pauseMenu = new PauseMenu(places.map(({ id, name }) => ({ id, name })), {
   onRun: () => { if (run.active) runAgain(); else startRun(); },
   onEndRun: () => { dropCombo(); dropRun(); play(); },
   onShift: () => { if (!coffee.shift.active) { startShift(null); return; } dropCombo(); play(); finishShift(); },
+  onFriend: () => openFriend(pauseMenu),
   onClip: () => { if (!clips.best) return; pauseMenu.hide(); clipScreen.open(clips.best, () => pauseMenu.show()); },
   onReplay: () => { pauseMenu.hide(); if (!openReplay(() => pauseMenu.show())) pauseMenu.show(); },
   onBoards: () => openFrom(pauseMenu, boardsMenu),
@@ -685,6 +696,7 @@ const mainMenu = new MainMenu(zoneChoices, zone.id, {
   onRun: () => { play(); startRun(); },
   onDaily: () => { play(); startRun(boards.today()); },
   onShift: () => { play(); startShift(null); },
+  onFriend: () => openFriend(mainMenu),
   onBoards: () => openFrom(mainMenu, boardsMenu),
   onGoals: () => openFrom(mainMenu, goalsMenu),
   onCustomize: () => { openFrom(mainMenu, customizeMenu, 'rider'); void makePortraits(); },
@@ -700,6 +712,58 @@ const mainMenu = new MainMenu(zoneChoices, zone.id, {
   },
 });
 const clipScreen = new ClipScreen();
+
+// --- Riding with a friend ---
+const friendRider = new FriendRider(scene, (id) => skinLoader.fresh(skinById(id, skins)));
+/** The code this page was opened with, until it is answered */
+let invitation = codeIn(location.hash);
+/** This side made the link, and can send it again */
+let inviter = false;
+const showFriend = () => friendScreen.render(friends!.state, invitation !== null, inviter);
+friends = new FriendRide(friendRider, () => ({ skin: riderId(), stance: save.stance, deck: save.equippedBoard, worn: wallet.worn }), {
+  changed: (now, before) => {
+    showFriend();
+    if (now === 'riding') hud.tag('Your friend is here', 'green', 3);
+    else if (before === 'riding' && now === 'looking') hud.tag('Your friend left', 'plain', 3);
+    else if (now === 'blocked') hud.tag('No connection to your friend', 'plain', 3);
+  },
+  combo: (points) => hud.tag(`Your friend: ${num(points)}`),
+});
+const friendScreen: FriendScreen = new FriendScreen({
+  onInvite: () => { inviter = true; void friends!.start(); },
+  onJoin: () => { const code = invitation!; invitation = null; inviter = false; void friends!.start(code); },
+  onGoTo: goToFriend,
+  onStop: () => friends!.stop(),
+  onBack: () => closeTo(friendScreen),
+  link: () => linkFor(friends!.code, location.href),
+});
+
+function openFriend(from: Screen): void {
+  showFriend();
+  openFrom(from, friendScreen);
+}
+
+/** Next to them when there is room, else where they stood */
+function goToFriend(): void {
+  const at = friendRider.spot;
+  if (!at) return;
+  const eye = { x: at.x, y: at.y + 1, z: at.z };
+  const beside = [1, -1].map((side) => ({ x: at.x + Math.cos(at.yaw) * 2 * side, z: at.z - Math.sin(at.yaw) * 2 * side }))
+    .map(({ x, z }) => ({ x, z, y: groundHit(physics.world, x, z, at.y + 1)?.y ?? -99, yaw: at.yaw }))
+    .find((p) => Math.abs(p.y - at.y) < 0.6 && sightHit(physics.world, eye, { x: p.x, y: p.y + 1, z: p.z }) === null);
+  const spot = beside ?? { ...at, y: groundHit(physics.world, at.x, at.z, at.y + 1)?.y ?? at.y };
+  const near = zones.reduce((a, b) => (apart(b, at) < apart(a, at) ? b : a));
+  friendScreen.hide();
+  if (state === 'title') play();
+  void travel(near, undefined, 'To your friend', spot);
+}
+function apart(z: (typeof zones)[number], at: { x: number; z: number }): number { const h = homeOf(z.region); return Math.hypot(h.x - at.x, h.z - at.z); }
+
+/** Tells the friend how this rider moves, and moves theirs */
+function rideAlong(delta: number): void {
+  friends!.update(delta, look);
+  friendRider.update(delta, followCam.camera.position);
+}
 
 /** Set while the replay is on, to where it goes back to */
 let afterReplay: (() => void) | null = null;
@@ -729,6 +793,7 @@ function openReplay(back: () => void): boolean {
   _shotFov = followCam.camera.fov;
   boardTrail.clear();
   ghost.hide();
+  friendRider.hide();
   hud.setVisible(false);
   replayScreen.open(replay.take!);
   engine.resume();
@@ -819,17 +884,20 @@ if (skins.length > 1) {
     skater.rider = tuningOf(id);
     save.skin = id;
     SaveManager.save(save);
+    friends?.greet();
   }).catch(() => false));
 } else customizeMenu.showRider(skins[0]);
 customizeMenu.addDeckRow(DECKS, () => save.unlockedBoards, save.equippedBoard, (id) => {
   save.equippedBoard = id;
   SaveManager.save(save);
   skaterModel.setDeck(id);
+  friends?.greet();
 });
 customizeMenu.addStanceToggle(save.stance, (stance) => {
   save.stance = stance;
   SaveManager.save(save);
   skaterModel.setStance(stance);
+  friends?.greet();
 });
 if (onPhone) customizeMenu.splitParts();
 const shopMenu: ShopMenu = new ShopMenu(wallet, {
@@ -896,6 +964,11 @@ Promise.all([
   for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
   ready = true;
   mainMenu.setLoading(1, 1);
+  if (invitation) {
+    // Kept out of the address, or a reload would ask again
+    history.replaceState(history.state, '', location.pathname + location.search);
+    if (mainMenu.isVisible) openFriend(mainMenu);
+  }
   // Once the title has settled: most of it comes straight out of the browser's cache
   setTimeout(() => void keepForOffline([assetUrl('models/skater.fbx'), ...skins.flatMap((s) => (s.character ? [kitUrl(`people/${s.character}`)] : []))]).then((news) => { keptNews = news; }), 5000);
 }).catch((e) => console.error('[boot] the city failed to load', e));
@@ -1130,6 +1203,7 @@ function cashOut(): void {
   run.onCombo(score, links);
   clips.banked(links, score);
   tape.ended('combo', links, score);
+  friends?.combo(score);
   refreshScore();
   if (links > 1) {
     hud.say(`${links} trick combo`, { points: score });
@@ -1469,6 +1543,7 @@ function updateStage(delta: number, view: Stage): void {
   if (ready && state === 'title') titleDemo.update(delta);
   const pose = riderMode.pose();
   drawRider(delta, pose);
+  rideAlong(delta);
   if (ready) updateWorld(delta, false);
   const panel = document.querySelector<HTMLElement>('.screen:not([hidden]) .panel');
   skaterModel.headless = false;
@@ -1519,6 +1594,7 @@ function updatePlay(rawDelta: number): void {
 
   const pose = riderMode.pose();
   drawRider(delta, pose);
+  rideAlong(rawDelta);
   if (city) tape.record(delta, look, cars, riding && !skater.isAirborne && skater.grindType === null, trickSystem.comboActive);
   trackZone();
   const mode = riding ? 'ride' : riderMode.mode === 'bailing' ? 'bail' : 'walk';
@@ -1559,6 +1635,7 @@ function updatePlay(rawDelta: number): void {
   // Slung off a bus that stood still
   else shownSpeed = Math.max(shownSpeed, skater.speed);
   hud.setSpeed(shownSpeed, riding && skater.cruising);
+  minimap.friend = friendRider.live ? friendRider.look.feet : null;
   minimap.update(_focus.x, _focus.z, pose.yaw);
   runGoals.update(delta, _focus, zone.id, riding && !coffee.shift.active);
   followCam.camera.getWorldDirection(_gazeAt);
@@ -1693,7 +1770,13 @@ pollPad();
 
 matchMedia?.('(orientation: portrait)').addEventListener('change', (e) => { if (e.matches && touch) pause(); });
 window.addEventListener('blur', () => { input.clear(); pause(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); music.setHidden(document.hidden); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause();
+  // Gone to send the link, a phone hangs up for the page: call again with the same code
+  else if (friends!.state === 'looking') void friends!.start(friends!.code);
+  music.setHidden(document.hidden);
+});
+window.addEventListener('hashchange', () => { if (codeIn(location.hash)) location.reload(); });
 for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, () => { touched = true; music.unlock(); }, { capture: true });
 document.addEventListener('focusin', (e) => { if (touched && state !== 'play' && e.target instanceof HTMLButtonElement) audio.playMenu(); });
 document.addEventListener('click', (e) => { if (touched && (e.target as HTMLElement).closest?.('button, a')) audio.playMenu(true); }, { capture: true });
@@ -1730,5 +1813,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { clips, landingMarks, trickGlow, tape, replay, shoot, renderer, composer, scene, sun, followCam, skater, riderMode, grindDetector, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, vapour, reflections, water, particles, motionBlur, lens, clouds, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { friends, friendRider, clips, landingMarks, trickGlow, tape, replay, shoot, renderer, composer, scene, sun, followCam, skater, riderMode, grindDetector, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, vapour, reflections, water, particles, motionBlur, lens, clouds, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
 }

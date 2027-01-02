@@ -32,7 +32,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         // The libraries change far less often than the game, so a deploy leaves them in the browser's cache
-        manualChunks: (id: string) => (id.includes('node_modules') ? (/[\\/](three|postprocessing)[\\/]/.test(id) ? 'three' : 'vendor') : undefined),
+        // What only riding with a friend needs stays apart, and loads when somebody does
+        manualChunks: (id: string) => (id.includes('node_modules') && !/[\\/](@?trystero[^\\/]*|@noble)[\\/]/.test(id) ? (/[\\/](three|postprocessing)[\\/]/.test(id) ? 'three' : 'vendor') : undefined),
       },
     },
     chunkSizeWarningLimit: 900,

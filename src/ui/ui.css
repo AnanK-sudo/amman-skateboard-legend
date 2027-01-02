@@ -110,6 +110,10 @@ kbd { display: inline-block; font: 700 0.86em/1 var(--text); min-width: 1.7em; t
 .panel h3 { font: 400 25px/1.1 var(--display); margin: 20px 0 8px; }
 .panel p { color: var(--stone); }
 .spacer { flex: 1; min-height: 14px; }
+.screen-friend .panel p { margin-bottom: 14px; }
+.link { width: 100%; margin-bottom: 8px; padding: 12px; border: 0; border-radius: 0; background: rgba(247, 238, 220, 0.1); color: var(--paper); font-size: 16px; }
+.screen-friend [hidden] { display: none; }
+.screen-friend .btn ~ p { margin-top: 14px; }
 
 .btn { appearance: none; border: 0; border-radius: 0; background: transparent; color: var(--paper); font: 400 30px/1 var(--display); padding: 11px 16px 6px; margin-inline-start: -16px; text-align: start; cursor: pointer; display: block; transition: padding 0.12s ease-out; }
 .btn:hover { background: rgba(247, 238, 220, 0.1); }
@@ -683,3 +687,5 @@ html[lang='ar'] .replay-bar { direction: rtl; }
   html[lang='ar'] .screen-menu .row .chip { padding-inline: 10px; }
 }
 .set[hidden] { display: none; }
+/* The pause menu has one more line than a laptop screen has room for */
+@media (min-height: 481px) and (max-height: 900px) { .screen-pause .btn:not(.main) { padding-block: 4px 0; } .screen-pause .spacer { min-height: 0; } .screen-pause .panel h3 { margin-top: 10px; } }
