@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { EffectComposer, Pass } from 'postprocessing';
 import type { Quality } from './Settings';
 import { mirrors } from '@/shaders/wet';
+import { useScans } from '@/shaders/scans';
 
 interface Level { name: string; maxRatio: number; shadow: number; /** Metres a surface is lifted before it is tested for shade: a texel or so. Less stripes curved ramps, more stripes the shadow of the board */ bias: number; /** What this level pays for besides: soft dark where things touch, reflections, fog that the sun shines through, lens streaks, and how much is loose in the air */ with: Extra[]; air: 0 | 1 | 2 }
 export type Extra = 'contact' | 'reflections' | 'vapour' | 'lens' | 'blur' | 'penumbra' | 'finish';
@@ -77,6 +78,7 @@ export class QualityControl {
     // Whatever is last of those left has to draw to the screen, or it stays black
     const on = (this.composer.passes ?? []).filter((p) => p.enabled);
     for (const p of this.composer.passes ?? []) p.renderToScreen = p === on[on.length - 1];
+    useScans(l.name !== 'low');
     mirrors.value = this.has('reflections') ? 1 : 0;
     this.sun.shadow.radius = this.has('penumbra') ? 1 : 0;
     // The sun goes on casting, or every material in town would be compiled again, seconds of it on a slow computer. Its shadow is only no longer drawn

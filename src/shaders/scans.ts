@@ -14,6 +14,9 @@ const picture = (): THREE.Texture => {
 const pictures = Object.fromEntries(SCANS.map((s) => [s, { shade: picture(), relief: picture() }])) as Record<Scan, { shade: THREE.Texture; relief: THREE.Texture }>;
 /** 0 until they are all there, and for good if they cannot be had: then the drawn surfaces do by themselves */
 const scanned = { value: 0 };
+let there = false, wanted = true;
+/** The slowest devices do without */
+export function useScans(on: boolean): void { wanted = on; scanned.value = there && on ? 1 : 0; }
 
 /** A quarter of the memory, for phones, whose pixels are too small to tell */
 function half(pic: HTMLImageElement): HTMLCanvasElement {
@@ -35,7 +38,8 @@ export async function loadScans(small = false): Promise<void> {
   };
   try {
     await Promise.all(SCANS.flatMap((s) => [get(pictures[s].shade, s), get(pictures[s].relief, `${s}-relief`)]));
-    scanned.value = 1;
+    there = true;
+    useScans(wanted);
   } catch (e) { console.warn('[scans] the ground stays plain', e); }
 }
 
@@ -53,6 +57,8 @@ uniform sampler2D scanShade, scanRelief; uniform float scanned;
 vec3 scanColour(vec3 v) { return v * v * 4.0; }
 /** The same picture twice, the second turned and larger, in patches: nowhere does it visibly repeat. Turns the lean back as well */
 void scanAt(sampler2D shadeMap, sampler2D reliefMap, vec2 p, float pick, out vec3 colour, out vec2 lean) {
+  colour = vec3(1.0); lean = vec2(0.0);
+  if (scanned < 0.5) return;
   const mat2 turned = mat2(0.7986, 0.6018, -0.6018, 0.7986);
   float k = smoothstep(0.43, 0.57, pick);
   vec2 q = turned * p * 0.73 + 0.37;

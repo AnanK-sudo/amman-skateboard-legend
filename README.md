@@ -35,7 +35,7 @@ Paused hobby project. Last gameplay change 2026-06-19; playable end to end. Ever
 
 ## Credits
 
-Built with Three.js, cannon-es, pmndrs/postprocessing, Vite and Vitest. Character: X Bot from Adobe Mixamo, used under Mixamo's terms.
+Built with Three.js, cannon-es, pmndrs/postprocessing, Vite and Vitest. Character: X Bot from Adobe Mixamo, used under Mixamo's terms. Ground and wall scans: [Poly Haven](https://polyhaven.com), CC0.
 
 ## License
 

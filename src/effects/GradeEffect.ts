@@ -40,7 +40,7 @@ export class GradeEffect extends Effect {
   }
 }
 
-/** Last of all: brings back the edge that smoothing took, and a breath of grain, so a clear sky has no steps in it */
+/** Last of all: brings back the edge that smoothing took, and a breath of grain (a share of the light, or it would grey the night), so a clear sky has no steps in it */
 export class FinishEffect extends Effect {
   constructor() {
     super('FinishEffect', /* glsl */ `
@@ -52,7 +52,7 @@ export class FinishEffect extends Effect {
         vec3 w = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, vec3(1e-3)), 0.0, 1.0)) * -0.15;
         c = clamp((c + (a + b + d + e) * w) / (1.0 + 4.0 * w), 0.0, 1.0);
         vec3 q = fract(vec3(gl_FragCoord.xyx + mod(floor(time * 24.0), 64.0) * 17.0) * 0.1031); q += dot(q, q.yzx + 33.33); float speck = fract((q.x + q.y) * q.z) - 0.5;
-        outputColor = vec4(c + speck * 0.016 * (0.35 + sqrt(max(c.g, 0.0))), inputColor.a);
+        outputColor = vec4(c * (1.0 + speck * 0.07) + speck * 0.0008, inputColor.a);
       }`, { attributes: EffectAttribute.CONVOLUTION });
   }
 }

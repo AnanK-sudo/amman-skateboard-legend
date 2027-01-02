@@ -135,7 +135,8 @@ const BODY: Record<SurfaceKind, string> = {
   `,
   // Cut limestone: courses on walls, broad flags on the ground
   stone: /* glsl */ `
-    if (flatFace) { lean = texture2D(scanRelief, sp / 2.7).rg * 2.0 - 1.0; scan = scanColour(texture2D(scanShade, sp / 2.7).rgb); }
+    if (scanned < 0.5) {}
+    else if (flatFace) { lean = texture2D(scanRelief, sp / 2.7).rg * 2.0 - 1.0; scan = scanColour(texture2D(scanShade, sp / 2.7).rgb); }
     else { lean = (texture2D(wallRelief, sp / 2.1).rg * 2.0 - 1.0) * 1.1; scan = scanColour(texture2D(wallShade, sp / 2.1).rgb); }
     // Far off, the same wall over and over would show: it evens out
     scan = mix(scan, vec3(1.0), smoothstep(35.0, 130.0, vViewPosition.z) * 0.75 + 0.15);

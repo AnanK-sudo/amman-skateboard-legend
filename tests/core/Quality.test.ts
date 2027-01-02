@@ -25,6 +25,16 @@ describe('QualityControl', () => {
     expect(q.air).toBe(0);
   });
 
+  it('always leaves the last pass that is on to draw the screen', () => {
+    const smooth = { enabled: true, renderToScreen: false }, finish = { enabled: true, renderToScreen: true };
+    const renderer = { setPixelRatio: () => {}, shadowMap: { autoUpdate: true, needsUpdate: false } } as unknown as THREE.WebGLRenderer;
+    const q = new QualityControl(renderer, { setSize: () => {}, passes: [smooth, finish] } as unknown as EffectComposer, new THREE.DirectionalLight(), { finish: finish as unknown as Pass });
+    q.choose('low');
+    expect([smooth.renderToScreen, finish.renderToScreen]).toEqual([true, false]);
+    q.choose('high');
+    expect([smooth.renderToScreen, finish.renderToScreen]).toEqual([false, true]);
+  });
+
   it('gives way after a slow stretch on auto, and not for one slow frame', () => {
     const { q } = made();
     q.choose('auto');

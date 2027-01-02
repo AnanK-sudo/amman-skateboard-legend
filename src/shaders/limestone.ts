@@ -25,7 +25,7 @@ export function limestone<T extends THREE.Material>(mat: T, from = 0): T {
         // Courses still read through it, softer than in brick
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${stone.map((v) => v.toFixed(3)).join(', ')}) * (0.38 + 0.8 * sqrt(light)), brick * 0.92);
         // The face of the stone itself, hewn by hand
-        if (abs(vWorldN.y) < 0.5) {
+        if (scanned > 0.5 && abs(vWorldN.y) < 0.5) {
           vec2 sp = (abs(vWorldN.x) > abs(vWorldN.z) ? vWorldP.zy : vWorldP.xy) / 2.4;
           float near = brick * scanned * (1.0 - 0.6 * smoothstep(30.0, 110.0, vViewPosition.z));
           diffuseColor.rgb *= mix(vec3(1.0), scanColour(texture2D(scanShade, sp).rgb), near * 0.7);
