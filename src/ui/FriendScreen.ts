@@ -4,10 +4,12 @@ import type { FriendState } from '@/online/FriendRide';
 
 export interface FriendCallbacks { onInvite(): void; onJoin(): void; onGoTo(): void; onStop(): void; onBack(): void; link(): string }
 
-export const SAYS: Record<FriendState | 'invited', string> = {
+export const SAYS: Record<FriendState | 'invited' | 'sending', string> = {
   off: 'Send a friend a link, and you ride in the same town and see each other. Each in your own game: points and money stay apart.',
   invited: 'A friend wants to ride with you in the same town.',
   looking: 'Waiting for your friend. Keep the game open while they come.',
+  sending: 'Waiting for your friend. Once you have sent the link, come back here and keep the game open.',
+  offline: 'No internet. This goes on by itself when it is back.',
   riding: 'You are riding together.',
   blocked: 'The two of you could not be connected. Try the same Wi-Fi, or another network.',
   old: 'One of you has an older version of the game. Both reload the page, then try again.',
@@ -39,8 +41,8 @@ export class FriendScreen extends Screen {
 
   /** invited: came in by somebody's link and has not answered yet. inviter: made the link */
   render(state: FriendState, invited: boolean, inviter: boolean): void {
-    const asks = invited && state === 'off', open = inviter && state === 'looking', over = state === 'blocked' || state === 'old';
-    this.says.textContent = SAYS[asks ? 'invited' : state];
+    const asks = invited && state === 'off', waits = state === 'looking' || state === 'offline', open = inviter && waits, over = state === 'blocked' || state === 'old';
+    this.says.textContent = SAYS[asks ? 'invited' : state === 'looking' && inviter ? 'sending' : state];
     this.link.hidden = !open;
     this.link.value = open ? this.cb.link() : '';
     const share = open && typeof navigator.share === 'function';

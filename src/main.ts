@@ -112,7 +112,7 @@ import { num } from '@/ui/boardText';
 import { FriendScreen } from '@/ui/FriendScreen';
 import { FriendRide } from '@/online/FriendRide';
 import { FriendRider } from '@/online/FriendRider';
-import { codeIn, linkFor } from '@/online/wire';
+import { codeIn, keepRide, keptRide, linkFor } from '@/online/wire';
 import { Minimap } from '@/ui/Minimap';
 import { Hints } from '@/ui/Hints';
 import { TitleDemo } from '@/ui/TitleDemo';
@@ -724,16 +724,17 @@ friends = new FriendRide(friendRider, () => ({ skin: riderId(), stance: save.sta
   changed: (now, before) => {
     showFriend();
     if (now === 'riding') hud.tag('Your friend is here', 'green', 3);
+    else if (now === 'offline') hud.tag('No internet. Your friend has to wait', 'plain', 3);
     else if (before === 'riding' && now === 'looking') hud.tag('Your friend left', 'plain', 3);
     else if (now === 'blocked') hud.tag('No connection to your friend', 'plain', 3);
   },
   combo: (points) => hud.tag(`Your friend: ${num(points)}`),
 });
 const friendScreen: FriendScreen = new FriendScreen({
-  onInvite: () => { inviter = true; void friends!.start(); },
-  onJoin: () => { const code = invitation!; invitation = null; inviter = false; void friends!.start(code); },
+  onInvite: () => { inviter = true; void friends!.start(); keepRide({ code: friends!.code, inviter }); },
+  onJoin: () => { const code = invitation!; invitation = null; inviter = false; void friends!.start(code); keepRide({ code, inviter }); },
   onGoTo: goToFriend,
-  onStop: () => friends!.stop(),
+  onStop: () => { friends!.stop(); keepRide(null); },
   onBack: () => closeTo(friendScreen),
   link: () => linkFor(friends!.code, location.href),
 });
@@ -968,6 +969,13 @@ Promise.all([
     // Kept out of the address, or a reload would ask again
     history.replaceState(history.state, '', location.pathname + location.search);
     if (mainMenu.isVisible) openFriend(mainMenu);
+  } else {
+    const ride = keptRide();
+    if (ride) {
+      inviter = ride.inviter;
+      void friends!.start(ride.code);
+      if (mainMenu.isVisible) openFriend(mainMenu);
+    }
   }
   // Once the title has settled: most of it comes straight out of the browser's cache
   setTimeout(() => void keepForOffline([assetUrl('models/skater.fbx'), ...skins.flatMap((s) => (s.character ? [kitUrl(`people/${s.character}`)] : []))]).then((news) => { keptNews = news; }), 5000);
@@ -1770,10 +1778,12 @@ pollPad();
 
 matchMedia?.('(orientation: portrait)').addEventListener('change', (e) => { if (e.matches && touch) pause(); });
 window.addEventListener('blur', () => { input.clear(); pause(); });
+let hiddenAt = 0;
+window.addEventListener('online', () => void friends!.online());
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pause();
+  if (document.hidden) { pause(); hiddenAt = Date.now(); if (friends!.state !== 'off') keepRide({ code: friends!.code, inviter }); }
   // Gone to send the link, a phone hangs up for the page: call again with the same code
-  else if (friends!.state === 'looking') void friends!.start(friends!.code);
+  else void friends!.back(Date.now() - hiddenAt);
   music.setHidden(document.hidden);
 });
 window.addEventListener('hashchange', () => { if (codeIn(location.hash)) location.reload(); });
