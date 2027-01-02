@@ -117,6 +117,31 @@ describe('TouchControls', () => {
     expect(held.size).toBe(0);
   });
 
+  it('picks a flip by the way the thumb flicks, in the air only once it has moved', () => {
+    const keys = { isDown: (c: string) => held.has(c), justPressed: () => false, justReleased: () => false }, [x, y] = middle('Flip');
+    const way = () => ['KeyW', 'KeyA', 'KeyS', 'KeyD'].filter((k) => touch.tricks(keys).isDown(k)).join();
+    finger('pointerdown', 1, x, y);
+    expect(held.has('KeyJ')).toBe(true);
+    finger('pointermove', 1, x - 14, y + 14);
+    expect(way()).toBe('KeyA,KeyS');
+    finger('pointerup', 1, x - 14, y + 14);
+    touch.update({ ...RIDING, airborne: true });
+    expect(way()).toBe('');
+    finger('pointerdown', 2, x, y);
+    expect(held.has('KeyJ')).toBe(false);
+    finger('pointermove', 2, x, y + 20);
+    expect([held.has('KeyJ'), way()]).toEqual([true, 'KeyS']);
+    // Gone within one frame: the way is still there to be read
+    finger('pointerup', 2, x, y + 20);
+    expect(way()).toBe('KeyS');
+    touch.update({ ...RIDING, airborne: true });
+    expect(way()).toBe('');
+    pressed = [];
+    finger('pointerdown', 3, x, y);
+    finger('pointerup', 3, x, y);
+    expect(pressed).toEqual(['KeyJ']);
+  });
+
   it('spins from a push to the side made in the air, not from steering held since the ground', () => {
     finger('pointerdown', 1, 200, 200);
     finger('pointermove', 1, 160, 200);

@@ -104,6 +104,12 @@ const LIP_BOOST = 4.5;
 const LIP_LATE = 0.12;
 /** Shortest a double and a triple flip can take */
 const FLIP_TURNS_MIN: Record<string, number> = { '2': 0.6, '3': 0.9 };
+/** With less air a double turns faster, down to this share of that. One more turn that would be less done than this at the landing is not begun. A double is thrown only when it can be landed; a triple is a gamble */
+const TURNS_RUSH = 0.8;
+const GAMBLE: Record<string, number> = { '2': 0.86, '3': 0.77 };
+/** A flip pressed this near the ground, in seconds, with no air left for it pops as soon as the wheels have settled for that long */
+const SOON_WITHIN = 0.45;
+const SOON_AFTER = 0.07;
 /** More air than any flat ollie has: room for a backflip off a launch ramp too */
 const BIG_AIR = 0.8;
 /** K this long before it becomes possible still counts */
@@ -143,8 +149,12 @@ const OVER_LIP = 0.03;
 const GRAB_IN = 0.12;
 /** A trick after another in the same air: how much air a flip and a grab need, what is kept for the landing, and how much faster the first may finish */
 const CHAIN_FLIP = 0.28;
+/** The quickest a flip goes round, off the ground right at the foot of a ramp */
+const FLIP_FASTEST = 0.18;
 const CHAIN_GRAB = 0.3;
 const CHAIN_SPARE = 0.05;
+/** Seconds between two looks at the ground ahead of a jump */
+const LOOK_STEP = 1 / 60;
 const HURRY_MOST = 2.2;
 /** Shortest time between two grinds on the same rail */
 const SWAP_AFTER = 0.25;
@@ -354,6 +364,8 @@ export class Skater {
   /** How much faster the flip before it finishes */
   private hurry = 1;
   private chained = false;
+  /** Pressed too late for this air: the next pop. left: seconds on the ground until it goes */
+  private soon: { id: string; left: number } | null = null;
   private swapLeft = 0;
   private ollieTimer = -1;
   private ollieDuration = 0.5;
@@ -467,6 +479,20 @@ export class Skater {
     const height = Math.max(0, this.body.position.y - HALF_HEIGHT - this.groundY);
     return (this.verticalVel + Math.sqrt(this.verticalVel ** 2 + 2 * this.gravity * height)) / this.gravity;
   }
+  /** The same, unless ground rising ahead, such as a ramp, meets the wheels sooner. Rays, so only for when a trick is pressed */
+  private landsIn(): number {
+    const level = this.flightLeft;
+    if (this.offPipe || this.wall || this._speed < 1) return level;
+    const feet = this.body.position.y - HALF_HEIGHT, sin = Math.sin(this._yaw), cos = Math.cos(this._yaw);
+    for (let t = LOOK_STEP; t < level; t += LOOK_STEP) {
+      const x = this.body.position.x + sin * this._speed * t, z = this.body.position.z + cos * this._speed * t;
+      const y = feet + this.verticalVel * t - (this.gravity * t * t) / 2, hit = groundHit(this.world, x, z, y + 2);
+      if (!hit || hit.y <= y) continue;
+      // The side of a box or a ledge is a wall, not a landing
+      return hit.normalY > 0.95 && hit.y - y > STEP_HEIGHT ? level : t - LOOK_STEP;
+    }
+    return level;
+  }
   /** 0 a small hop to 1 a big air, from the speed this air started with */
   get airTuck(): number { return this.airborne ? this._airTuck : 0; }
   get fakie(): boolean { return this._fakie; }
@@ -574,8 +600,12 @@ export class Skater {
     if (!more) return false;
     const from = Number(more.slice(-1)) - 1;
     const progress = progressWithMoreTurns(this.flipTimer / this.flipDuration, from, from + 1);
-    this.flipDuration = Math.max(this.flipDuration * 1.1, FLIP_TURNS_MIN[more.slice(-1)]);
-    this.flipTimer = progress * this.flipDuration;
+    const calm = Math.max(this.flipDuration * 1.1, FLIP_TURNS_MIN[more.slice(-1)]), left = this.landsIn() - 1 / 60, two = from === 1;
+    // As long as it takes to be done just before the wheels land
+    const duration = THREE.MathUtils.clamp((left - CHAIN_SPARE) / Math.max(1 - progress, 1e-3), two ? calm * TURNS_RUSH : calm, calm);
+    if (progress + left / duration < GAMBLE[more.slice(-1)]) return false;
+    this.flipDuration = duration;
+    this.flipTimer = progress * duration;
     this.flipId = more;
     this.airTricks[this.airTricks.length - 1] = more;
     return true;
@@ -586,12 +616,19 @@ export class Skater {
    * another one is thrown as soon as this one is caught. aimed: a direction was held
    */
   pressFlip(id: string, aimed: boolean): 'now' | 'next' | null {
-    // One more without the time for it would throw away what is already landed
-    if (this.airTricks.length > 0 && !this.flipId && this.flightLeft < CHAIN_FLIP) return null;
+    // One without the time for it would be a fall, and throw away what is already landed
+    if (!this.flipId && this.airborne && !this.wall && this.landsIn() < CHAIN_FLIP) return this.popSoon(id);
     if (this.startFlip(id)) return 'now';
     const going = this.flipId && (TRICKS[this.flipId].base ?? this.flipId);
     if ((!aimed || going === id) && this.addFlipTurn()) return 'now';
-    return this.chain(id, false) ? 'next' : null;
+    return this.chain(id, false) ? 'next' : this.popSoon(id);
+  }
+
+  /** The press is not lost: that flip comes off the ground, right after the landing */
+  private popSoon(id: string): 'next' | null {
+    if (!this.airborne || this.wall || this.landsIn() > SOON_WITHIN) return null;
+    this.soon = { id, left: SOON_AFTER };
+    return 'next';
   }
 
   /** L in the air: now, or as soon as the feet have caught the board */
@@ -601,7 +638,7 @@ export class Skater {
   private chain(id: string, grab: boolean): boolean {
     if (!this.airborne || this.wall || this.nextTrick || (!this.flipId && !this.grabId) || (this.moveId && grab)) return false;
     const before = this.flipId ? Math.max(0, this.flipDuration * FLIP_CATCH - this.flipTimer) : GRAB_IN - Math.max(0, this.grabReleaseTimer);
-    const room = this.flightLeft - CHAIN_SPARE - (grab ? CHAIN_GRAB : CHAIN_FLIP);
+    const room = this.landsIn() - CHAIN_SPARE - (grab ? CHAIN_GRAB : CHAIN_FLIP);
     if (room < before / (this.flipId ? HURRY_MOST : 1)) return false;
     this.hurry = this.flipId ? Math.max(1, before / Math.max(room, 1e-3)) : 1;
     this.releaseGrab();
@@ -715,7 +752,7 @@ export class Skater {
     this.flipId = id;
     this.flipTimer = 0;
     this.hurry = 1;
-    this.flipDuration = this.airTricks.length > 0 ? THREE.MathUtils.clamp(this.flightLeft * 0.85, CHAIN_FLIP, 0.8) : this.stretchedDuration();
+    this.flipDuration = THREE.MathUtils.clamp(this.landsIn() * 0.85, FLIP_FASTEST, 0.8);
     this.airTricks.push(id);
     return true;
   }
@@ -918,6 +955,7 @@ export class Skater {
     this.wall = null;
     this.walls = [];
     this.nextTrick = null;
+    this.soon = null;
     this.hurry = 1;
     this.chained = false;
     this.flipId = null;
@@ -1168,7 +1206,16 @@ export class Skater {
         }
       } else {
         // Rolled off a ledge while charging: the flip goes in the air, with no pop
-        this.startFlip(this.heldFlip);
+        this.pressFlip(this.heldFlip, true);
+      }
+    }
+    if (this.soon && !this.airborne) {
+      // On a rail, in a manual or on a face something else has begun
+      if (onRail || this.manualId || Math.abs(this.pitch) > SLIDE_MAX_PITCH) this.soon = null;
+      else if ((this.soon.left -= delta) <= 0) {
+        const { id } = this.soon;
+        this.soon = null;
+        if (this.startFlip(id)) this.jPopped = this.flipPopPending = true;
       }
     }
     // Let go just past the lip: the boost still counts
@@ -1595,7 +1642,7 @@ export class Skater {
     this.slideSide = this.slideAt = 0;
     this.fromFakie = this._fakie;
     this.walls = [];
-    this.nextTrick = null;
+    this.nextTrick = this.soon = null;
     this.hurry = 1;
     this.offPipe = false;
     this.airTurn = 0;
