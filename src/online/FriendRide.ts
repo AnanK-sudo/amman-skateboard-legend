@@ -12,6 +12,12 @@ const RATE = 20;
 const AWAY = 3000;
 /** Milliseconds until the next try when not even the library could be loaded */
 const AGAIN = 8000;
+/** After a failed connection: the next try, in milliseconds. Partly by chance, so that the two do not keep hanging up on each other */
+const soon = (): number => 1000 + Math.random() * 2000;
+/** Two who already rode together can connect, so for them it takes this many failures in a row to say it is not possible */
+const SURE = 3;
+/** A failure shows within 23 s. Quiet for longer, in milliseconds, means that nobody is there to connect to */
+const QUIET = 30000;
 
 export interface FriendEvents { changed(state: FriendState, before: FriendState): void; combo(points: number): void }
 
@@ -24,6 +30,8 @@ export class FriendRide {
   private cutDue = false;
   private turn = 0;
   private retry: ReturnType<typeof setTimeout> | undefined;
+  private met = false;
+  private failed = 0;
 
   constructor(private readonly rider: Pick<FriendRider, 'add' | 'dress' | 'leave'>, private readonly me: () => Omit<Hello, 'version'>, private readonly on: FriendEvents, private readonly open = openLine) {}
 
@@ -36,6 +44,8 @@ export class FriendRide {
 
   stop(): void {
     this.hangUp();
+    this.met = false;
+    this.failed = 0;
     this.to('off');
   }
 
@@ -55,7 +65,10 @@ export class FriendRide {
   private async call(): Promise<void> {
     this.hangUp();
     const turn = this.turn, mine = () => turn === this.turn;
-    this.to(navigator.onLine ? 'looking' : 'offline');
+    // While it keeps failing the screen goes on saying so
+    if (!navigator.onLine) this.to('offline');
+    else if (this.state !== 'blocked') this.to('looking');
+    else this.retry = setTimeout(() => { this.failed = 0; if (this.state === 'blocked') this.to('looking'); }, QUIET);
     try {
       const line = await this.open(this.code, {
         wanted: mine,
@@ -64,8 +77,13 @@ export class FriendRide {
         gone: () => { if (mine()) void this.call(); },
         row: (d) => { const s = mine() && this.state === 'riding' ? unpack(d) : null; if (s) this.rider.add(s); },
         say: (d) => { if (mine()) this.hear(d); },
-        blocked: () => { if (mine() && this.state === 'looking') this.to('blocked'); },
-        reach: (ok) => { if (!mine()) return; if (!ok && this.state === 'looking') this.to('offline'); else if (ok && this.state === 'offline') this.to('looking'); },
+        blocked: () => {
+          if (!mine() || (this.state !== 'looking' && this.state !== 'blocked')) return;
+          if (++this.failed >= (this.met ? SURE : 1)) this.to('blocked');
+          clearTimeout(this.retry);
+          this.retry = setTimeout(() => void this.call(), soon());
+        },
+        reach: (ok) => { if (!mine()) return; if (!ok && (this.state === 'looking' || this.state === 'blocked')) this.to('offline'); else if (ok && this.state === 'offline') this.to('looking'); },
       });
       if (!mine()) { line.close(); return; }
       this.line = line;
@@ -113,6 +131,9 @@ export class FriendRide {
     if (hello.version !== VERSION) { this.to('old'); return; }
     this.rider.dress(hello);
     if (this.state === 'riding') return;
+    this.met = true;
+    this.failed = 0;
+    clearTimeout(this.retry);
     this.to('riding');
     this.greet();
   }
