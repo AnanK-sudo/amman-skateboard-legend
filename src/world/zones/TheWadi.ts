@@ -20,7 +20,7 @@ import { planeWithWorldUVs } from '@/world/geometry/worldUV';
 import { ZoneContext } from '@/world/assets/ZoneContext';
 import { placeAll, kitsFor } from '@/world/assets/place';
 import { THE_WADI_LAYOUT } from './layouts/theWadi';
-import { THE_WADI_PEOPLE } from './layouts/theWadi.people';
+import { THE_WADI_CROWD, THE_WADI_PEOPLE } from './layouts/theWadi.people';
 import { THE_WADI_PICKUPS } from './layouts/theWadi.pickups';
 
 /** Seven stairs of 0.18 */
@@ -39,6 +39,7 @@ export class TheWadi implements Zone {
   readonly kits = kitsFor(THE_WADI_LAYOUT.placements);
   readonly layout = THE_WADI_LAYOUT;
   readonly people = THE_WADI_PEOPLE;
+  readonly crowd = THE_WADI_CROWD;
   readonly pickups = THE_WADI_PICKUPS;
   readonly floods: Flood[] = [{ x: -42, z: -20, aim: [-26, -13] }, { x: 42, z: -21, aim: [27, -13] }, { x: -42, z: 16, aim: [-24, 9] }, { x: 42, z: 12, aim: [28, 7] }, { x: -8.8, z: -30.4, aim: [-2, -15] }, { x: 13, z: 29, aim: [5, 11] }];
   private ctx: ZoneContext | null = null;

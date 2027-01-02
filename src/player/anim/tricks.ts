@@ -105,11 +105,11 @@ function flipAnim(def: TrickDef): TrickAnimDef {
 }
 
 const GRAB_REACH: Record<string, JointPose> = {
-  'front:heel': { spine: [18, 0, -6], spine1: [8, 0, 0], frontArm: [0, 44, -72], frontForeArm: [0, 8, 0], head: [14, -10, 0] },
+  'front:heel': { spine: [6, 24, -30], spine1: [0, 12, -16], frontArm: [0, 44, -72], frontForeArm: [0, 8, 0], head: [14, -10, 0] },
   'front:nose': { spine: [22, 8, -14], spine1: [10, 0, 0], frontArm: [0, -8, -82], frontForeArm: [0, -4, 0], head: [18, 6, 0] },
   'back:toe':   { spine: [26, -10, 0], spine1: [10, 0, 0], backArm: [0, 56, 70], backForeArm: [0, 10, 0], head: [16, -16, 0] },
   'back:tail':  { spine: [20, -6, 14], spine1: [8, 0, 0], backArm: [0, 14, 78], backForeArm: [0, 6, 0], head: [14, -20, 0] },
-  'back:heel':  { spine: [16, 6, 6], spine1: [8, 0, 0], backArm: [0, -46, 70], backForeArm: [0, -6, 0], head: [14, -14, 0] },
+  'back:heel':  { spine: [6, -24, 30], spine1: [0, -12, 16], backArm: [0, -46, 70], backForeArm: [0, -6, 0], head: [14, -14, 0] },
 };
 
 /** Grabs with a foot off: where each foot goes, and what the free arm does */

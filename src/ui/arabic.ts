@@ -16,6 +16,7 @@ export const AR: Record<string, string> = {
   '{} day running': '{يومين ورا بعض|أيام ورا بعض|يوم}', '{} days running': '{يومين ورا بعض|أيام ورا بعض|يوم ورا بعض}',
   Paused: 'وقفنا شوي', Pause: 'وقّف', 'Keep skating': 'كمّل سكيت', 'End the run': 'خلّص الجولة', 'Restart the run': 'عيد الجولة', 'End the shift': 'خلّص الشفت',
   'Learn the basics': 'اتعلّم الأساسيات', 'Skip the lesson': 'بلاش الدرس', 'Your clip': 'الفيديو تبعك',
+  'Now plays without internet too': 'صارت تشتغل بدون نت', '{} could not be loaded. Try again with internet.': 'ما قدرنا نجيب {}. جرّب كمان مرة لما يكون في إنترنت.',
   Time: 'الوقت', Score: 'النقاط', 'Best combo': 'أحسن كومبو', Tricks: 'الحركات', Bails: 'الوقعات',
   Done: 'تمام', Back: 'ارجع', Open: 'لسا', On: 'شغّال', Off: 'مطفي', 'Turn your phone sideways': 'لفّ تلفونك بالعرض',
 

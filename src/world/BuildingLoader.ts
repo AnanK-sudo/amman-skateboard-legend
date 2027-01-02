@@ -1,3 +1,4 @@
+import { assetUrl } from '@/core/assetUrl';
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -29,7 +30,7 @@ export function loadBuilding(
   let body: CANNON.Body | null = null;
 
   loader.load(
-    import.meta.env.BASE_URL + modelPath.replace(/^\//, ''),
+    assetUrl(modelPath),
     (gltf) => {
       mesh = gltf.scene;
       mesh.scale.setScalar(scale);

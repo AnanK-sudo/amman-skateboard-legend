@@ -3,6 +3,7 @@ import * as CANNON from 'cannon-es';
 import type { Flood } from './objects/FloodMast';
 import type { ZoneLayout } from './zones/layouts/types';
 import type { PeopleLayout } from './people/walk';
+import type { Spot } from './people/Crowd';
 import type { PickupSpot } from '@/progression/Collectibles';
 
 export interface ZoneConfig {
@@ -19,6 +20,8 @@ export interface Zone {
   readonly kits: string[];
   readonly layout?: ZoneLayout;
   readonly people?: PeopleLayout;
+  /** Where a crowd stands to watch */
+  readonly crowd?: readonly Spot[];
   readonly pickups?: PickupSpot[];
   /** Lamp heads of its own, besides the street lamps in the layout */
   readonly lamps?: readonly THREE.Vector3[];

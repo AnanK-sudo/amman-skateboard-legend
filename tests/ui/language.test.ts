@@ -44,6 +44,12 @@ describe('Arabic', () => {
     ])).toEqual([]);
   });
 
+  it('says every step of the lesson with its number in front', () => {
+    const steps = FIRST_RIDE.flatMap((s) => [s.keys, s.thumbs, s.open?.keys, s.open?.thumbs]).filter((t) => t !== undefined);
+    expect(left(steps.map((t) => `3/8: ${t}`))).toEqual([]);
+    for (const t of steps) expect(toArabic(`3/8: ${t}`)).toBe(`3/8: ${AR[t]}`);
+  });
+
   it('has every word on the menus', () => {
     const zones = [{ id: 'street', name: 'Street Spot' }];
     const screens = [new SettingsMenu(new Settings(), vi.fn()), new PauseMenu(zones, cb()), new MainMenu(zones, 'street', cb()), new TrickList(vi.fn()), new TrickList(vi.fn(), true), new ReplayScreen(cb(), true)];

@@ -1,10 +1,11 @@
 import type * as THREE from 'three';
+import type { Area } from './stroll';
 
 export interface Route { points: THREE.Vector3Tuple[]; speed: number }
 
 export interface PeopleLayout {
-  /** crossing: over the road and back, from kerb to kerb, only when those lights are red */
-  walkers: Array<{ character: string; route: Route; offset: number; crossing?: number }>;
+  /** crossing: over the road and back, from kerb to kerb, only when those lights are red. roam: where they go as they please; the route is where they start, until the way is known */
+  walkers: Array<{ character: string; route: Route; offset: number; crossing?: number; roam?: Area }>;
   idlers: Array<{ character: string; x: number; z: number; y?: number; rotY: number }>;
 }
 

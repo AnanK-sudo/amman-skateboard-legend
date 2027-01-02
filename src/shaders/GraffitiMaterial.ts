@@ -1,3 +1,4 @@
+import { assetUrl } from '@/core/assetUrl';
 import * as THREE from 'three';
 import { TILING } from '@/world/assets/catalog.gen';
 import { patch } from './patch';
@@ -74,7 +75,7 @@ export function createTextured(name: keyof typeof TILING, tileMeters: number, ti
   const key = `${name}|${tileMeters}|${tint}`;
   const hit = tilingCache.get(key);
   if (hit) return hit;
-  const map = texLoader.load(import.meta.env.BASE_URL + TILING[name]);
+  const map = texLoader.load(assetUrl(TILING[name]));
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.colorSpace = THREE.SRGBColorSpace;
   map.repeat.set(1 / tileMeters, 1 / tileMeters);

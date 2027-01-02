@@ -1,3 +1,5 @@
+import { assetUrl } from '@/core/assetUrl';
+import { countLoads, keepForOffline } from '@/core/offline';
 import * as THREE from 'three';
 import '@/ui/ui.css';
 import { createSky, createLightRig, createComposer, SkyLight, followSun } from '@/core/environment';
@@ -68,7 +70,8 @@ import { CloudDome } from '@/shaders/clouds';
 import { createHills } from '@/world/Hills';
 import { lookAtPlants } from '@/world/foliage/farView';
 import { mapShapes } from '@/world/mapShapes';
-import { library } from '@/world/assets/AssetLibrary';
+import { kitUrl, library } from '@/world/assets/AssetLibrary';
+import { Crowd } from '@/world/people/Crowd';
 import { Pedestrians, type Reaction } from '@/world/people/Pedestrians';
 import { SaveManager } from '@/progression/SaveManager';
 import { ChallengeManager, TOWN } from '@/progression/ChallengeManager';
@@ -96,6 +99,8 @@ import { CameraShake } from '@/effects/CameraShake';
 import { TimeWarp } from '@/effects/TimeWarp';
 import { BoardTrail } from '@/effects/BoardTrail';
 import { Dust } from '@/effects/Dust';
+import { LandingMarks } from '@/effects/LandingMarks';
+import { TrickGlow } from '@/effects/TrickGlow';
 import { WheelMarks } from '@/effects/WheelMarks';
 import { GroundShadow } from '@/effects/GroundShadow';
 import { SpeedStreaks } from '@/effects/SpeedStreaks';
@@ -122,6 +127,8 @@ import { BoardsMenu } from '@/ui/BoardsMenu';
 import { TouchControls, isTouch } from '@/ui/TouchControls';
 import { catchBack, fillScreen, keepAwake } from '@/ui/phone';
 import { keyNames } from '@/ui/dom';
+
+countLoads();
 
 // --- Renderer and scene ---
 softenShadows();
@@ -251,6 +258,11 @@ function stopLoops(): void {
 const sparks = new SparkSystem(scene);
 const dust = new Dust(scene);
 const wheelMarks = new WheelMarks(scene);
+const landingMarks = new LandingMarks(scene, (x, z, fromY) => groundHit(physics.world, x, z, fromY), onPhone ? 10 : 30);
+const trickGlow = new TrickGlow(scene);
+const _board = new THREE.Vector3();
+/** How much the move under way glows: 0 for none, 1 for a special */
+let glowing = 0;
 const groundShadow = new GroundShadow(scene);
 const boardTrail = new BoardTrail(scene);
 const cameraShake = new CameraShake();
@@ -313,7 +325,7 @@ const gaps = new GapTracker(GAPS, foundGaps);
 
 // People and pickups live in each region's local space, so they get the skater's position relative to it
 const collected = new Set(save.collected);
-const population = openWorld.regions.map((region) => ({ region, people: new Pedestrians(), pickups: new Collectibles(undefined, collected) }));
+const population = openWorld.regions.map((region) => ({ region, people: new Pedestrians(), crowd: new Crowd(), pickups: new Collectibles(undefined, collected) }));
 // People further than this from the skater stand still, which keeps the per-frame IK cost to nearby regions
 const PEOPLE_ACTIVE_RANGE = isTouch() ? 45 : 90;
 
@@ -428,6 +440,8 @@ let state: 'title' | 'play' | 'stopped' = 'title';
 /** The live picture behind a menu, or null when the game's own picture stands still */
 let stage: Stage | null = 'title';
 let ready = false;
+/** The game has just been kept on this device: to say once, while riding */
+let keptNews = false;
 let city: ReturnType<typeof createDowntownTraffic> | null = null;
 /** What the replay remembers of the cars */
 let cars: THREE.Object3D[] = [];
@@ -794,11 +808,11 @@ const shiftResult = new ShiftScreen({ onAgain: () => { shiftResult.hide(); start
 const customizeMenu = new CustomizeMenu(customization, () => skaterModel.setBodyColor(customization.getStyle().shirtColor));
 customizeMenu.setOnClose(() => closeTo(customizeMenu));
 if (skins.length > 1) {
-  customizeMenu.addSkinRow(skins, skinById(save.skin, skins).id, (id) => {
+  customizeMenu.addSkinRow(skins, skinById(save.skin, skins).id, (id) => skinSwitcher.swap(skinById(id, skins), () => {
+    skater.rider = tuningOf(id);
     save.skin = id;
     SaveManager.save(save);
-    void pickSkin(id);
-  });
+  }).catch(() => false));
 } else customizeMenu.showRider(skins[0]);
 customizeMenu.addDeckRow(DECKS, () => save.unlockedBoards, save.equippedBoard, (id) => {
   save.equippedBoard = id;
@@ -827,7 +841,10 @@ let portraitsMade = false;
 async function makePortraits(): Promise<void> {
   if (portraitsMade || skins.length < 2) return;
   portraitsMade = true;
-  const items = await Promise.all(skins.map(async (s) => ({ id: s.id, root: await skinLoader.fresh(s) })));
+  const there = await Promise.all(skins.map((s) => skinLoader.has(s)));
+  // Without internet some may be missing: looked for again the next time
+  portraitsMade = there.every(Boolean);
+  const items = await Promise.all(skins.filter((_, i) => there[i]).map(async (s) => ({ id: s.id, root: await skinLoader.fresh(s) })));
   for (const [id, url] of renderPortraits(items)) customizeMenu.setSkinPortrait(id, url);
 }
 
@@ -853,7 +870,10 @@ Promise.all([
     for (const r of openWorld.regions) void createMurals(r.zone.config.id).then((m) => r.root.add(m));
     for (const p of population) {
       p.people.lights = city.signals;
+      const { x, y, z } = p.region.offset;
+      p.people.ground = (ax, az, fromY) => { const hit = groundHit(physics.world, ax + x, az + z, fromY + y); return hit && { y: hit.y - y }; };
       if (p.region.zone.people) p.people.spawn(p.region.root, p.region.zone.people);
+      if (p.region.zone.crowd) p.crowd.spawn(p.region.root, p.region.zone.crowd, onPhone);
       if (p.region.zone.pickups) p.pickups.spawn(p.region.root, p.region.zone.pickups);
     }
     placeAt(homeOf(zone.region));
@@ -869,6 +889,8 @@ Promise.all([
   for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
   ready = true;
   mainMenu.setLoading(1, 1);
+  // Once the title has settled: most of it comes straight out of the browser's cache
+  setTimeout(() => void keepForOffline([assetUrl('models/skater.fbx'), ...skins.flatMap((s) => (s.character ? [kitUrl(`people/${s.character}`)] : []))]).then((news) => { keptNews = news; }), 5000);
 }).catch((e) => console.error('[boot] the city failed to load', e));
 
 // --- Riding: state that lasts a trick ---
@@ -995,20 +1017,27 @@ function todayDid(deed: Deed): void {
 
 /** People near the rider react; returns how many */
 function crowd(kind: Reaction): number {
-  return population.reduce((n, p) => n + p.people.react(kind, _local.copy(skater.position).sub(p.region.offset)), 0);
+  return population.reduce((n, p) => { _local.copy(skater.position).sub(p.region.offset); return n + p.people.react(kind, _local) + p.crowd.react(kind, _local); }, 0);
 }
 
 /** Where the board is going, metres a second */
 const boardGoing = () => ({ x: Math.sin(skater.yaw) * skater.speed, z: Math.cos(skater.yaw) * skater.speed });
 
 /** The weight of a clean landing: every level adds to the one below */
-function landWith(level: ImpactLevel): void {
+function landWith(level: ImpactLevel, perfect = false): void {
   haptics.feel(level === 'small' ? 'land' : level === 'medium' ? 'heavy' : 'big');
   audio.playLand(level === 'small' ? 0.35 + 0.4 * skater.shock : level === 'medium' ? 1 : 1.3);
   cameraShake.trigger(level === 'small' ? 0.04 + 0.1 * skater.shock : 0.22);
   const f = skater.feet;
   dust.emit(f.x, f.y, f.z, level === 'small' ? 5 : 16, level === 'small' ? skater.shock * 0.5 : 0.8, boardGoing());
+  const wasSpecial = glowing === 1;
+  glowing = 0;
   if (level === 'small') return;
+  if (!skater.wading) {
+    const lie = { at: f, yaw: skater.yaw, pitch: skater.slopePitch, roll: skater.slopeRoll };
+    landingMarks.burst(lie, level, perfect || wasSpecial);
+    if (wasSpecial) landingMarks.paint(lie);
+  }
   followCam.kick();
   // Not twice in one air: a hard catch already had its freeze
   if (!hardCatch) timeWarp.freeze();
@@ -1186,6 +1215,7 @@ function ride(delta: number): void {
   else if (move) {
     audio.playFlipSwoosh();
     did.add('move');
+    glowing = move.signature ? 1 : 0.45;
     if (move.signature) { special.spend(); audio.playSpecial(); }
   }
 
@@ -1295,7 +1325,7 @@ function land(landing: NonNullable<ReturnType<Skater['consumeLanding']>>): void 
   skater.landClean(landing.halfTurns + landing.moveTurns);
   clearGaps();
   const level = landingLevel(landing, trickSystem.comboMultiplier);
-  landWith(level);
+  landWith(level, quality === 'perfect');
   if (level === 'big') reportLanded(true);
   hardCatch = false;
   if (airTime > BIG_AIR && !touch) hud.tag(`${airTime.toFixed(1)} seconds of air`);
@@ -1364,7 +1394,7 @@ function updateWorld(delta: number, pickUp: boolean): void {
     _local.copy(_focus).sub(p.region.offset);
     const b = p.region.bounds;
     const near = !b || (_focus.x > b.x0 - PEOPLE_ACTIVE_RANGE && _focus.x < b.x1 + PEOPLE_ACTIVE_RANGE && _focus.z > b.z0 - PEOPLE_ACTIVE_RANGE && _focus.z < b.z1 + PEOPLE_ACTIVE_RANGE);
-    if (near) p.people.update(delta, _local);
+    if (near) { p.people.update(delta, _local); p.crowd.update(delta, _local); }
     if (!pickUp) continue;
     const picked = p.pickups.update(delta, _local);
     if (!picked) continue;
@@ -1515,6 +1545,7 @@ function updatePlay(rawDelta: number): void {
   hud.setStyle(style);
   hud.setWord(word.lit, word.held);
   hud.setSpecial(special.value, special.ready);
+  if (keptNews) { keptNews = false; hud.tag('Now plays without internet too', 'green', 3); }
   // In the air only the level part of the speed is left, and over a vert ramp that is nothing: the last speed on wheels stays up
   if (!riding || !skater.isAirborne) shownSpeed = riding ? skater.speed : 0;
   // Slung off a bus that stood still
@@ -1531,7 +1562,10 @@ function updatePlay(rawDelta: number): void {
   const fringe = Math.max(0, (fast - 0.6) / 0.4) * 0.0012;
   aberration.offset.set(fringe, fringe * 0.4);
   streaks.update(delta, Math.max(0, (fast - 0.72) / 0.28));
-  boardTrail.special = special.ready;
+  if (!riding || (skater.isGrounded && skater.grindType === null)) glowing = 0;
+  trickGlow.update(delta, skaterModel.boardAt(_board), glowing);
+  landingMarks.update(delta);
+  boardTrail.special = special.ready || glowing === 1;
   boardTrail.update(delta, pose.feet, riding ? skater.speed : 0, skater.isAirborne || skater.grindType !== null);
   if (riding && skater.isGrounded && skater.speed > 5 && Math.random() < delta * skater.speed * (wasSliding ? 5 : 1)) dust.emit(pose.feet.x, pose.feet.y, pose.feet.z, wasSliding ? 2 : 1, wasSliding ? 0.3 : 0.05, boardGoing());
   dust.update(delta);
@@ -1684,5 +1718,5 @@ engine.start();
 
 if (import.meta.env.DEV) {
   // For the browser console and the scripts in tools/
-  Object.assign(window, { __game: { clips, tape, replay, shoot, renderer, composer, scene, sun, followCam, skater, riderMode, grindDetector, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, vapour, reflections, water, particles, motionBlur, lens, clouds, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
+  Object.assign(window, { __game: { clips, landingMarks, trickGlow, tape, replay, shoot, renderer, composer, scene, sun, followCam, skater, riderMode, grindDetector, openWorld, population, physics, hud, special, style, word, music, trickSystem, cityTricks, run, boards, goals, runGoals, quality, settings, ghost, coffee, wallet, vapour, reflections, water, particles, motionBlur, lens, clouds, startShift, skaterModel, pickSkin, placeAt, timeOfDay, get city() { return city; } } });
 }

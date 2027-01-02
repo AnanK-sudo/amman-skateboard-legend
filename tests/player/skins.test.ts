@@ -6,6 +6,7 @@ import { CATALOG } from '@/world/assets/catalog.gen';
 function fakeLib(missing = new Set<string>()) {
   return {
     preload: vi.fn<(kits: string[]) => Promise<void>>(() => Promise.resolve()),
+    has: (id: string) => !missing.has(id),
     instance: vi.fn<(id: string) => THREE.Object3D | null>((id) => (missing.has(id) ? null : Object.assign(new THREE.Group(), { name: id }))),
   };
 }
@@ -77,7 +78,7 @@ describe('SkinLoader sizing', () => {
       root.add(head);
       return root;
     };
-    const lib = { preload: () => Promise.resolve(), instance: () => giant() };
+    const lib = { preload: () => Promise.resolve(), instance: () => giant(), has: () => true };
     const loader = new SkinLoader(lib, () => Promise.resolve(new THREE.Group()));
     const alien = skinById('alien', SKINS);
     expect(alien.head).toBeGreaterThan(1.4);
@@ -95,6 +96,7 @@ describe('SkinSwitcher', () => {
     const roots = { teta: new THREE.Group(), alien: new THREE.Group() };
     let releaseTeta = () => {};
     const loader = {
+      has: async () => true,
       load: (def: { id: string }) => def.id === 'teta'
         ? new Promise<LoadedSkin>((r) => { releaseTeta = () => r({ root: roots.teta, tintable: false }); })
         : Promise.resolve({ root: roots.alien, tintable: false }),
@@ -106,5 +108,25 @@ describe('SkinSwitcher', () => {
     releaseTeta();
     await first;
     expect(applied).toEqual([roots.alien]);
+  });
+
+  it('leaves the rider on the board when the new one cannot be had, and takes the last one that can', async () => {
+    const original = () => Promise.resolve(new THREE.Group());
+    const names: string[] = [], taken: string[] = [];
+    const switcher = new SkinSwitcher(new SkinLoader(fakeLib(new Set(['people/Character_Monster'])), original), (s) => names.push(s.root.name));
+    await switcher.pick(SKINS[0]);
+    const swap = (id: string) => switcher.swap(skinById(id, SKINS), () => taken.push(id));
+    expect(await Promise.all([swap('jiddo'), swap('alien')])).toEqual([true, false]);
+    expect(names).toEqual(['people/Character_51_Female', 'people/Character_30']);
+    expect(taken).toEqual(['jiddo']);
+  });
+
+  it('tries the original skater again after a failure', async () => {
+    let online = false;
+    const loader = new SkinLoader(fakeLib(), () => (online ? Promise.resolve(new THREE.Group()) : Promise.reject(new Error('offline'))));
+    const original = SKINS[SKINS.length - 1];
+    expect(await loader.has(original)).toBe(false);
+    online = true;
+    expect(await loader.has(original)).toBe(true);
   });
 });
