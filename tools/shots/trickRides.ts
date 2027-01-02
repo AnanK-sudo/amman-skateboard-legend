@@ -30,4 +30,11 @@ export const RIDES: Ride[] = [
   { name: 'frontflip', at: RAMP, speed: 12, frames: 230, from: 80, keys: { 0: '+KeyW', 60: '+Space' }, air: { 1: '-Space', 2: '-KeyW +KeyS', 6: '+KeyK', 9: '-KeyK -KeyS' } },
   { name: 'barrel', at: RAMP, speed: 12, frames: 230, from: 80, keys: { 0: '+KeyW', 60: '+Space' }, air: { 1: '-Space', 2: '-KeyW +KeyS +KeyA', 6: '+KeyK', 9: '-KeyK -KeyS -KeyA' } },
   { name: 'combo', at: ROAD, speed: 8, frames: 260, from: 20, keys: { 10: '+KeyJ', 28: '-KeyJ', 62: '+ShiftLeft', 66: '-ShiftLeft', 95: '+KeyL', 99: '-KeyL', 130: '+Space', 150: '-Space', 152: '+KeyJ', 154: '-KeyJ', 160: '+KeyD +KeyJ', 163: '-KeyJ -KeyD' } },
+  // Feet off the board. The low rail and the ledge are downtown's
+  { name: 'hippie', at: [0, 0, 19.2, Math.PI], speed: 8, frames: 70, from: 5, keys: { 8: '+KeyA +KeyL', 11: '-KeyL -KeyA' } },
+  { name: 'wallie', at: [-8, 0, 13, Math.PI], speed: 8, frames: 70, from: 8, keys: { 12: '+KeyL', 15: '-KeyL' } },
+  { name: 'fastplant', at: ROAD, speed: 8, frames: 70, from: 5, keys: { 8: '+KeyD +KeyL', 11: '-KeyL -KeyD' } },
+  { name: 'north', at: ROAD, speed: 8, frames: 90, from: 20, keys: { 2: '+Space', 25: '-Space', 27: '+KeyS +KeyK', 30: '-KeyK -KeyS' } },
+  { name: 'south', at: ROAD, speed: 8, frames: 90, from: 20, keys: { 2: '+Space', 25: '-Space', 27: '+KeyD +KeyK', 30: '-KeyK -KeyD' } },
+  { name: 'footcombo', at: [0, 0, 26, Math.PI], speed: 8, frames: 200, from: 5, keys: { 8: '+KeyL', 11: '-KeyL', 62: '+KeyA +KeyL', 65: '-KeyL -KeyA', 90: '+KeyS +KeyJ', 93: '-KeyJ -KeyS', 150: '+ShiftLeft', 153: '-ShiftLeft' } },
 ];

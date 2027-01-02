@@ -26,7 +26,7 @@ import { ReplayScreen } from '@/ui/ReplayScreen';
 import { TrickList } from '@/ui/TrickList';
 
 /** Left in Latin letters on purpose: keys, multipliers, ranks, the word to collect */
-const LATIN = /\[[^\]]*\]|\((?:[KFJWASD]|Shift)[^)]*\)|\bx ?\d|\bK\b|D لـ S\+|A-M-M-A-N|SHABAB|English/g;
+const LATIN = /\[[^\]]*\]|\((?:[KFJLWASD]|Shift)[^)]*\)|\bx ?\d|\bK\b|D لـ S\+|A-M-M-A-N|SHABAB|English/g;
 const left = (texts: Iterable<string>) => [...new Set([...texts].map(toArabic).filter((t) => /[A-Za-z]/.test(t.replace(LATIN, ''))))];
 const cb = () => new Proxy({}, { get: () => vi.fn() }) as never;
 

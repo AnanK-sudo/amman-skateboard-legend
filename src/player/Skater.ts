@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { PushCycle, type PushPhase } from './anim/PushCycle';
-import { RIDER_PROBE, STEP_HEIGHT, groundHit, resolveWalls, sampleContact, type Contact } from './physicsRays';
+import { RIDER_PROBE, STEP_HEIGHT, firstHit, groundHit, resolveWalls, sampleContact, wallToward, type Contact } from './physicsRays';
 import { slopeAccel, takeoffVelocity, equivalentDrop, PUSH_MAX_PITCH, VERT_PITCH, LAUNCH_BEND } from './slope';
 import { TRICKS, TRICK_LIST, withMoreTurns } from './tricks/catalog';
 import { MOVES, isSignature, moveFor, moveTurned } from './tricks/moves';
@@ -81,6 +81,15 @@ const OLLIE_CHARGE = 0.4;
 const FLIP_POP = 6;
 /** The jump off one foot is higher than a flip's, and needs some roll */
 const STEP_POP = 6.9;
+/** With a hand on the board and the back foot pushing off, higher still */
+const FASTPLANT_POP = 7.6;
+/** The rider's own jump while the board rolls on. Something this high over the board counts as jumped */
+const HIPPIE_POP = 7.3;
+const HIPPIE_OVER = 0.25;
+/** The ground the board rolls on may change by this much on the way, metres */
+const HIPPIE_LEVEL = 0.07;
+/** Up a low wall and over: what counts as one, metres, how far ahead it is seen, in seconds and at least and at most metres, and the height left over its top */
+const WALLIE = { low: 0.28, high: 1.15, ahead: 0.5, least: 1.2, most: 4.5, over: 0.5, pop: 5.6 };
 /** Powerslides: how fast to start one and when it is over, how hard it brakes, how far round the board goes and how quickly */
 const SLIDE_FROM = 5.5;
 const SLIDE_UNTIL = 2.2;
@@ -367,6 +376,10 @@ export class Skater {
   private hurry = 1;
   private chained = false;
   /** Pressed too late for this air: the next pop. left: seconds on the ground until it goes */
+  /** A low wall ahead that the rider is about to go up: a point on its face, and its top */
+  private wallie: { x: number; z: number; top: number; from: number } | null = null;
+  /** Seconds into a hippie jump at which something has been jumped; 0 for nothing in the way */
+  private overAt = 0;
   private soon: { id: string; left: number; kept: number } | null = null;
   private swapLeft = 0;
   private ollieTimer = -1;
@@ -622,6 +635,8 @@ export class Skater {
     // One without the time for it would be a fall, and throw away what is already landed
     if (!this.flipId && this.airborne && !this.wall && this.landsIn() < CHAIN_FLIP) return this.popSoon(id);
     if (this.startFlip(id)) return 'now';
+    // The board is on the ground: that flip comes with the feet back on it
+    if (this.hippie) { this.popSoon(id); return 'next'; }
     const going = this.flipId && (TRICKS[this.flipId].base ?? this.flipId);
     if ((!aimed || going === id) && this.addFlipTurn()) return 'now';
     return this.chain(id, false) ? 'next' : this.popSoon(id);
@@ -708,7 +723,7 @@ export class Skater {
    * for the lip. consumeMove says what came of it.
    */
   pressMove(signature: boolean, twist: number, forward = false): void {
-    if (this.manualId || this.moveId || this.stall || this.towed) return;
+    if (this.manualId || this.moveId || this.stall || this.towed || this.hippie) return;
     if (this.wall) {
       this.leaveWall(true);
       const { min, max } = MOVES.wall_flip, time = this.flightLeft * 0.9;
@@ -736,7 +751,7 @@ export class Skater {
     if (this.flipId) return;
     this.queuedMove = null;
     const left = this.flightLeft;
-    const place = this.offPipe || left > BIG_AIR ? (q.forward ? (q.twist ? 'bigAirRoll' : 'bigAirForward') : q.twist ? 'bigAirTwist' : 'bigAir') : 'ollie';
+    const place = this.offPipe || left > BIG_AIR ? (q.forward ? (q.twist ? 'bigAirRoll' : 'bigAirForward') : q.twist ? 'bigAirTwist' : 'bigAir') : q.forward ? 'ollieForward' : q.twist ? 'ollieSide' : 'ollie';
     const id = moveFor(place, q.signature);
     const { min, max } = MOVES[id];
     if (left * 0.97 < min) { this.moveResult = 'short'; return; }
@@ -779,7 +794,77 @@ export class Skater {
   /** L on the ground: off one foot and up. Not on a face, or with a pop charged: that L is an early grab */
   startStep(id: string): boolean {
     if (this.airborne || this.stall || this.towed || this._grindType !== null || this.charge > 0 || Math.abs(this.pitch) > SLIDE_MAX_PITCH) return false;
-    return this.startFlip(id, STEP_POP * this.rider.pop);
+    const wall = this.lowWallAhead();
+    if (wall) { this.wallie = wall; return false; }
+    if (id !== 'hippie') return this.startFlip(id, (id === 'fastplant' ? FASTPLANT_POP : STEP_POP) * this.rider.pop);
+    const path = this.boardPath();
+    // The board would not get through: on foot over it, board in hand
+    if (!path) return this.startFlip('boneless', STEP_POP * this.rider.pop);
+    if (!this.startFlip(id, HIPPIE_POP * this.rider.pop)) return false;
+    this.flipDuration = (2 * HIPPIE_POP * this.rider.pop) / GRAVITY;
+    this.overAt = path.overAt;
+    return true;
+  }
+
+  /** Off the board, which rolls on below */
+  get hippie(): boolean { return this.flipId === 'hippie'; }
+
+  /** Where the board goes while the rider jumps: level and clear all the way, or null. overAt: when the last thing over it is behind the rider */
+  private boardPath(): { overAt: number } | null {
+    const { x, y, z } = this.feet, sin = Math.sin(this._yaw), cos = Math.cos(this._yaw);
+    const v = HIPPIE_POP * this.rider.pop, time = (2 * v) / GRAVITY, far = this._speed * time + 0.4;
+    for (const side of [-0.12, 0, 0.12]) for (const h of [0.08, 0.2]) {
+      const fx = x - cos * side, fz = z + sin * side;
+      if (firstHit(this.world, { x: fx, y: y + h, z: fz }, { x: fx + sin * far, y: y + h, z: fz + cos * far }) !== null) return null;
+    }
+    let overAt = 0;
+    for (let d = 0.04; d < far; d += 0.04) {
+      const px = x + sin * d, pz = z + cos * d;
+      const low = groundHit(this.world, px, pz, y + 0.25)?.y ?? 0;
+      if (Math.abs(low - y) > HIPPIE_LEVEL) return null;
+      if ((groundHit(this.world, px, pz, y + 1.6)?.y ?? 0) - y < HIPPIE_OVER) continue;
+      // Coming down on it is no landing
+      if (d > far - 0.8) return null;
+      overAt = d / Math.max(this._speed, 0.1);
+    }
+    return { overAt };
+  }
+
+  /** A ledge, a box or a low wall straight ahead, near enough to go up it now */
+  private lowWallAhead(): { x: number; z: number; top: number; from: number } | null {
+    const { x, y, z } = this.feet, sin = Math.sin(this._yaw), cos = Math.cos(this._yaw);
+    if (this._speed < MANUAL_MIN_SPEED) return null;
+    const reach = THREE.MathUtils.clamp(this._speed * WALLIE.ahead, WALLIE.least, WALLIE.most);
+    const from = new THREE.Vector3(x, y + 0.2, z), wall = wallToward(this.world, from, new THREE.Vector3(x + sin * reach, y + 0.2, z + cos * reach));
+    if (!wall || wall.normal.x * sin + wall.normal.z * cos > -0.6) return null;
+    const top = groundHit(this.world, wall.at.x + sin * 0.06, wall.at.z + cos * 0.06, y + 1.7)?.y ?? 0;
+    if (top - y < WALLIE.low || top - y > WALLIE.high) return null;
+    return { x: wall.at.x, z: wall.at.z, top, from: 0 };
+  }
+
+  /** Metres along the heading to the face of that wall */
+  private toWallie(): number {
+    const w = this.wallie!;
+    return (w.x - this.body.position.x) * Math.sin(this._yaw) + (w.z - this.body.position.z) * Math.cos(this._yaw);
+  }
+
+  /** Rolls up to the wall, then up its face and off the top, however late the key came */
+  private stepWallie(): void {
+    const w = this.wallie!, left = this.toWallie(), y = this.body.position.y - HALF_HEIGHT;
+    if (!this.airborne) {
+      if (left < -0.5 || left > WALLIE.most + 0.5 || this._speed < 0.5 || this._grindType !== null || this.manualId) { this.wallie = null; return; }
+      const up = Math.max(WALLIE.pop, Math.sqrt(2 * GRAVITY * (w.top - y + WALLIE.over)));
+      const rise = (up - Math.sqrt(Math.max(0, up * up - 2 * GRAVITY * (w.top - y)))) / GRAVITY;
+      if (left > RIDER_PROBE.radius + this._speed * rise) return;
+      w.from = Math.max(left, RIDER_PROBE.radius + 0.05);
+      const kept = this.wallie;
+      if (this.startFlip('wallie', up)) { this.jPopped = this.flipPopPending = true; this.wallie = kept; } else this.wallie = null;
+      return;
+    }
+    // Late on the key: the wheels are on the face already, and it carries them up
+    const k = THREE.MathUtils.clamp(1 - (left - RIDER_PROBE.radius) / Math.max(w.from - RIDER_PROBE.radius, 0.05), 0, 1);
+    this.body.position.y = Math.max(this.body.position.y, y + HALF_HEIGHT, HALF_HEIGHT + w.top * k + (y * (1 - k)));
+    if (left < -0.3) this.wallie = null;
   }
 
   startGrab(id: string): boolean {
@@ -975,6 +1060,8 @@ export class Skater {
     this.walls = [];
     this.nextTrick = null;
     this.soon = null;
+    this.wallie = null;
+    this.overAt = 0;
     this.hurry = 1;
     this.chained = false;
     this.flipId = null;
@@ -1068,7 +1155,7 @@ export class Skater {
       if (before < SLIDE_COUNTS && this.slideTime >= SLIDE_COUNTS) this.started.push('powerslide');
     }
     // Sideways the wheels do not steer
-    const turnInput = onRail || this.slideSide !== 0 ? (this.leaned = 0) : input.steer === undefined ? this.leanInto(-this.heldSide, delta) : -this.easeSteer(input.steer, delta);
+    const turnInput = onRail || this.slideSide !== 0 || this.hippie || this.wallie ? (this.leaned = 0) : input.steer === undefined ? this.leanInto(-this.heldSide, delta) : -this.easeSteer(input.steer, delta);
     this._turnInput = turnInput;
     // With a stick, down in the air is on the way to a trick
     this._braking = input.backward && !input.forward && !inManual && !onRail && !(this.airborne && input.steer !== undefined);
@@ -1120,6 +1207,8 @@ export class Skater {
     if (this.wall) this.rideWall(delta, input);
     else if (input.wallHeld && this.airborne && !onRail) this.catchWall();
 
+    if (this.wallie) this.stepWallie();
+
     // ── Walls ──
     const forward = new CANNON.Vec3(Math.sin(this._yaw), 0, Math.cos(this._yaw));
     // Speed runs along the surface; only its level part moves us across the map
@@ -1128,7 +1217,8 @@ export class Skater {
     // The grind line carries the rider; see rideRail
     const travel = onRail ? 0 : this._speed * level * delta;
     const wantX = forward.x * travel, wantZ = forward.z * travel;
-    const [dx, dz] = resolveWalls(this.world, this.body.position.x, feetY, this.body.position.z, wantX, wantZ, RIDER_PROBE);
+    // Going up a low wall, it is not in the way
+    const [dx, dz] = resolveWalls(this.world, this.body.position.x, this.wallie && this.airborne ? Math.max(feetY, this.wallie.top) : feetY, this.body.position.z, wantX, wantZ, RIDER_PROBE);
     // Keep only the speed that survived the wall: head-on stops, a glancing hit slides on
     const wanted = Math.hypot(wantX, wantZ);
     if (wanted > 0.001) {
@@ -1629,7 +1719,7 @@ export class Skater {
         return;
       }
     }
-    if (dir !== 0 && !this.moveId && !(this.easySpin && !this.timeToSpin(dir))) {
+    if (dir !== 0 && !this.moveId && !this.hippie && !(this.easySpin && !this.timeToSpin(dir))) {
       this._spinAngle += dir * (this.offPipe ? PIPE_SPIN_RATE : SPIN_RATE) * this.rider.spin * delta;
       return;
     }
@@ -1693,6 +1783,9 @@ export class Skater {
 
     this.landedOnPipe = Math.abs(p) > PIPE_PITCH;
     const snapshot = { ...this.landingState(), dropHeight: drop };
+    if (this.overAt > 0 && this.airTime > this.overAt) this.airTricks = this.airTricks.map((id) => (id === 'hippie' ? 'hippie_over' : id));
+    this.overAt = 0;
+    this.wallie = null;
     this.endMove();
     this.pendingLanding = {
       snapshot,

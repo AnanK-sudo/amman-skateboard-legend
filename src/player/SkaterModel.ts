@@ -155,6 +155,9 @@ export class SkaterModel {
   private readonly shying = new THREE.Vector3();
   /** Radians the rider has turned over the board */
   private bodyYaw = 0;
+  /** Hippie jump: height of the ground the board rolls on, and metres it is below the rider */
+  private rollsAt = 0;
+  private below = 0;
   /** Metres this rider needs to be higher in a handplant for their arm to be nearly straight */
   private plantLift = 0;
   private bag: THREE.Group | null = null;
@@ -365,6 +368,8 @@ export class SkaterModel {
     this.bodyTilt.quaternion.identity();
     this.lean(state, riding && !bail, delta);
 
+    if (state.isGrounded) this.rollsAt = state.feet.y;
+    this.below = riding && state.trick === 'hippie' ? Math.max(0, state.feet.y - this.rollsAt) : 0;
     this.placeBoard(f, state, sign, delta);
 
     if (!this.rig) return;
@@ -549,7 +554,7 @@ export class SkaterModel {
       this.board.roll(b.speed * delta);
     }
 
-    this.boardPitch.position.y = f.board.lift;
+    this.boardPitch.position.y = f.board.lift - this.below;
     this.boardPitch.rotation.z = -f.board.pitch;
     // Impossible: wrap end over end around the back foot
     const wrap = f.board.wrap * Math.PI * 2 * sign;
@@ -578,7 +583,7 @@ export class SkaterModel {
   /** Where the pose wants a foot, in the world */
   private footTarget(limb: 'front' | 'back', f: PoseFrame): THREE.Vector3 {
     const marker = limb === 'front' ? this.frontMarker : this.backMarker;
-    const lift = limb === 'front' ? f.frontLift : f.backLift;
+    const lift = (limb === 'front' ? f.frontLift : f.backLift) + this.below;
     const kick = limb === 'front' ? f.frontKick : f.backKick;
     // The nose is the pivot's +Z and the toes are on the chest side
     // In the pivot's frame, so the feet stay with a rider who is leaning, upside down, or turning over the board
